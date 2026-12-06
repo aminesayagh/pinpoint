@@ -19,10 +19,20 @@ export type ToPage =
   | { type: 'pinpoint:compose' } // floating comment box next to the selected element
   | { type: 'pinpoint:compose-close' }
   | { type: 'pinpoint:ping' }
-  /** Reply: for each selector, whether the page still has it, and the window width. */
-  | { type: 'pinpoint:find'; selectors: string[] }
-  /** Reply: whether the element was found. */
-  | { type: 'pinpoint:reveal'; selector: string };
+  /**
+   * The session's comments on this page, drawn as pins (UC-74). Reply: for each, whether the page
+   * still has its element, and the window width.
+   */
+  | { type: 'pinpoint:pins'; pins: Pin[] }
+  /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
+  | { type: 'pinpoint:reveal'; id: string };
+
+export interface Pin {
+  /** The comment's id: its card reads the comment itself. */
+  id: string;
+  n: number;
+  selector: string;
+}
 
 /** Content script → side panel. */
 export type FromPage =

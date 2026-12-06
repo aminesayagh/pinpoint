@@ -31,7 +31,7 @@ export default defineConfig({
     // The floating comment box is an extension frame on the reviewed page (composer.ts).
     // use_dynamic_url: sites cannot probe a fixed URL to detect Pinpoint.
     web_accessible_resources: [
-      { resources: ['composer.html'], matches: ['<all_urls>'], use_dynamic_url: true },
+      { resources: ['composer.html', 'card.html'], matches: ['<all_urls>'], use_dynamic_url: true },
     ],
     commands: {
       'select-element': {
