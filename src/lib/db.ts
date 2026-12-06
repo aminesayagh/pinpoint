@@ -120,24 +120,15 @@ let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 function db() {
   dbPromise ??= openDB<PinpointDB>('pinpoint', 2, {
     upgrade(d, old) {
-      if (old < 1) createV1(d);
-      if (old < 2) {
-        d.createObjectStore('boards', { keyPath: 'id' });
-        d.createObjectStore('configurations', { keyPath: 'id' }).createIndex(
-          'board_id',
-          'board_id',
-        );
-        d.createObjectStore('configuration_settings', { keyPath: 'id' }).createIndex(
-          'configuration_id',
-          'configuration_id',
-        );
-      }
+      // ponytail: version 2 starts over (decided 2026-12-06): older data is dropped, not moved.
+      if (old < 2) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      createStores(d);
     },
-  }).then(async (d) => (await migrate(d), d));
+  }).then(async (d) => (await ensureDefaults(d), d));
   return dbPromise;
 }
 
-function createV1(d: IDBPDatabase<PinpointDB>) {
+function createStores(d: IDBPDatabase<PinpointDB>) {
   d.createObjectStore('review_sessions', { keyPath: 'id' });
   d.createObjectStore('feedback_items', { keyPath: 'id' }).createIndex('session_id', 'session_id');
   d.createObjectStore('screenshots', { keyPath: 'id' }).createIndex(
@@ -145,18 +136,15 @@ function createV1(d: IDBPDatabase<PinpointDB>) {
     'feedback_item_id',
     { unique: true }, // at most one screenshot per feedback item
   );
+  d.createObjectStore('boards', { keyPath: 'id' });
+  d.createObjectStore('configurations', { keyPath: 'id' }).createIndex('board_id', 'board_id');
+  d.createObjectStore('configuration_settings', { keyPath: 'id' }).createIndex(
+    'configuration_id',
+    'configuration_id',
+  );
 }
 
-/** Settings and tokens kept before MAS-211, in chrome.storage.local. */
-interface OldSettings {
-  linear_auth?: { access_token: string; refresh_token: string; expires_at: number };
-  default_linear_team_id?: string;
-  default_linear_project_id?: string;
-  default_linear_priority?: number;
-  default_linear_label_ids?: string[];
-  issue_filters?: { field: string; value: string }[];
-  title_template?: string;
-}
+/** Settings and tokens kept before MAS-211 in chrome.storage.local: dropped with the old data. */
 const OLD_KEYS = [
   'linear_auth',
   'default_linear_team_id',
@@ -167,71 +155,16 @@ const OLD_KEYS = [
   'title_template',
 ];
 
-/**
- * Brings data from before MAS-211 to the configuration tables: the board and its default
- * configuration, the old settings keys, and the team and project each session held.
- */
-async function migrate(d: IDBPDatabase<PinpointDB>) {
-  const storage = typeof browser === 'undefined' ? undefined : browser.storage?.local;
-  const old = ((await storage?.get(OLD_KEYS as (keyof OldSettings)[])) ?? {}) as OldSettings;
-  const tx = d.transaction(
-    ['boards', 'configurations', 'configuration_settings', 'review_sessions'],
-    'readwrite',
-  );
+/** The board and the reviewer's own configuration always exist. */
+async function ensureDefaults(d: IDBPDatabase<PinpointDB>) {
+  const tx = d.transaction(['boards', 'configurations'], 'readwrite');
   const boards = tx.objectStore('boards');
   if (!(await boards.get(BOARD_ID))) await boards.put({ id: BOARD_ID, name: 'Linear' });
-  if (old.linear_auth)
-    await boards.put({
-      id: BOARD_ID,
-      name: 'Linear',
-      connected_at: now(),
-      access_token: old.linear_auth.access_token,
-      refresh_token: old.linear_auth.refresh_token,
-      token_expires_at: new Date(old.linear_auth.expires_at).toISOString(),
-    });
   const configs = tx.objectStore('configurations');
-  const settings = tx.objectStore('configuration_settings');
-  let base = (await configs.index('board_id').getAll(BOARD_ID)).find((c) => !c.base_id);
-  if (!base) {
-    base = { id: crypto.randomUUID(), board_id: BOARD_ID };
-    await configs.put(base);
-  }
-  const add = (
-    configuration_id: string,
-    type: SettingType,
-    field: string | undefined,
-    value: string | number,
-  ) => settings.put({ id: crypto.randomUUID(), configuration_id, type, field, value });
-  const v = SETTING.issue_value;
-  if (old.default_linear_team_id) await add(base.id, v, 'team', old.default_linear_team_id);
-  if (old.default_linear_project_id)
-    await add(base.id, v, 'project', old.default_linear_project_id);
-  if (old.default_linear_priority) await add(base.id, v, 'priority', old.default_linear_priority);
-  for (const l of old.default_linear_label_ids ?? []) await add(base.id, v, 'label', l);
-  for (const f of old.issue_filters ?? [])
-    await add(
-      base.id,
-      SETTING.issue_filter,
-      f.field,
-      f.field === 'priority' ? Number(f.value) : f.value,
-    );
-  if (old.title_template) await add(base.id, SETTING.title_template, undefined, old.title_template);
-
-  const sessions = tx.objectStore('review_sessions');
-  for (const s of await sessions.getAll()) {
-    if (s.configuration_id) continue;
-    const legacy = s as ReviewSession & { linear_team_id?: string; linear_project_id?: string };
-    const config = { id: crypto.randomUUID(), board_id: BOARD_ID, base_id: base.id };
-    await configs.put(config);
-    if (legacy.linear_team_id) await add(config.id, v, 'team', legacy.linear_team_id);
-    if (legacy.linear_project_id) await add(config.id, v, 'project', legacy.linear_project_id);
-    const rest = { ...legacy, configuration_id: config.id };
-    delete rest.linear_team_id;
-    delete rest.linear_project_id;
-    await sessions.put(rest);
-  }
+  if (!(await configs.index('board_id').getAll(BOARD_ID)).some((c) => !c.base_id))
+    await configs.put({ id: crypto.randomUUID(), board_id: BOARD_ID });
   await tx.done;
-  if (Object.keys(old).length) await storage?.remove(OLD_KEYS);
+  if (typeof browser !== 'undefined') await browser.storage?.local.remove(OLD_KEYS);
 }
 
 // ponytail: change notification is a BroadcastChannel plus local listeners, enough for
@@ -455,7 +388,7 @@ export async function saveBoard(patch: Partial<Omit<Board, 'id' | 'name'>>) {
 export async function defaultConfigurationId() {
   const d = await db();
   const all = await d.getAllFromIndex('configurations', 'board_id', BOARD_ID);
-  return all.find((c) => !c.base_id)!.id; // made by migrate()
+  return all.find((c) => !c.base_id)!.id; // made by ensureDefaults()
 }
 
 export async function listConfigurationSettings(configurationId: string) {
