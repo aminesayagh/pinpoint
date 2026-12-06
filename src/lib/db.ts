@@ -421,10 +421,13 @@ export async function updateComment(id: string, patch: Partial<Omit<Comment, 'id
   return next;
 }
 
+/** Deletes a comment with its media and its local issue record. Never touches the board. */
 export async function deleteComment(id: string) {
-  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  const tx = (await db()).transaction(['comments', 'media', 'issues'], 'readwrite');
   const media = tx.objectStore('media');
   for (const key of await media.index('comment_id').getAllKeys(id)) await media.delete(key);
+  const comment = await tx.objectStore('comments').get(id);
+  if (comment?.issue_id) await tx.objectStore('issues').delete(comment.issue_id);
   await tx.objectStore('comments').delete(id);
   await tx.done;
   changed();
@@ -463,7 +466,9 @@ export async function requestIssue(commentId: string, title: string) {
   const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
   const comment = await tx.objectStore('comments').get(commentId);
   if (!comment) throw new Error(`Comment ${commentId} no longer exists`);
-  const issue: Issue = { id: comment.issue_id ?? crypto.randomUUID(), title };
+  // The comment's id, always: a retry after any outcome asks for the same issue, and the board
+  // refuses a twin ("already exists"), even after the record was dropped.
+  const issue: Issue = { id: comment.issue_id ?? comment.id, title };
   await tx.objectStore('issues').put(issue);
   await tx.objectStore('comments').put({ ...comment, issue_id: issue.id });
   await tx.done;

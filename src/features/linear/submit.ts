@@ -102,7 +102,7 @@ export function issueDescription(
   return [
     c.content.text,
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
-    `**Page:** ${page}`,
+    c.page_url && `**Page:** ${page}`,
     `+++ Technical context\n\n${details.join('\n\n')}\n\n+++`,
   ]
     .filter(Boolean)
@@ -190,24 +190,24 @@ export async function sendBatch(
       continue;
     }
     const issue = await requestIssue(c.id, titleOf(c, to.titleTemplate));
+    let created: CreatedIssue;
     try {
-      const created = await createIssue(
+      created = await createIssue(
         token,
         issue,
         issueDescription(c, session, screenshotUrl),
         to,
         fetchImpl,
       );
-      result.created++;
-      await confirmIssue(issue.id, created.identifier, created.url);
     } catch (e) {
       const err = e as LinearError;
       if (err.kind === 'rejected' && /already exists/i.test(err.message)) {
-        // The same id was created before (an earlier unclear attempt): pick up its link.
-        if ((await reconcile(token, { ...c, issue_id: issue.id }, fetchImpl)) === 'created') {
+        // The same id was created before (an earlier attempt): pick up its link. It exists, so
+        // it is never dropped: without a clear answer it stays "not confirmed".
+        if ((await reconcile(token, { ...c, issue_id: issue.id }, fetchImpl)) === 'created')
           result.created++;
-          continue;
-        }
+        else result.unknown++;
+        continue;
       }
       if (err.kind === 'network' || err.kind === 'server') {
         result.unknown++; // stays recorded: not confirmed
@@ -217,7 +217,11 @@ export async function sendBatch(
         await dropIssue(c.id); // refused: nothing was created, it is a draft again
       }
       if (err.kind === 'auth') return { ...result, stoppedBy: err.message };
+      continue;
     }
+    // Created on the board: a failed local write must not turn it back into a draft.
+    result.created++;
+    await confirmIssue(issue.id, created.identifier, created.url).catch(() => {});
   }
   onProgress?.(comments.length, comments.length);
   return result;

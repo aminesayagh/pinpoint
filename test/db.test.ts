@@ -62,6 +62,13 @@ test('a comment is a draft, then not confirmed once its issue is requested, then
   await db.requestIssue(other.id, 'x');
   await db.dropIssue(other.id);
   assert.equal((await db.listComments(s.id)).find((x) => x.id === other.id)?.status, 'draft');
+  assert.equal(
+    (await db.requestIssue(other.id, 'x')).id,
+    other.id,
+    'after a drop, the next send asks for the same issue: the board refuses a twin',
+  );
+  await db.deleteComment(other.id);
+  assert.equal(await (await db.db()).get('issues', other.id), undefined, 'no orphan issue');
 });
 
 test("a session's name is its parent issue's title", async () => {
