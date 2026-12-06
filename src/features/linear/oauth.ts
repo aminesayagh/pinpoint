@@ -81,8 +81,14 @@ async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
   }
   if (res.status >= 500)
     throw new LinearError(`Linear had a server error (HTTP ${res.status}).`, 'server');
-  if (!res.ok) throw new LinearError(ENDED, 'auth'); // refresh token expired or revoked
-  const t = (await res.json()) as { access_token: string; refresh_token: string; expires_in: number };
+  // 400/401: the grant expired or was revoked. Anything else (429…) is worth retrying later.
+  if (res.status === 400 || res.status === 401) throw new LinearError(ENDED, 'auth');
+  if (!res.ok) throw new LinearError(`Linear is busy (HTTP ${res.status}). Try again.`, 'server');
+  const t = (await res.json()) as {
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+  };
   return {
     access_token: t.access_token,
     refresh_token: t.refresh_token,
@@ -98,14 +104,28 @@ export async function linearToken(): Promise<string> {
   if (!auth) throw new LinearError('Connect Linear first.', 'auth');
   if (auth.expires_at - 60_000 > Date.now()) return auth.access_token;
   // One refresh at a time: a refresh token is single-use.
-  refreshing ??= requestToken({
-    grant_type: 'refresh_token',
-    refresh_token: auth.refresh_token,
-    client_id: LINEAR_CLIENT_ID,
-  })
-    .then(async (next) => (await saveSettings({ linear_auth: next }), next.access_token))
-    .finally(() => (refreshing = undefined));
+  refreshing ??= refresh(auth.refresh_token).finally(() => (refreshing = undefined));
   return refreshing;
+}
+
+async function refresh(used: string) {
+  const current = async () => (await getSettings()).linear_auth;
+  try {
+    const next = await requestToken({
+      grant_type: 'refresh_token',
+      refresh_token: used,
+      client_id: LINEAR_CLIENT_ID,
+    });
+    // Disconnected or signed in again meanwhile: don't bring the old grant back.
+    if ((await current())?.refresh_token !== used) throw new LinearError(ENDED, 'auth');
+    await saveSettings({ linear_auth: next });
+    return next.access_token;
+  } catch (e) {
+    // Another panel refreshed first with the same single-use token: use its result.
+    const now = await current();
+    if (now && now.refresh_token !== used && now.expires_at > Date.now()) return now.access_token;
+    throw e;
+  }
 }
 
 /** Revokes the authorization (best effort) and forgets the tokens. Sessions and comments stay. */
@@ -116,6 +136,10 @@ export async function disconnectLinear() {
     await fetch(REVOKE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token: auth.refresh_token, token_type_hint: 'refresh_token' }),
+      body: new URLSearchParams({
+        token: auth.refresh_token,
+        token_type_hint: 'refresh_token',
+        client_id: LINEAR_CLIENT_ID,
+      }),
     }).catch(() => undefined); // ponytail: offline disconnect still forgets locally
 }
