@@ -86,3 +86,20 @@ test("a session's name is its parent issue's title", async () => {
   assert.equal((await db.getSession(later.id))?.name, 'Named later');
   assert.equal((await db.listSessions())[0]?.id, later.id, 'newest first');
 });
+
+test('deleting a comment deletes its answers too, and nothing else', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment({ ...page, ...text('Size list'), session_id: s.id });
+  const answer = await db.addComment({
+    ...page,
+    ...text('Same on mobile'),
+    session_id: s.id,
+    parent_comment_id: c.id,
+  });
+  const other = await db.addComment({ ...page, ...text('Other'), session_id: s.id });
+  assert.equal((await db.getComment(answer.id))?.status, 'draft');
+  await db.deleteComment(c.id);
+  assert.equal(await db.getComment(c.id), undefined);
+  assert.equal(await db.getComment(answer.id), undefined, 'the answer goes with it');
+  assert.ok(await db.getComment(other.id));
+});

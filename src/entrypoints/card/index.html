@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light" />
+    <title>Pinpoint comment</title>
+    <style>
+      /* PAD leaves room for the shadow inside the frame (see pins.ts). */
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+      }
+      body {
+        padding: 12px;
+        font:
+          14px/20px system-ui,
+          sans-serif;
+        color: #0f172a;
+      }
+      .card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        box-shadow: 0 6px 20px rgb(15 23 42 / 0.18);
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #64748b;
+        font-size: 12px;
+      }
+      .text {
+        margin: 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .title {
+        margin: 0;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+      }
+      .icon {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #334155;
+      }
+      .icon:hover,
+      .icon[aria-expanded='true'] {
+        background: #f1f5f9;
+      }
+      /* In the flow, not floating: the frame grows to show it. */
+      .menu {
+        align-self: flex-end;
+        display: flex;
+        flex-direction: column;
+        min-width: 140px;
+        padding: 4px;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        box-shadow: 0 6px 20px rgb(15 23 42 / 0.15);
+      }
+      .menu button {
+        padding: 6px 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        text-align: left;
+      }
+      .menu button:hover,
+      .menu button:focus-visible {
+        background: #f1f5f9;
+        outline: none;
+      }
+      textarea {
+        min-height: 60px;
+        max-height: 200px;
+        padding: 6px 8px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font: inherit;
+        color: inherit;
+        resize: vertical;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+      }
+      .actions button {
+        padding: 5px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: white;
+      }
+      .actions .primary {
+        border-color: #1e293b;
+        background: #1e293b;
+        color: white;
+      }
+      .actions .primary:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .note {
+        margin: 0;
+        color: #64748b;
+        font-size: 12px;
+      }
+      .error {
+        margin: 0;
+        color: #dc2626;
+        font-size: 12px;
+      }
+      a {
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card" role="dialog" aria-label="Comment"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

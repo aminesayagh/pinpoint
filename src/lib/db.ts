@@ -421,14 +421,33 @@ export async function updateComment(id: string, patch: Partial<Omit<Comment, 'id
   return next;
 }
 
-/** Deletes a comment with its media and its local issue record. Never touches the board. */
+/** One comment with its issue, for its card on the page. */
+export async function getComment(id: string): Promise<CommentView | undefined> {
+  const d = await db();
+  const c = await d.get('comments', id);
+  if (!c) return undefined;
+  const issue = c.issue_id ? await d.get('issues', c.issue_id) : undefined;
+  return { ...c, issue, status: commentStatus(c, issue) };
+}
+
+/**
+ * Deletes a comment with its answers (UC-33), their media and local issue records. Never touches
+ * the board.
+ */
 export async function deleteComment(id: string) {
   const tx = (await db()).transaction(['comments', 'media', 'issues'], 'readwrite');
+  const comments = tx.objectStore('comments');
   const media = tx.objectStore('media');
-  for (const key of await media.index('comment_id').getAllKeys(id)) await media.delete(key);
-  const comment = await tx.objectStore('comments').get(id);
-  if (comment?.issue_id) await tx.objectStore('issues').delete(comment.issue_id);
-  await tx.objectStore('comments').delete(id);
+  const comment = await comments.get(id);
+  if (!comment) return void (await tx.done);
+  const answers = (await comments.index('session_id').getAll(comment.session_id)).filter(
+    (c) => c.parent_comment_id === id,
+  );
+  for (const c of [comment, ...answers]) {
+    for (const key of await media.index('comment_id').getAllKeys(c.id)) await media.delete(key);
+    if (c.issue_id) await tx.objectStore('issues').delete(c.issue_id);
+    await comments.delete(c.id);
+  }
   await tx.done;
   changed();
 }

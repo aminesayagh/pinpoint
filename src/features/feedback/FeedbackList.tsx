@@ -44,34 +44,35 @@ function useActivePage() {
 }
 
 /**
- * The comments on the active page whose element is gone (UC-26), asked again when the page, the
- * comments or a failed reveal change. A comment made at another screen size is never called
- * gone: its element may only exist at that size.
+ * Draws the session's comments of the active page as pins (UC-74), and tells which ones have lost
+ * their element (UC-26). Asked again when the page, the comments or a failed reveal change; the
+ * pins go away when the list closes. A comment made at another screen size is never called gone:
+ * its element may only exist at that size.
  */
-function useGone(items: CommentView[], tab?: Tab) {
+function usePins(items: CommentView[], tab?: Tab) {
   const [answer, setAnswer] = useState<{ tab: Tab; ids: Set<string> }>();
   const [asked, ask] = useState(0);
   useEffect(() => {
-    const here = items.filter((c) => c.element && tab && pageOf(c) === tab.page);
-    if (!tab || !here.length) return;
+    if (!tab) return;
+    const here = items.filter((c) => c.element && pageOf(c) === tab.page);
     let live = true;
+    const pins = here.map((c) => ({
+      id: c.id,
+      n: c.sequence_number,
+      selector: c.element!.selector,
+    }));
     const check = () =>
-      browser.tabs
-        .sendMessage(tab.id, {
-          type: 'pinpoint:find',
-          selectors: here.map((c) => c.element!.selector),
-        })
-        .then(
-          ({ found, width }: { found: boolean[]; width: number }) => {
-            const ids = here
-              .filter(
-                (c, i) => !found[i] && sizeLabel(c.metadata.viewport_width) === sizeLabel(width),
-              )
-              .map((c) => c.id);
-            if (live) setAnswer({ tab, ids: new Set(ids) });
-          },
-          () => live && setAnswer(undefined), // Pinpoint isn't on this page: nothing to tell
-        );
+      browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins }).then(
+        ({ found, width }: { found: boolean[]; width: number }) => {
+          const ids = here
+            .filter(
+              (c, i) => !found[i] && sizeLabel(c.metadata.viewport_width) === sizeLabel(width),
+            )
+            .map((c) => c.id);
+          if (live) setAnswer({ tab, ids: new Set(ids) });
+        },
+        () => live && setAnswer(undefined), // Pinpoint isn't on this page: nothing to tell
+      );
     void check();
     // ponytail: one more look once a single-page app has drawn the route; a MutationObserver in
     // the page if this proves too short.
@@ -79,6 +80,7 @@ function useGone(items: CommentView[], tab?: Tab) {
     return () => {
       live = false;
       clearTimeout(later);
+      void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins: [] }).catch(() => {});
     };
   }, [items, tab, asked]);
   const gone = answer && answer.tab === tab ? answer.ids : new Set<string>();
@@ -96,7 +98,7 @@ export function FeedbackList({
   const [group, setGroup] = useState<GroupBy>('page');
   const [sort, setSort] = useState<SortBy>('position');
   const tab = useActivePage();
-  const { gone, recheck } = useGone(items, tab);
+  const { gone, recheck } = usePins(items, tab);
 
   return (
     <section className="flex flex-col gap-3 text-sm">
@@ -144,7 +146,7 @@ export function FeedbackList({
                               void browser.tabs
                                 .sendMessage(tab.id, {
                                   type: 'pinpoint:reveal',
-                                  selector: c.element!.selector,
+                                  id: c.id,
                                 })
                                 .then((found: boolean) => found || recheck(), recheck)
                           : undefined
@@ -190,7 +192,7 @@ function Choice<T extends string>({
   );
 }
 
-/** A row on the active page scrolls to its element; a row on another page does nothing. */
+/** A row on the active page scrolls to its pin and opens it; a row on another page does nothing. */
 function Row({
   comment: c,
   title,
