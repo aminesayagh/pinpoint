@@ -7,7 +7,7 @@ import { useLive } from '@/lib/useLive';
 import { useDestination } from '@/features/linear/useDestination';
 
 export const STATUS_LABEL: Record<ReviewSession['status'], string> = {
-  active: 'Reviewing',
+  active: 'In progress',
   paused: 'Paused',
   completed: 'Ended',
 };

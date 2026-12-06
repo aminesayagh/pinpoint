@@ -1,4 +1,7 @@
+import { Pause, Play } from '@gravity-ui/icons';
 import { Button, Input, Label, TextField } from '@heroui/react';
+import { Header } from '@/components/Header';
+import { ago } from '@/lib/time';
 import { useEffect, useState } from 'react';
 import {
   deleteSession,
@@ -44,6 +47,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
     );
 
   const unsent = items.value?.filter((i) => i.submission_status !== 'submitted').length ?? 0;
+  const sent = items.value?.some((i) => i.submission_status === 'submitted');
   const remove = run(async () => {
     const what = unsent
       ? `${unsent} comment${unsent > 1 ? 's' : ''} not sent to Linear will be lost.`
@@ -56,9 +60,40 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
 
   return (
     <div className="flex flex-col gap-4">
-      <button className="self-start text-sm underline" onClick={onBack}>
-        ← All sessions
-      </button>
+      <Header
+        title={sessionName(s)}
+        subtitle={
+          s.status === 'completed' && s.completed_at
+            ? `Ended · ${sent ? 'sent ' : ''}${ago(s.completed_at)}`
+            : STATUS_LABEL[s.status]
+        }
+        onBack={onBack}
+        action={
+          s.status === 'active' ? (
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="Pause the session"
+              onPress={run(() => setSessionStatus(id, 'paused'))}
+            >
+              <Pause />
+            </Button>
+          ) : (
+            s.status === 'paused' && (
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label="Resume the session"
+                onPress={run(() => setSessionStatus(id, 'active'))}
+              >
+                <Play />
+              </Button>
+            )
+          )
+        }
+      />
       <TextField
         value={name ?? s.name ?? ''}
         onChange={setName}
@@ -68,22 +103,10 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         <Input placeholder={sessionName(s)} />
       </TextField>
       <div className="flex flex-col gap-1 text-sm">
-        <p>
-          <strong>{STATUS_LABEL[s.status]}</strong> · issues go to {destination}
-        </p>
+        <p>Issues go to {destination}.</p>
         <p className="text-muted">{STATUS_HELP[s.status]}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {s.status === 'active' && (
-          <Button size="sm" variant="secondary" onPress={run(() => setSessionStatus(id, 'paused'))}>
-            Pause review
-          </Button>
-        )}
-        {s.status === 'paused' && (
-          <Button size="sm" onPress={run(() => setSessionStatus(id, 'active'))}>
-            Resume review
-          </Button>
-        )}
         {s.status !== 'completed' ? (
           <Button
             size="sm"
