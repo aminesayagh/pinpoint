@@ -78,14 +78,15 @@ export function SendToLinear({
   const unsure = items.filter((i) => i.submission_status === 'unknown');
   async function check() {
     if (!connected) return;
+    setStep({ name: 'checking' }); // first, so a second press can't start a second check
     let token: string;
     try {
       token = await linearToken();
     } catch (e) {
       setError((e as Error).message); // e.g. "Linear ended the connection…": not "still unclear"
+      setStep({ name: 'idle' });
       return;
     }
-    setStep({ name: 'checking' });
     const found = { created: 0, missing: 0, unclear: 0 };
     for (const item of unsure) found[await reconcile(token, item)]++;
     setStep({
