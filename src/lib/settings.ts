@@ -9,6 +9,10 @@ export interface Settings {
   default_linear_project_id?: string;
   default_linear_priority?: number; // 0 none, 1 urgent … 4 low
   default_linear_label_ids?: string[];
+  /** UC-85: the issues offered to start a session from, by field and value (MAS-196 lists them). */
+  issue_filters?: { field: string; value: string }[];
+  /** UC-90: "[page title] · [first line]" when unset. */
+  title_template?: string;
   /** Sites the reviewer allowed, as match patterns (`http://localhost/*`). See lib/sites.ts. */
   allowed_sites?: string[];
 }

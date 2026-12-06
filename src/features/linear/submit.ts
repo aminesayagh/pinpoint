@@ -18,6 +18,8 @@ export interface Destination {
   projectId?: string;
   priority?: number;
   labelIds?: string[];
+  /** UC-90; the default template when unset. */
+  titleTemplate?: string;
 }
 
 export interface CreatedIssue {
@@ -120,7 +122,7 @@ export async function createIssue(
         id: item.id,
         teamId: to.teamId,
         projectId: to.projectId,
-        title: titleOf(item),
+        title: titleOf(item, to.titleTemplate),
         description,
         priority: to.priority || undefined,
         labelIds: to.labelIds?.length ? to.labelIds : undefined,
