@@ -7,7 +7,7 @@ import {
   createSession,
   listSessions,
   SESSION_STATUS,
-  type Session,
+  type SessionView,
   type SessionStatus,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
@@ -20,7 +20,7 @@ export const STATUS_LABEL: Record<SessionStatus, string> = {
   [SESSION_STATUS.ended]: 'Ended',
 };
 
-export function sessionName(s: Session) {
+export function sessionName(s: SessionView) {
   return s.name || `Review of ${new Date(s.created_at).toLocaleString()}`;
 }
 
@@ -57,7 +57,7 @@ function Group({
   onOpen,
 }: {
   title: string;
-  sessions: Session[];
+  sessions: SessionView[];
   counts?: Map<string, { total: number; sent: number }>;
   onOpen: (id: string) => void;
 }) {

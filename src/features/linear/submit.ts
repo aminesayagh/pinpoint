@@ -9,7 +9,7 @@ import {
   requestIssue,
   saveMedia,
   type CommentView,
-  type Session,
+  type SessionView,
 } from '../../lib/db.ts';
 import { titleOf } from '../feedback/issue.ts';
 import { sizeLabel } from '../feedback/organize.ts';
@@ -80,11 +80,11 @@ const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
 /** The issue text: the reviewer's words and screenshot first, technical details folded. */
 export function issueDescription(
   c: CommentView,
-  session: Pick<Session, 'name' | 'created_at' | 'metadata'>,
+  session: Pick<SessionView, 'name' | 'created_at' | 'metadata'>,
   screenshotUrl?: string,
 ) {
   const { metadata: m, element: e } = c;
-  const page = m.page_title ? `[${m.page_title}](${c.page_url})` : c.page_url;
+  const page = c.page_title ? `[${c.page_title}](${c.page_url})` : c.page_url;
   const sessionName =
     session.name || `Review of ${new Date(session.created_at).toLocaleDateString()}`;
   const { browser, operating_system } = session.metadata;
@@ -159,7 +159,7 @@ export interface BatchResult {
  */
 export async function sendBatch(
   token: string,
-  session: Pick<Session, 'name' | 'created_at' | 'metadata'>,
+  session: Pick<SessionView, 'name' | 'created_at' | 'metadata'>,
   comments: CommentView[],
   to: Destination,
   onProgress?: (done: number, total: number) => void,

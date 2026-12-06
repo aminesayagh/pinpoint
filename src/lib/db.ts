@@ -10,18 +10,21 @@ export interface Session {
   id: string;
   /** Its own copy of the reviewer's configuration, made at the start (UC-124). */
   configuration_id: string;
-  /** Unset until sending creates it, or the session starts from an issue (UC-93). */
+  /**
+   * The parent issue, whose title is the session's name (UC-06, MAS-213): recorded when the
+   * session is named, confirmed by the board at sending. Unset while the session has no name.
+   */
   parent_issue_id?: string;
   status: SessionStatus;
   metadata: { operating_system?: string; browser?: string };
-  created_at: string;
-  // Not in the data drawing yet, the screens need them (MAS-213):
-  /** UC-06: the name that becomes the parent issue's title. */
-  name?: string;
-  /** The list shows the latest first. */
-  updated_at: string;
   /** "Ended · sent 3 days ago". */
   ended_at?: string;
+  created_at: string;
+}
+
+/** A session with its name, read from its parent issue, as the screens read it. */
+export interface SessionView extends Session {
+  name?: string;
 }
 
 export interface CommentElement {
@@ -51,8 +54,8 @@ export interface Comment {
   after_interaction_id?: string;
   element?: CommentElement;
   page_url?: string;
-  /** page_title: not in the data drawing yet, the title template needs it (MAS-213). */
-  metadata: { viewport_width: number; viewport_height: number; page_title?: string };
+  page_title?: string;
+  metadata: { viewport_width: number; viewport_height: number };
   created_at: string;
 }
 
@@ -162,11 +165,11 @@ const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 export function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 3, {
+  dbPromise ??= openDB<PinpointDB>('pinpoint', 4, {
     upgrade(d, old) {
       // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
       // moved. Write a migration once Pinpoint has other users.
-      if (old < 3) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      if (old < 4) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
       createStores(d);
     },
   }).then(async (d) => (await ensureDefaults(d), d));
@@ -235,29 +238,47 @@ export function onChange(listener: () => void) {
 
 // Sessions
 
-export async function listSessions() {
-  const all = await (await db()).getAll('sessions');
-  return all.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+/** Newest first. */
+export async function listSessions(): Promise<SessionView[]> {
+  const d = await db();
+  const all = await d.getAll('sessions');
+  const out = await Promise.all(all.map((s) => withName(d, s)));
+  return out.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-export async function getSession(id: string) {
-  return (await db()).get('sessions', id);
+export async function getSession(id: string): Promise<SessionView | undefined> {
+  const d = await db();
+  const s = await d.get('sessions', id);
+  return s && withName(d, s);
+}
+
+async function withName(d: IDBPDatabase<PinpointDB>, s: Session): Promise<SessionView> {
+  const issue = s.parent_issue_id ? await d.get('issues', s.parent_issue_id) : undefined;
+  return { ...s, name: issue?.title };
 }
 
 /** Starts a session in progress, with its own copy of the reviewer's configuration. */
-export async function createSession(s: Pick<Session, 'name'> & Partial<Pick<Session, 'metadata'>>) {
-  const t = now();
+export async function createSession({
+  name,
+  metadata = {},
+}: {
+  name?: string;
+  metadata?: Session['metadata'];
+}): Promise<SessionView> {
   const session: Session = {
-    metadata: {},
-    ...s,
     id: crypto.randomUUID(),
     configuration_id: await copyConfiguration(await defaultConfigurationId()),
     status: SESSION_STATUS.in_progress,
-    created_at: t,
-    updated_at: t,
+    metadata,
+    created_at: now(),
   };
+  if (name) {
+    const issue: Issue = { id: crypto.randomUUID(), title: name };
+    await (await db()).put('issues', issue);
+    session.parent_issue_id = issue.id;
+  }
   await activate(session);
-  return session;
+  return { ...session, name };
 }
 
 /** Saves the session in progress and pauses any other: one review mode at a time. */
@@ -265,7 +286,7 @@ async function activate(session: Session) {
   const tx = (await db()).transaction('sessions', 'readwrite');
   for (const other of await tx.store.getAll()) {
     if (other.status === SESSION_STATUS.in_progress && other.id !== session.id) {
-      await tx.store.put({ ...other, status: SESSION_STATUS.paused, updated_at: now() });
+      await tx.store.put({ ...other, status: SESSION_STATUS.paused });
     }
   }
   await tx.store.put(session);
@@ -274,12 +295,11 @@ async function activate(session: Session) {
 }
 
 export async function setSessionStatus(id: string, status: SessionStatus) {
-  const session = await getSession(id);
+  const session = await (await db()).get('sessions', id);
   if (!session) return;
   const next: Session = {
     ...session,
     status,
-    updated_at: now(),
     ended_at: status === SESSION_STATUS.ended ? now() : undefined,
   };
   if (status === SESSION_STATUS.in_progress) return activate(next);
@@ -287,22 +307,40 @@ export async function setSessionStatus(id: string, status: SessionStatus) {
   changed();
 }
 
+/** The name is the parent issue's title: renaming changes it, or records the issue. */
 export async function renameSession(id: string, name: string) {
-  const session = await getSession(id);
+  const tx = (await db()).transaction(['sessions', 'issues'], 'readwrite');
+  const session = await tx.objectStore('sessions').get(id);
   if (!session) return;
-  await (await db()).put('sessions', { ...session, name: name || undefined, updated_at: now() });
+  const issues = tx.objectStore('issues');
+  const issue = session.parent_issue_id ? await issues.get(session.parent_issue_id) : undefined;
+  if (issue && name) await issues.put({ ...issue, title: name });
+  else if (issue && !issue.external_id) {
+    // No name and not on the board yet: the session has no parent issue any more.
+    await issues.delete(issue.id);
+    const next = { ...session };
+    delete next.parent_issue_id;
+    await tx.objectStore('sessions').put(next);
+  } else if (!issue && name) {
+    const created: Issue = { id: crypto.randomUUID(), title: name };
+    await issues.put(created);
+    await tx.objectStore('sessions').put({ ...session, parent_issue_id: created.id });
+  }
+  await tx.done;
   changed();
 }
 
-/** Deletes a session with its comments, media, logs and steps. Never touches the board. */
+/** Deletes a session with its comments, issues, media, logs and steps. Never touches the board. */
 export async function deleteSession(id: string) {
   const d = await db();
   const tx = d.transaction(
-    ['sessions', 'comments', 'media', 'session_logs', 'session_interactions'],
+    ['sessions', 'comments', 'issues', 'media', 'session_logs', 'session_interactions'],
     'readwrite',
   );
   const media = tx.objectStore('media');
+  const issues = tx.objectStore('issues');
   for (const c of await tx.objectStore('comments').index('session_id').getAll(id)) {
+    if (c.issue_id) await issues.delete(c.issue_id);
     for (const key of await media.index('comment_id').getAllKeys(c.id)) await media.delete(key);
     await tx.objectStore('comments').delete(c.id);
   }
@@ -311,6 +349,7 @@ export async function deleteSession(id: string) {
     for (const key of await tx.objectStore(store).index('session_id').getAllKeys(id))
       await tx.objectStore(store).delete(key);
   const session = await tx.objectStore('sessions').get(id);
+  if (session?.parent_issue_id) await issues.delete(session.parent_issue_id);
   await tx.objectStore('sessions').delete(id);
   await tx.done;
   if (session) await deleteConfiguration(session.configuration_id);
@@ -350,14 +389,13 @@ export type NewComment = Omit<Comment, 'id' | 'sequence_number' | 'created_at' |
 
 /** Saves a comment and its element screenshot in one transaction: both or neither. */
 export async function addComment(data: NewComment, screenshot?: Blob) {
-  const tx = (await db()).transaction(['sessions', 'comments', 'media'], 'readwrite');
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
   const existing = await tx.objectStore('comments').index('session_id').getAll(data.session_id);
-  const t = now();
   const comment: Comment = {
     ...data,
     id: crypto.randomUUID(),
     sequence_number: Math.max(0, ...existing.map((c) => c.sequence_number)) + 1,
-    created_at: t,
+    created_at: now(),
   };
   await tx.objectStore('comments').add(comment);
   if (screenshot)
@@ -367,8 +405,6 @@ export async function addComment(data: NewComment, screenshot?: Blob) {
       file: screenshot,
       type: MEDIA_TYPE.element_screenshot,
     });
-  const session = await tx.objectStore('sessions').get(data.session_id);
-  if (session) await tx.objectStore('sessions').put({ ...session, updated_at: t });
   await tx.done;
   changed();
   return comment;

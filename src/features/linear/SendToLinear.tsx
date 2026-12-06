@@ -5,7 +5,7 @@ import {
   SETTING,
   updateConfigurationSettings,
   type CommentView,
-  type Session,
+  type SessionView,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { titleOf, toSend } from '@/features/feedback/issue';
@@ -23,7 +23,7 @@ type Step =
   | { name: 'sending'; done: number; total: number };
 
 /** One explicit action: preview what will be created, then create the issues. */
-export function SendToLinear({ session, items }: { session: Session; items: CommentView[] }) {
+export function SendToLinear({ session, items }: { session: SessionView; items: CommentView[] }) {
   const connected = !!useBoard()?.connected;
   // The session's own copy of the configuration, made at its start (UC-124).
   const config = useConfiguration(session.configuration_id);

@@ -61,7 +61,8 @@ export function Capture({ sessionId }: { sessionId: string }) {
           content: { text: description },
           element,
           page_url,
-          metadata: { viewport_width, viewport_height, page_title },
+          page_title,
+          metadata: { viewport_width, viewport_height },
         },
         shot?.image_blob,
       );

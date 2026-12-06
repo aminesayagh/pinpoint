@@ -63,3 +63,19 @@ test('a comment is a draft, then not confirmed once its issue is requested, then
   await db.dropIssue(other.id);
   assert.equal((await db.listComments(s.id)).find((x) => x.id === other.id)?.status, 'draft');
 });
+
+test("a session's name is its parent issue's title", async () => {
+  const s = await db.createSession({ name: 'Shop review' });
+  assert.ok(s.parent_issue_id, 'naming records the parent issue');
+  assert.equal((await db.getSession(s.id))?.name, 'Shop review');
+  await db.renameSession(s.id, 'Checkout review');
+  assert.equal((await db.getSession(s.id))?.name, 'Checkout review');
+  await db.renameSession(s.id, '');
+  const unnamed = await db.getSession(s.id);
+  assert.equal(unnamed?.name, undefined);
+  assert.equal(unnamed?.parent_issue_id, undefined, 'an unsent parent issue goes with the name');
+  const later = await db.createSession({});
+  await db.renameSession(later.id, 'Named later');
+  assert.equal((await db.getSession(later.id))?.name, 'Named later');
+  assert.equal((await db.listSessions())[0]?.id, later.id, 'newest first');
+});

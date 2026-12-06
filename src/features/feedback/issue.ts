@@ -24,9 +24,9 @@ export function generatedTitle(
 
 /** A comment's issue title: the one sent, or the one the template gives now. */
 export const titleOf = (
-  c: Pick<Comment, 'content' | 'metadata'> & { issue?: { title: string } },
+  c: Pick<Comment, 'content' | 'page_title'> & { issue?: { title: string } },
   template?: string,
-) => c.issue?.title ?? generatedTitle(c.content.text, c.metadata.page_title, template);
+) => c.issue?.title ?? generatedTitle(c.content.text, c.page_title, template);
 
 /** Sent already, or waiting for a check: no longer a draft the reviewer edits. */
 export const isLocked = (c: Pick<CommentView, 'status'>) => c.status !== 'draft';
