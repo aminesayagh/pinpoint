@@ -2,6 +2,15 @@ import { createComposer } from '@/features/selection/composer';
 import { createPicker } from '@/features/selection/picker';
 import type { FromPage, ToPage } from '@/lib/messages';
 
+/** A saved selector may no longer be valid CSS on this page: then it is not found. */
+function find(selector: string) {
+  try {
+    return document.querySelector(selector);
+  } catch {
+    return null;
+  }
+}
+
 export default defineContentScript({
   // Registered at runtime, only on sites the reviewer allowed (see lib/sites.ts).
   registration: 'runtime',
@@ -22,6 +31,10 @@ export default defineContentScript({
         composer.open(() => el.getBoundingClientRect());
       }
       if (m.type === 'pinpoint:compose-close') composer.close();
+      if (m.type === 'pinpoint:find') return void reply(m.selectors.map((s) => !!find(s)));
+      // ponytail: scrolls to the element; the pin and its card open with MAS-202.
+      if (m.type === 'pinpoint:reveal')
+        find(m.selector)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       reply(true); // ack, so the side panel knows the script is here
     });
   },

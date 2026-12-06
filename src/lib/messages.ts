@@ -18,7 +18,10 @@ export type ToPage =
   | { type: 'pinpoint:select-stop' }
   | { type: 'pinpoint:compose' } // floating comment box next to the selected element
   | { type: 'pinpoint:compose-close' }
-  | { type: 'pinpoint:ping' };
+  | { type: 'pinpoint:ping' }
+  /** Reply: for each selector, whether the page still has it. */
+  | { type: 'pinpoint:find'; selectors: string[] }
+  | { type: 'pinpoint:reveal'; selector: string };
 
 /** Content script → side panel. */
 export type FromPage =
