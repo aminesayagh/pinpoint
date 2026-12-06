@@ -3,45 +3,63 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as db from '../src/lib/db.ts';
 
-const page = { page_url: 'https://example.com/a', viewport_width: 1280, viewport_height: 800 };
-const shot = () => ({
-  image_blob: new Blob(['png']),
-  mime_type: 'image/png',
-  width: 10,
-  height: 10,
-});
+const page = {
+  page_url: 'https://example.com/a',
+  metadata: { viewport_width: 1280, viewport_height: 800 },
+};
+const text = (t: string) => ({ content: { text: t } });
 
-test('session lifecycle, feedback order, screenshots and cascade delete', async () => {
+test('session lifecycle, comment order, media and cascade delete', async () => {
   const s1 = await db.createSession({ name: 'One' });
   const s2 = await db.createSession({});
+  const status = async (id: string) => (await db.getSession(id))?.status;
   assert.equal(
-    (await db.getSession(s1.id))?.status,
-    'paused',
+    await status(s1.id),
+    db.SESSION_STATUS.paused,
     'starting a session pauses the other',
   );
-  assert.equal((await db.getSession(s2.id))?.status, 'active');
+  assert.equal(await status(s2.id), db.SESSION_STATUS.in_progress);
 
-  const a = await db.addFeedback({ ...page, session_id: s1.id, description: 'first' }, shot());
-  const b = await db.addFeedback({ ...page, session_id: s1.id, description: 'page-level' });
-  await db.addFeedback({ ...page, session_id: s2.id, description: 'other session' }, shot());
+  const a = await db.addComment(
+    { ...page, ...text('first'), session_id: s1.id },
+    new Blob(['png']),
+  );
+  const b = await db.addComment({ ...page, ...text('page-level'), session_id: s1.id });
+  await db.addComment({ ...page, ...text('other session'), session_id: s2.id }, new Blob(['png']));
   assert.deepEqual(
-    (await db.listFeedback(s1.id)).map((i) => i.sequence_number),
+    (await db.listComments(s1.id)).map((c) => c.sequence_number),
     [1, 2],
   );
-  assert.equal(b.element_selector, undefined);
-  assert.equal((await db.getScreenshot(a.id))?.mime_type, 'image/png');
-  assert.equal(await db.getScreenshot(b.id), undefined);
+  const shot = await db.getMedia(a.id, db.MEDIA_TYPE.element_screenshot);
+  assert.equal(shot?.comment_id, a.id);
+  assert.equal(await db.getMedia(b.id, db.MEDIA_TYPE.element_screenshot), undefined);
 
-  await db.updateFeedback(a.id, { description: 'edited', submission_status: 'unknown' });
-  assert.equal((await db.listFeedback(s1.id))[0]?.submission_status, 'unknown');
+  await db.updateComment(a.id, text('edited'));
+  assert.equal((await db.listComments(s1.id))[0]?.content.text, 'edited');
 
-  await db.deleteFeedback(b.id);
-  const c = await db.addFeedback({ ...page, session_id: s1.id, description: 'later' });
+  await db.deleteComment(b.id);
+  const c = await db.addComment({ ...page, ...text('later'), session_id: s1.id });
   assert.equal(c.sequence_number, 2, 'sequence continues after the highest one');
 
   await db.deleteSession(s1.id);
   assert.equal(await db.getSession(s1.id), undefined);
-  assert.deepEqual(await db.listFeedback(s1.id), []);
-  assert.equal(await db.getScreenshot(a.id), undefined);
-  assert.equal((await db.listFeedback(s2.id)).length, 1, 'other sessions untouched');
+  assert.deepEqual(await db.listComments(s1.id), []);
+  assert.equal(await db.getMedia(a.id, db.MEDIA_TYPE.element_screenshot), undefined);
+  assert.equal((await db.listComments(s2.id)).length, 1, 'other sessions untouched');
+});
+
+test('a comment is a draft, then not confirmed once its issue is requested, then sent', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment({ ...page, ...text('Price is wrong'), session_id: s.id });
+  const statusOf = async () => (await db.listComments(s.id)).find((x) => x.id === c.id)?.status;
+  assert.equal(await statusOf(), 'draft');
+  const issue = await db.requestIssue(c.id, 'Checkout · Price is wrong');
+  assert.equal(await statusOf(), 'unconfirmed');
+  assert.equal((await db.requestIssue(c.id, 'again')).id, issue.id, 'a retry keeps the same id');
+  await db.confirmIssue(issue.id, 'WEB-1', 'https://linear.app/x/issue/WEB-1');
+  assert.equal(await statusOf(), 'sent');
+  const other = await db.addComment({ ...page, ...text('Refused'), session_id: s.id });
+  await db.requestIssue(other.id, 'x');
+  await db.dropIssue(other.id);
+  assert.equal((await db.listComments(s.id)).find((x) => x.id === other.id)?.status, 'draft');
 });

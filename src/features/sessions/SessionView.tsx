@@ -4,9 +4,10 @@ import { Header } from '@/components/Header';
 import { ago } from '@/lib/time';
 import { useEffect, useState } from 'react';
 import {
+  SESSION_STATUS,
   deleteSession,
   getSession,
-  listFeedback,
+  listComments,
   renameSession,
   setSessionStatus,
   type SessionStatus,
@@ -20,14 +21,15 @@ import { Capture } from '@/features/selection/Capture';
 import { sessionName, STATUS_LABEL } from './SessionList';
 
 const STATUS_HELP: Record<SessionStatus, string> = {
-  active: 'Review mode is on. Browse normally; comments you add are saved to this session.',
-  paused: 'Review mode is paused. Nothing is captured until you resume.',
-  completed: 'This session is ended. Its comments and Linear links stay here.',
+  [SESSION_STATUS.in_progress]:
+    'Review mode is on. Browse normally; comments you add are saved to this session.',
+  [SESSION_STATUS.paused]: 'Review mode is paused. Nothing is captured until you resume.',
+  [SESSION_STATUS.ended]: 'This session is ended. Its comments and Linear links stay here.',
 };
 
 export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
   const session = useLive(() => getSession(id), id);
-  const items = useLive(() => listFeedback(id), id);
+  const items = useLive(() => listComments(id), id);
   const s = session.value;
   const config = useConfiguration(s?.configuration_id);
   const destination = useDestination(config?.teamId, config?.projectId);
@@ -48,8 +50,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       (e: Error) => setError(`Could not save: ${e.message}`),
     );
 
-  const unsent = items.value?.filter((i) => i.submission_status !== 'submitted').length ?? 0;
-  const sent = items.value?.some((i) => i.submission_status === 'submitted');
+  const unsent = items.value?.filter((i) => i.status !== 'sent').length ?? 0;
+  const sent = items.value?.some((i) => i.status === 'sent');
   const remove = run(async () => {
     const what = unsent
       ? `${unsent} comment${unsent > 1 ? 's' : ''} not sent to Linear will be lost.`
@@ -65,30 +67,30 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       <Header
         title={sessionName(s)}
         subtitle={
-          s.status === 'completed' && s.completed_at
-            ? `Ended · ${sent ? 'sent ' : ''}${ago(s.completed_at)}`
+          s.status === SESSION_STATUS.ended && s.ended_at
+            ? `Ended · ${sent ? 'sent ' : ''}${ago(s.ended_at)}`
             : STATUS_LABEL[s.status]
         }
         onBack={onBack}
         action={
-          s.status === 'active' ? (
+          s.status === SESSION_STATUS.in_progress ? (
             <Button
               isIconOnly
               size="sm"
               variant="ghost"
               aria-label="Pause the session"
-              onPress={run(() => setSessionStatus(id, 'paused'))}
+              onPress={run(() => setSessionStatus(id, SESSION_STATUS.paused))}
             >
               <Pause />
             </Button>
           ) : (
-            s.status === 'paused' && (
+            s.status === SESSION_STATUS.paused && (
               <Button
                 isIconOnly
                 size="sm"
                 variant="ghost"
                 aria-label="Resume the session"
-                onPress={run(() => setSessionStatus(id, 'active'))}
+                onPress={run(() => setSessionStatus(id, SESSION_STATUS.in_progress))}
               >
                 <Play />
               </Button>
@@ -109,16 +111,16 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         <p className="text-muted">{STATUS_HELP[s.status]}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {s.status !== 'completed' ? (
+        {s.status !== SESSION_STATUS.ended ? (
           <Button
             size="sm"
             variant="secondary"
-            onPress={run(() => setSessionStatus(id, 'completed'))}
+            onPress={run(() => setSessionStatus(id, SESSION_STATUS.ended))}
           >
             End session
           </Button>
         ) : (
-          <Button size="sm" onPress={run(() => setSessionStatus(id, 'active'))}>
+          <Button size="sm" onPress={run(() => setSessionStatus(id, SESSION_STATUS.in_progress))}>
             Reopen
           </Button>
         )}
@@ -131,7 +133,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           {error}
         </p>
       )}
-      {s.status === 'active' && <Capture sessionId={id} />}
+      {s.status === SESSION_STATUS.in_progress && <Capture sessionId={id} />}
       {items.value && <SendToLinear session={s} items={items.value} />}
       {items.value && <FeedbackList items={items.value} titleTemplate={config?.titleTemplate} />}
     </div>

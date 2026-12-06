@@ -45,24 +45,29 @@ const ok = (n: number) =>
 
 async function session(n: number) {
   const s = await db.createSession({ name: 'Shop review' });
-  const items = [];
-  for (let i = 0; i < n; i++) {
-    items.push(
-      await db.addFeedback(
-        {
-          session_id: s.id,
-          description: `Problem ${i + 1}`,
-          page_url: 'https://shop.test/a',
-          viewport_width: 1280,
-          viewport_height: 800,
-          element_selector: 'main > button',
+  for (let i = 0; i < n; i++)
+    await db.addComment(
+      {
+        session_id: s.id,
+        content: { text: `Problem ${i + 1}` },
+        page_url: 'https://shop.test/a',
+        metadata: { viewport_width: 1280, viewport_height: 800 },
+        element: {
+          selector: 'main > button',
+          tag: 'button',
+          x: 0,
+          y: 0,
+          width: 10,
+          height: 10,
+          page_x: 0,
+          page_y: 0,
         },
-        { image_blob: new Blob(['png']), mime_type: 'image/png', width: 1, height: 1 },
-      ),
+      },
+      new Blob(['png'], { type: 'image/png' }),
     );
-  }
-  return { s, items };
+  return { s, items: await db.listComments(s.id) };
 }
+const saved = async (id: string) => db.listComments(id);
 
 test('each comment becomes one issue, with its screenshot and context', async () => {
   const { s, items } = await session(2);
@@ -76,16 +81,16 @@ test('each comment becomes one issue, with its screenshot and context', async ()
     linear.fetchImpl,
   );
   assert.deepEqual(r, { created: 2, failed: 0, unknown: 0 });
-  const saved = await db.listFeedback(s.id);
+  const after = await saved(s.id);
   assert.deepEqual(
-    saved.map((i) => [i.submission_status, i.linear_issue_identifier]),
+    after.map((c) => [c.status, c.issue?.external_id]),
     [
-      ['submitted', 'MAS-1'],
-      ['submitted', 'MAS-2'],
+      ['sent', 'MAS-1'],
+      ['sent', 'MAS-2'],
     ],
   );
   const create = JSON.parse(linear.calls.find((c) => c.body?.includes('issueCreate'))!.body!);
-  assert.equal(create.variables.input.id, items[0]!.id, 'the comment id is the issue id');
+  assert.equal(create.variables.input.id, after[0]!.issue_id, 'the local issue id is the issue id');
   assert.equal(create.variables.input.title, 'Problem 1');
   assert.equal(create.variables.input.projectId, 'proj');
   assert.equal(create.variables.input.priority, 3);
@@ -99,6 +104,8 @@ test('each comment becomes one issue, with its screenshot and context', async ()
     text,
     /\+\+\+ Technical context[\s\S]*`main > button`[\s\S]*Shop review, comment #1[\s\S]*\+\+\+$/,
   );
+  const shot = await db.getMedia(after[0]!.id, db.MEDIA_TYPE.element_screenshot);
+  assert.equal(shot?.url, 'https://uploads.linear.app/shot.png', 'the media keeps its URL');
 });
 
 test('refused, unclear and auth outcomes are kept apart', async () => {
@@ -117,52 +124,49 @@ test('refused, unclear and auth outcomes are kept apart', async () => {
   assert.equal(r.failed, 2);
   assert.equal(r.unknown, 1);
   assert.match(r.stoppedBy!, /ended the connection/);
-  const saved = await db.listFeedback(s.id);
   assert.deepEqual(
-    saved.map((i) => i.submission_status),
-    ['failed', 'unknown', 'failed', 'draft'],
+    (await saved(s.id)).map((c) => c.status),
+    ['draft', 'unconfirmed', 'draft', 'draft'],
   );
-  assert.equal(saved[0]!.last_submission_error, 'Title too long');
 });
 
 test('unclear outcomes are checked in Linear, never resent blindly', async () => {
   const { s, items } = await session(3);
-  const [created, missing, offline] = items;
-  for (const i of items) await db.updateFeedback(i!.id, { submission_status: 'submitting' });
-  assert.equal(await db.markInterruptedSubmissions(), 3, 'interrupted sends become not confirmed');
-  assert.ok((await db.listFeedback(s.id)).every((i) => i.submission_status === 'unknown'));
+  for (const c of items) await db.requestIssue(c.id, 'x'); // requested, then the panel closed
+  const [created, missing] = await saved(s.id);
+  assert.ok((await saved(s.id)).every((c) => c.status === 'unconfirmed'));
 
   const fetchImpl = (async (_url: string, init?: RequestInit) => {
     const { query, variables } = JSON.parse(init!.body as string);
     assert.ok(!query.includes('issueCreate'), 'checking never creates');
-    if (variables.id === created!.id)
+    if (variables.id === created!.issue_id)
       return Response.json({
         data: {
-          issue: { id: created!.id, identifier: 'MAS-9', url: 'https://linear.app/i/MAS-9' },
+          issue: { id: variables.id, identifier: 'MAS-9', url: 'https://linear.app/i/MAS-9' },
         },
       });
-    if (variables.id === missing!.id)
+    if (variables.id === missing!.issue_id)
       return Response.json({ errors: [{ message: 'Entity not found: Issue' }] });
     throw new TypeError('Failed to fetch');
   }) as typeof fetch;
   const { reconcile } = await import('../src/features/linear/submit.ts');
-  assert.equal(await reconcile('key', (await db.listFeedback(s.id))[0]!, fetchImpl), 'created');
-  assert.equal(await reconcile('key', (await db.listFeedback(s.id))[1]!, fetchImpl), 'missing');
-  assert.equal(await reconcile('key', (await db.listFeedback(s.id))[2]!, fetchImpl), 'unclear');
-  const after = await db.listFeedback(s.id);
+  const now = await saved(s.id);
+  assert.equal(await reconcile('key', now[0]!, fetchImpl), 'created');
+  assert.equal(await reconcile('key', now[1]!, fetchImpl), 'missing');
+  assert.equal(await reconcile('key', now[2]!, fetchImpl), 'unclear');
+  const after = await saved(s.id);
   assert.deepEqual(
-    after.map((i) => i.submission_status),
-    ['submitted', 'failed', 'unknown'],
+    after.map((c) => c.status),
+    ['sent', 'draft', 'unconfirmed'],
   );
-  assert.equal(after[0]!.linear_issue_identifier, 'MAS-9');
-  assert.equal(offline!.id, after[2]!.id);
+  assert.equal(after[0]!.issue?.external_id, 'MAS-9');
 });
 
 test('a duplicate-id refusal confirms the existing issue instead of failing', async () => {
   const { s, items } = await session(1);
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     if (url.startsWith('https://storage.test/')) return new Response(null);
-    const { query } = JSON.parse(init!.body as string);
+    const { query, variables } = JSON.parse(init!.body as string);
     if (query.includes('fileUpload'))
       return Response.json({
         data: {
@@ -174,9 +178,9 @@ test('a duplicate-id refusal confirms the existing issue instead of failing', as
       });
     if (query.includes('issueCreate'))
       return Response.json({ errors: [{ message: 'Entity already exists' }] });
-    return Response.json({ data: { issue: { id: items[0]!.id, identifier: 'MAS-4', url: 'u' } } });
+    return Response.json({ data: { issue: { id: variables.id, identifier: 'MAS-4', url: 'u' } } });
   }) as typeof fetch;
   const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, fetchImpl);
   assert.deepEqual(r, { created: 1, failed: 0, unknown: 0 });
-  assert.equal((await db.listFeedback(s.id))[0]!.linear_issue_identifier, 'MAS-4');
+  assert.equal((await saved(s.id))[0]!.issue?.external_id, 'MAS-4');
 });

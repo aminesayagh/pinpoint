@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getScreenshot } from '@/lib/db';
+import { getMedia, MEDIA_TYPE } from '@/lib/db';
 
 /** 40px screenshot preview; a click shows it full size over the panel (click or Esc closes). */
 export function Thumbnail({ image, alt }: { image: Blob; alt: string }) {
@@ -34,16 +34,16 @@ export function Thumbnail({ image, alt }: { image: Blob; alt: string }) {
 }
 
 /** Thumbnail of a saved comment's screenshot, loaded on demand (the list does not hold blobs). */
-export function SavedThumbnail({ feedbackId, alt }: { feedbackId: string; alt: string }) {
+export function SavedThumbnail({ commentId, alt }: { commentId: string; alt: string }) {
   const [image, setImage] = useState<Blob>();
   useEffect(() => {
     let live = true;
-    getScreenshot(feedbackId).then(
-      (s) => live && setImage(s?.image_blob),
+    getMedia(commentId, MEDIA_TYPE.element_screenshot).then(
+      (m) => live && setImage(m?.file),
       () => {},
     );
     return () => void (live = false);
-  }, [feedbackId]);
+  }, [commentId]);
   return image ? (
     <Thumbnail image={image} alt={alt} />
   ) : (

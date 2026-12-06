@@ -1,60 +1,103 @@
-// Local review storage (MAS-72). Lives in extension origin: only the side panel opens it;
-// the content script talks to the side panel through messages.
+// Local review storage (MAS-72), shaped as the data drawing on the board (MAS-211, MAS-212).
+// Lives in the extension origin: only the side panel opens it; the content script talks to the
+// side panel through messages.
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
-export type SessionStatus = 'active' | 'paused' | 'completed';
-export type SubmissionStatus = 'draft' | 'submitting' | 'submitted' | 'failed' | 'unknown';
+export const SESSION_STATUS = { in_progress: 0, paused: 1, ended: 2 } as const;
+export type SessionStatus = (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS];
 
-export interface ReviewSession {
+export interface Session {
   id: string;
-  name?: string;
-  status: SessionStatus;
   /** Its own copy of the reviewer's configuration, made at the start (UC-124). */
   configuration_id: string;
+  /** Unset until sending creates it, or the session starts from an issue (UC-93). */
+  parent_issue_id?: string;
+  status: SessionStatus;
+  metadata: { operating_system?: string; browser?: string };
   created_at: string;
+  // Not in the data drawing yet, the screens need them (MAS-213):
+  /** UC-06: the name that becomes the parent issue's title. */
+  name?: string;
+  /** The list shows the latest first. */
   updated_at: string;
-  completed_at?: string;
+  /** "Ended · sent 3 days ago". */
+  ended_at?: string;
 }
 
-export interface FeedbackItem {
-  id: string; // UUID v4, reused as the Linear issue id so a retry can never create a twin
-  session_id: string;
-  sequence_number: number;
-  title?: string;
-  description: string;
-  page_url: string;
-  page_title?: string;
-  viewport_width: number;
-  viewport_height: number;
-  element_selector?: string;
-  element_tag?: string;
-  element_text?: string;
-  element_html?: string;
-  element_x?: number;
-  element_y?: number;
-  element_width?: number;
-  element_height?: number;
-  browser_name?: string;
-  operating_system?: string;
-  /** Left out of the next send; stays in the session for later. */
-  excluded?: boolean;
-  submission_status: SubmissionStatus;
-  linear_issue_id?: string;
-  linear_issue_identifier?: string;
-  linear_issue_url?: string;
-  last_submission_error?: string;
-  created_at: string;
-  updated_at: string;
-  submitted_at?: string;
-}
-
-export interface Screenshot {
-  id: string;
-  feedback_item_id: string;
-  image_blob: Blob;
-  mime_type: string;
+export interface CommentElement {
+  selector: string;
+  tag: string;
+  html_snippet?: string;
+  /** Accessible name or visible text, short. Never what was typed in a field. */
+  visible_text?: string;
+  /** In the viewport, CSS px. */
+  x: number;
+  y: number;
   width: number;
   height: number;
+  /** In the document, scroll included. */
+  page_x: number;
+  page_y: number;
+}
+
+export interface Comment {
+  id: string;
+  session_id: string;
+  parent_comment_id?: string;
+  /** Set from the moment its issue is requested; see `commentStatus`. */
+  issue_id?: string;
+  sequence_number: number;
+  content: { text: string };
+  after_interaction_id?: string;
+  element?: CommentElement;
+  page_url?: string;
+  /** page_title: not in the data drawing yet, the title template needs it (MAS-213). */
+  metadata: { viewport_width: number; viewport_height: number; page_title?: string };
+  created_at: string;
+}
+
+/** An issue on the board. Its id is also the board's issue id, so a retry never makes a twin. */
+export interface Issue {
+  id: string;
+  /** Unset while the board hasn't confirmed it. */
+  external_id?: string;
+  title: string;
+  url?: string;
+}
+
+export const MEDIA_TYPE = {
+  element_screenshot: 1,
+  page_screenshot: 2,
+  image: 3,
+  video: 4,
+} as const;
+export type MediaType = (typeof MEDIA_TYPE)[keyof typeof MEDIA_TYPE];
+
+/** A video belongs to the session; every other media to a comment. */
+export interface Media {
+  id: string;
+  comment_id?: string;
+  session_id?: string;
+  file: Blob;
+  /** Unset until the issue is sent. */
+  url?: string;
+  type: MediaType;
+}
+
+export const LOG_LEVEL = { debug: 1, log: 2, info: 3, warn: 4, error: 5 } as const;
+export interface SessionLog {
+  id: string;
+  session_id: string;
+  level: (typeof LOG_LEVEL)[keyof typeof LOG_LEVEL];
+  message: string;
+  page_url: string;
+  logged_at: string;
+}
+
+export interface SessionInteraction {
+  id: string;
+  session_id: string;
+  step: unknown;
   created_at: string;
 }
 
@@ -103,25 +146,27 @@ interface PinpointDB extends DBSchema {
     value: ConfigurationSetting;
     indexes: { configuration_id: string };
   };
-  review_sessions: { key: string; value: ReviewSession };
-  feedback_items: { key: string; value: FeedbackItem; indexes: { session_id: string } };
-  screenshots: { key: string; value: Screenshot; indexes: { feedback_item_id: string } };
+  sessions: { key: string; value: Session };
+  comments: { key: string; value: Comment; indexes: { session_id: string } };
+  issues: { key: string; value: Issue };
+  media: { key: string; value: Media; indexes: { comment_id: string; session_id: string } };
+  session_logs: { key: string; value: SessionLog; indexes: { session_id: string } };
+  session_interactions: {
+    key: string;
+    value: SessionInteraction;
+    indexes: { session_id: string };
+  };
 }
-
-export type NewFeedback = Omit<
-  FeedbackItem,
-  'id' | 'sequence_number' | 'submission_status' | 'created_at' | 'updated_at'
->;
-export type NewScreenshot = Pick<Screenshot, 'image_blob' | 'mime_type' | 'width' | 'height'>;
 
 const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
-function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 2, {
+export function db() {
+  dbPromise ??= openDB<PinpointDB>('pinpoint', 3, {
     upgrade(d, old) {
-      // ponytail: version 2 starts over (decided 2026-12-06): older data is dropped, not moved.
-      if (old < 2) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
+      // moved. Write a migration once Pinpoint has other users.
+      if (old < 3) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
       createStores(d);
     },
   }).then(async (d) => (await ensureDefaults(d), d));
@@ -129,18 +174,22 @@ function db() {
 }
 
 function createStores(d: IDBPDatabase<PinpointDB>) {
-  d.createObjectStore('review_sessions', { keyPath: 'id' });
-  d.createObjectStore('feedback_items', { keyPath: 'id' }).createIndex('session_id', 'session_id');
-  d.createObjectStore('screenshots', { keyPath: 'id' }).createIndex(
-    'feedback_item_id',
-    'feedback_item_id',
-    { unique: true }, // at most one screenshot per feedback item
-  );
   d.createObjectStore('boards', { keyPath: 'id' });
   d.createObjectStore('configurations', { keyPath: 'id' }).createIndex('board_id', 'board_id');
   d.createObjectStore('configuration_settings', { keyPath: 'id' }).createIndex(
     'configuration_id',
     'configuration_id',
+  );
+  d.createObjectStore('sessions', { keyPath: 'id' });
+  d.createObjectStore('comments', { keyPath: 'id' }).createIndex('session_id', 'session_id');
+  d.createObjectStore('issues', { keyPath: 'id' });
+  const media = d.createObjectStore('media', { keyPath: 'id' });
+  media.createIndex('comment_id', 'comment_id');
+  media.createIndex('session_id', 'session_id');
+  d.createObjectStore('session_logs', { keyPath: 'id' }).createIndex('session_id', 'session_id');
+  d.createObjectStore('session_interactions', { keyPath: 'id' }).createIndex(
+    'session_id',
+    'session_id',
   );
 }
 
@@ -187,23 +236,23 @@ export function onChange(listener: () => void) {
 // Sessions
 
 export async function listSessions() {
-  const all = await (await db()).getAll('review_sessions');
+  const all = await (await db()).getAll('sessions');
   return all.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
 export async function getSession(id: string) {
-  return (await db()).get('review_sessions', id);
+  return (await db()).get('sessions', id);
 }
 
-/** Starts a session with its own copy of the reviewer's configuration. */
-export async function createSession(s: Pick<ReviewSession, 'name'>) {
+/** Starts a session in progress, with its own copy of the reviewer's configuration. */
+export async function createSession(s: Pick<Session, 'name'> & Partial<Pick<Session, 'metadata'>>) {
   const t = now();
-  const configuration_id = await copyConfiguration(await defaultConfigurationId());
-  const session: ReviewSession = {
+  const session: Session = {
+    metadata: {},
     ...s,
-    configuration_id,
     id: crypto.randomUUID(),
-    status: 'active',
+    configuration_id: await copyConfiguration(await defaultConfigurationId()),
+    status: SESSION_STATUS.in_progress,
     created_at: t,
     updated_at: t,
   };
@@ -211,12 +260,12 @@ export async function createSession(s: Pick<ReviewSession, 'name'>) {
   return session;
 }
 
-/** Saves the session as active and pauses any other active one: one review mode at a time. */
-async function activate(session: ReviewSession) {
-  const tx = (await db()).transaction('review_sessions', 'readwrite');
+/** Saves the session in progress and pauses any other: one review mode at a time. */
+async function activate(session: Session) {
+  const tx = (await db()).transaction('sessions', 'readwrite');
   for (const other of await tx.store.getAll()) {
-    if (other.status === 'active' && other.id !== session.id) {
-      await tx.store.put({ ...other, status: 'paused', updated_at: now() });
+    if (other.status === SESSION_STATUS.in_progress && other.id !== session.id) {
+      await tx.store.put({ ...other, status: SESSION_STATUS.paused, updated_at: now() });
     }
   }
   await tx.store.put(session);
@@ -227,143 +276,186 @@ async function activate(session: ReviewSession) {
 export async function setSessionStatus(id: string, status: SessionStatus) {
   const session = await getSession(id);
   if (!session) return;
-  const next: ReviewSession = {
+  const next: Session = {
     ...session,
     status,
     updated_at: now(),
-    completed_at: status === 'completed' ? now() : undefined,
+    ended_at: status === SESSION_STATUS.ended ? now() : undefined,
   };
-  if (status === 'active') return activate(next);
-  await (await db()).put('review_sessions', next);
+  if (status === SESSION_STATUS.in_progress) return activate(next);
+  await (await db()).put('sessions', next);
   changed();
 }
 
 export async function renameSession(id: string, name: string) {
   const session = await getSession(id);
   if (!session) return;
-  await (
-    await db()
-  ).put('review_sessions', { ...session, name: name || undefined, updated_at: now() });
+  await (await db()).put('sessions', { ...session, name: name || undefined, updated_at: now() });
   changed();
 }
 
-/** Deletes a session with its feedback and screenshots. Never touches Linear. */
+/** Deletes a session with its comments, media, logs and steps. Never touches the board. */
 export async function deleteSession(id: string) {
-  const tx = (await db()).transaction(
-    ['review_sessions', 'feedback_items', 'screenshots'],
+  const d = await db();
+  const tx = d.transaction(
+    ['sessions', 'comments', 'media', 'session_logs', 'session_interactions'],
     'readwrite',
   );
-  const shots = tx.objectStore('screenshots').index('feedback_item_id');
-  for (const item of await tx.objectStore('feedback_items').index('session_id').getAll(id)) {
-    const shotKey = await shots.getKey(item.id);
-    if (shotKey) await tx.objectStore('screenshots').delete(shotKey);
-    await tx.objectStore('feedback_items').delete(item.id);
+  const media = tx.objectStore('media');
+  for (const c of await tx.objectStore('comments').index('session_id').getAll(id)) {
+    for (const key of await media.index('comment_id').getAllKeys(c.id)) await media.delete(key);
+    await tx.objectStore('comments').delete(c.id);
   }
-  const session = await tx.objectStore('review_sessions').get(id);
-  await tx.objectStore('review_sessions').delete(id);
+  for (const key of await media.index('session_id').getAllKeys(id)) await media.delete(key);
+  for (const store of ['session_logs', 'session_interactions'] as const)
+    for (const key of await tx.objectStore(store).index('session_id').getAllKeys(id))
+      await tx.objectStore(store).delete(key);
+  const session = await tx.objectStore('sessions').get(id);
+  await tx.objectStore('sessions').delete(id);
   await tx.done;
   if (session) await deleteConfiguration(session.configuration_id);
   changed();
 }
 
-// Feedback
+// Comments
 
-/** Feedback of a session in chronological order. */
-export async function listFeedback(sessionId: string) {
-  const items = await (await db()).getAllFromIndex('feedback_items', 'session_id', sessionId);
-  return items.sort((a, b) => a.sequence_number - b.sequence_number);
+/**
+ * Where a comment is, from its issue: no issue yet (draft), requested but not confirmed by the
+ * board (the issue may exist: check before sending again, MAS-65), or sent.
+ */
+export type CommentStatus = 'draft' | 'unconfirmed' | 'sent';
+export function commentStatus(c: Pick<Comment, 'issue_id'>, issue?: Issue): CommentStatus {
+  return !c.issue_id ? 'draft' : issue?.external_id ? 'sent' : 'unconfirmed';
 }
 
-/** Saves a feedback item and its screenshot in one transaction: both or neither. */
-export async function addFeedback(data: NewFeedback, screenshot?: NewScreenshot) {
-  const tx = (await db()).transaction(
-    ['review_sessions', 'feedback_items', 'screenshots'],
-    'readwrite',
-  );
-  const existing = await tx
-    .objectStore('feedback_items')
-    .index('session_id')
-    .getAll(data.session_id);
+/** A comment with its issue, as the screens read it. */
+export interface CommentView extends Comment {
+  issue?: Issue;
+  status: CommentStatus;
+}
+
+/** The comments of a session, in the order they were made, with their issue. */
+export async function listComments(sessionId: string): Promise<CommentView[]> {
+  const d = await db();
+  const comments = await d.getAllFromIndex('comments', 'session_id', sessionId);
+  const out: CommentView[] = [];
+  for (const c of comments.sort((a, b) => a.sequence_number - b.sequence_number)) {
+    const issue = c.issue_id ? await d.get('issues', c.issue_id) : undefined;
+    out.push({ ...c, issue, status: commentStatus(c, issue) });
+  }
+  return out;
+}
+
+export type NewComment = Omit<Comment, 'id' | 'sequence_number' | 'created_at' | 'issue_id'>;
+
+/** Saves a comment and its element screenshot in one transaction: both or neither. */
+export async function addComment(data: NewComment, screenshot?: Blob) {
+  const tx = (await db()).transaction(['sessions', 'comments', 'media'], 'readwrite');
+  const existing = await tx.objectStore('comments').index('session_id').getAll(data.session_id);
   const t = now();
-  const item: FeedbackItem = {
+  const comment: Comment = {
     ...data,
     id: crypto.randomUUID(),
-    sequence_number: Math.max(0, ...existing.map((i) => i.sequence_number)) + 1,
-    submission_status: 'draft',
+    sequence_number: Math.max(0, ...existing.map((c) => c.sequence_number)) + 1,
     created_at: t,
-    updated_at: t,
   };
-  await tx.objectStore('feedback_items').add(item);
-  if (screenshot) {
-    await tx
-      .objectStore('screenshots')
-      .add({ ...screenshot, id: crypto.randomUUID(), feedback_item_id: item.id, created_at: t });
-  }
-  const session = await tx.objectStore('review_sessions').get(data.session_id);
-  if (session) await tx.objectStore('review_sessions').put({ ...session, updated_at: t });
+  await tx.objectStore('comments').add(comment);
+  if (screenshot)
+    await tx.objectStore('media').add({
+      id: crypto.randomUUID(),
+      comment_id: comment.id,
+      file: screenshot,
+      type: MEDIA_TYPE.element_screenshot,
+    });
+  const session = await tx.objectStore('sessions').get(data.session_id);
+  if (session) await tx.objectStore('sessions').put({ ...session, updated_at: t });
   await tx.done;
   changed();
-  return item;
+  return comment;
 }
 
-export async function updateFeedback(id: string, patch: Partial<FeedbackItem>) {
-  const tx = (await db()).transaction('feedback_items', 'readwrite');
-  const item = await tx.store.get(id);
-  if (!item) throw new Error(`Feedback ${id} no longer exists`);
-  const next = { ...item, ...patch, id, updated_at: now() };
+export async function updateComment(id: string, patch: Partial<Omit<Comment, 'id'>>) {
+  const tx = (await db()).transaction('comments', 'readwrite');
+  const comment = await tx.store.get(id);
+  if (!comment) throw new Error(`Comment ${id} no longer exists`);
+  const next = { ...comment, ...patch, id };
   await tx.store.put(next);
   await tx.done;
   changed();
   return next;
 }
 
-export async function deleteFeedback(id: string) {
-  const tx = (await db()).transaction(['feedback_items', 'screenshots'], 'readwrite');
-  const shotKey = await tx.objectStore('screenshots').index('feedback_item_id').getKey(id);
-  if (shotKey) await tx.objectStore('screenshots').delete(shotKey);
-  await tx.objectStore('feedback_items').delete(id);
+export async function deleteComment(id: string) {
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  const media = tx.objectStore('media');
+  for (const key of await media.index('comment_id').getAllKeys(id)) await media.delete(key);
+  await tx.objectStore('comments').delete(id);
   await tx.done;
   changed();
 }
 
-export async function getScreenshot(feedbackItemId: string) {
-  return (await db()).getFromIndex('screenshots', 'feedback_item_id', feedbackItemId);
+/** The media of a comment, of one type. */
+export async function getMedia(commentId: string, type: MediaType) {
+  const all = await (await db()).getAllFromIndex('media', 'comment_id', commentId);
+  return all.find((m) => m.type === type);
 }
 
-/** Per session: how many comments it holds and how many reached Linear. */
-export async function feedbackCounts() {
-  const counts = new Map<string, { total: number; submitted: number }>();
-  for (const item of await (await db()).getAll('feedback_items')) {
-    const c = counts.get(item.session_id) ?? { total: 0, submitted: 0 };
-    c.total++;
-    if (item.submission_status === 'submitted') c.submitted++;
-    counts.set(item.session_id, c);
+export async function saveMedia(media: Media) {
+  await (await db()).put('media', media);
+}
+
+/** Per session: how many comments it holds and how many reached the board. */
+export async function commentCounts() {
+  const d = await db();
+  const counts = new Map<string, { total: number; sent: number }>();
+  for (const c of await d.getAll('comments')) {
+    const n = counts.get(c.session_id) ?? { total: 0, sent: 0 };
+    n.total++;
+    if (c.issue_id && (await d.get('issues', c.issue_id))?.external_id) n.sent++;
+    counts.set(c.session_id, n);
   }
   return counts;
 }
 
+// Issues
+
 /**
- * Items left in "submitting" were interrupted (panel closed, browser crashed) after the create
- * request may have been sent. They become "unknown" so nobody retries them blindly (MAS-65).
+ * Records the issue before asking the board for it, and links the comment: a closed panel or a
+ * crash then leaves it "not confirmed", never lost or sent twice.
  */
-export async function markInterruptedSubmissions() {
-  const tx = (await db()).transaction('feedback_items', 'readwrite');
-  let count = 0;
-  for (const item of await tx.store.getAll()) {
-    if (item.submission_status === 'submitting') {
-      count++;
-      await tx.store.put({
-        ...item,
-        submission_status: 'unknown',
-        last_submission_error:
-          'Submission was interrupted. The panel closed while sending. Check Linear before sending again.',
-        updated_at: now(),
-      });
-    }
+export async function requestIssue(commentId: string, title: string) {
+  const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
+  const comment = await tx.objectStore('comments').get(commentId);
+  if (!comment) throw new Error(`Comment ${commentId} no longer exists`);
+  const issue: Issue = { id: comment.issue_id ?? crypto.randomUUID(), title };
+  await tx.objectStore('issues').put(issue);
+  await tx.objectStore('comments').put({ ...comment, issue_id: issue.id });
+  await tx.done;
+  changed();
+  return issue;
+}
+
+/** The board confirmed the issue. */
+export async function confirmIssue(id: string, external_id: string, url: string) {
+  const tx = (await db()).transaction('issues', 'readwrite');
+  const issue = await tx.store.get(id);
+  if (issue) await tx.store.put({ ...issue, external_id, url });
+  await tx.done;
+  changed();
+}
+
+/** The board has no such issue: the comment is a draft again, safe to send. */
+export async function dropIssue(commentId: string) {
+  const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
+  const comment = await tx.objectStore('comments').get(commentId);
+  if (comment?.issue_id) {
+    await tx.objectStore('issues').delete(comment.issue_id);
+    const draft = { ...comment };
+    delete draft.issue_id;
+    await tx.objectStore('comments').put(draft);
   }
   await tx.done;
-  if (count) changed();
-  return count;
+  changed();
 }
 
 // Board
@@ -424,7 +516,7 @@ export async function updateConfigurationSettings(
   changed();
 }
 
-async function copyConfiguration(baseId: string) {
+export async function copyConfiguration(baseId: string) {
   const d = await db();
   const tx = d.transaction(['configurations', 'configuration_settings'], 'readwrite');
   const copy = { id: crypto.randomUUID(), board_id: BOARD_ID, base_id: baseId };
