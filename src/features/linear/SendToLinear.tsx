@@ -1,7 +1,13 @@
 import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
-import { setSessionTeam, type FeedbackItem, type ReviewSession } from '@/lib/db';
-import { saveSettings, useSettings } from '@/lib/settings';
+import {
+  defaultConfigurationId,
+  SETTING,
+  updateConfigurationSettings,
+  type FeedbackItem,
+  type ReviewSession,
+} from '@/lib/db';
+import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { groupFeedback } from '@/features/feedback/organize';
 import { getTeamOptions, getTeams, PRIORITIES, type Team } from './api';
@@ -24,24 +30,22 @@ export function SendToLinear({
   session: ReviewSession;
   items: FeedbackItem[];
 }) {
-  const settings = useSettings();
-  const destination = useDestination(session.linear_team_id, session.linear_project_id);
+  const connected = !!useBoard()?.connected;
+  // The session's own copy of the configuration, made at its start (UC-124).
+  const config = useConfiguration(session.configuration_id);
+  const own = useConfiguration();
+  const destination = useDestination(config?.teamId, config?.projectId);
   const [step, setStep] = useState<Step>({ name: 'idle' });
   const [priority, setPriority] = useState<number>();
   const [labels, setLabels] = useState<string[]>([]);
   const [error, setError] = useState<string>();
   const [teams, setTeams] = useState<Team[]>([]);
-  const teamId = session.linear_team_id;
+  const teamId = config?.teamId;
 
   // Reading order: the same groups and order as the list.
   const batch = groupFeedback(toSend(items)).flatMap((g) => g.items);
-  const connected = !!settings?.linear_auth;
-  // Labels belong to a team: the reviewer's labels only go with their own team.
-  const labelIds =
-    teamId && teamId === settings?.default_linear_team_id
-      ? (settings.default_linear_label_ids ?? [])
-      : [];
-  const chosenPriority = priority ?? settings?.default_linear_priority ?? 0;
+  const labelIds = config?.labelIds ?? [];
+  const chosenPriority = priority ?? config?.priority ?? 0;
 
   useEffect(() => {
     if (step.name !== 'preview' || !connected || !teamId || !labelIds.length) return;
@@ -70,15 +74,14 @@ export function SendToLinear({
 
   async function pickTeam(id: string) {
     try {
-      const own = settings?.default_linear_team_id;
-      // Their own team brings its project; another team starts with none.
-      await setSessionTeam(
-        session.id,
-        id,
-        id === own ? settings?.default_linear_project_id : undefined,
-      );
+      const team = { type: SETTING.issue_value, field: 'team', value: id };
+      await updateConfigurationSettings(session.configuration_id, (rows) => [...rows, team]);
       // Also the reviewer's own team, if they have none yet: asked once.
-      if (!own) await saveSettings({ default_linear_team_id: id });
+      if (!own?.teamId)
+        await updateConfigurationSettings(await defaultConfigurationId(), (rows) => [
+          ...rows,
+          team,
+        ]);
     } catch (e) {
       setError(`Could not save the team: ${(e as Error).message}`);
     }
@@ -95,10 +98,10 @@ export function SendToLinear({
         batch,
         {
           teamId,
-          projectId: session.linear_project_id,
+          projectId: config?.projectId,
           priority: chosenPriority,
           labelIds,
-          titleTemplate: settings?.title_template,
+          titleTemplate: config?.titleTemplate,
         },
         (done, total) => setStep({ name: 'sending', done, total }),
       );
@@ -177,7 +180,7 @@ export function SendToLinear({
         )}
         <ol className="flex list-decimal flex-col gap-1 pl-5">
           {batch.map((i) => (
-            <li key={i.id}>{titleOf(i, settings?.title_template)}</li>
+            <li key={i.id}>{titleOf(i, config?.titleTemplate)}</li>
           ))}
         </ol>
         <label className="flex items-center gap-2">

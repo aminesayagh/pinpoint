@@ -1,6 +1,7 @@
 // Sign in to Linear with OAuth 2 and PKCE (MAS-191, UC-01, UC-133, UC-04).
-// PKCE needs no client secret: an extension can't hide one. Tokens stay in chrome.storage.local.
-import { getSettings, saveSettings } from '../../lib/settings.ts';
+// PKCE needs no client secret: an extension can't hide one. Tokens stay on the board record
+// of the local database (MAS-211).
+import { getBoard, saveBoard } from '../../lib/db.ts';
 import { ENDED, LinearError } from './api.ts';
 
 /** The Pinpoint OAuth application in Linear (Settings → API). Public, not a secret. */
@@ -16,6 +17,28 @@ export interface LinearAuth {
   refresh_token: string;
   /** ms since epoch */
   expires_at: number;
+}
+
+async function readAuth(): Promise<LinearAuth | undefined> {
+  const b = await getBoard();
+  return b?.access_token && b.refresh_token
+    ? {
+        access_token: b.access_token,
+        refresh_token: b.refresh_token,
+        expires_at: Date.parse(b.token_expires_at ?? '') || 0,
+      }
+    : undefined;
+}
+
+async function writeAuth(auth: LinearAuth | undefined, connected?: boolean) {
+  await saveBoard({
+    access_token: auth?.access_token,
+    refresh_token: auth?.refresh_token,
+    token_expires_at: auth && new Date(auth.expires_at).toISOString(),
+    ...(connected !== undefined && {
+      connected_at: connected ? new Date().toISOString() : undefined,
+    }),
+  });
 }
 
 const b64url = (bytes: ArrayBuffer | Uint8Array) =>
@@ -64,7 +87,7 @@ export async function connectLinear() {
     client_id: LINEAR_CLIENT_ID,
     code_verifier: verifier,
   });
-  await saveSettings({ linear_auth: auth });
+  await writeAuth(auth, true);
 }
 
 async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
@@ -100,7 +123,7 @@ let refreshing: Promise<string> | undefined;
 
 /** A valid access token, refreshed when it is about to expire. Throws `auth` when disconnected. */
 export async function linearToken(): Promise<string> {
-  const { linear_auth: auth } = await getSettings();
+  const auth = await readAuth();
   if (!auth) throw new LinearError('Connect Linear first.', 'auth');
   if (auth.expires_at - 60_000 > Date.now()) return auth.access_token;
   // One refresh at a time: a refresh token is single-use.
@@ -109,7 +132,7 @@ export async function linearToken(): Promise<string> {
 }
 
 async function refresh(used: string) {
-  const current = async () => (await getSettings()).linear_auth;
+  const current = readAuth;
   try {
     const next = await requestToken({
       grant_type: 'refresh_token',
@@ -118,7 +141,7 @@ async function refresh(used: string) {
     });
     // Disconnected or signed in again meanwhile: don't bring the old grant back.
     if ((await current())?.refresh_token !== used) throw new LinearError(ENDED, 'auth');
-    await saveSettings({ linear_auth: next });
+    await writeAuth(next);
     return next.access_token;
   } catch (e) {
     // Another panel refreshed first with the same single-use token: use its result.
@@ -130,8 +153,8 @@ async function refresh(used: string) {
 
 /** Revokes the authorization (best effort) and forgets the tokens. Sessions and comments stay. */
 export async function disconnectLinear() {
-  const { linear_auth: auth } = await getSettings();
-  await saveSettings({ linear_auth: undefined });
+  const auth = await readAuth();
+  await writeAuth(undefined, false);
   if (auth)
     await fetch(REVOKE, {
       method: 'POST',

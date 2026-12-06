@@ -2,7 +2,7 @@ import { Gear } from '@gravity-ui/icons';
 import { Button, ButtonGroup, Input, Label, TextField, Tooltip } from '@heroui/react';
 import { useState } from 'react';
 import { createSession, feedbackCounts, listSessions, type ReviewSession } from '@/lib/db';
-import { useSettings } from '@/lib/settings';
+import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
 import { useDestination } from '@/features/linear/useDestination';
 
@@ -87,15 +87,14 @@ function NewSession({
   onCreated: (id: string) => void;
   onSettings: () => void;
 }) {
-  const settings = useSettings();
+  const board = useBoard();
+  const config = useConfiguration();
   const [name, setName] = useState('');
   const [error, setError] = useState<string>();
-  const teamId = settings?.default_linear_team_id;
-  const projectId = settings?.default_linear_project_id;
-  const destination = useDestination(teamId, projectId);
+  const destination = useDestination(config?.teamId, config?.projectId);
 
-  if (!settings) return null;
-  if (!settings.linear_auth) {
+  if (!board) return null;
+  if (!board.connected) {
     return (
       <section className="flex flex-col items-start gap-2">
         <p className="text-sm">Connect Linear before starting a review.</p>
@@ -108,11 +107,7 @@ function NewSession({
 
   async function start() {
     try {
-      const s = await createSession({
-        name: name.trim() || undefined,
-        linear_team_id: teamId,
-        linear_project_id: projectId,
-      });
+      const s = await createSession({ name: name.trim() || undefined });
       onCreated(s.id);
     } catch (e) {
       setError(`Could not save the session: ${(e as Error).message}`);

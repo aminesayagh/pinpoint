@@ -44,7 +44,7 @@ const ok = (n: number) =>
   });
 
 async function session(n: number) {
-  const s = await db.createSession({ name: 'Shop review', linear_team_id: 'team' });
+  const s = await db.createSession({ name: 'Shop review' });
   const items = [];
   for (let i = 0; i < n; i++) {
     items.push(
