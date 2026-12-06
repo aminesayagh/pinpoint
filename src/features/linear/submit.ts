@@ -11,7 +11,7 @@ import {
   type CommentView,
   type SessionView,
 } from '../../lib/db.ts';
-import { titleOf } from '../feedback/issue.ts';
+import { linkify, titleOf } from '../feedback/issue.ts';
 import { sizeLabel } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
 import { gql, LinearError } from './api.ts';
@@ -100,7 +100,7 @@ export function issueDescription(
     `**Review session:** ${sessionName}, comment #${c.sequence_number}`,
   ].filter(Boolean);
   return [
-    c.content.text,
+    linkify(c.content.text),
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
     c.page_url && `**Page:** ${page}`,
     `+++ Technical context\n\n${details.join('\n\n')}\n\n+++`,

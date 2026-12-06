@@ -80,6 +80,47 @@
         color: #94a3b8;
         cursor: default;
       }
+      .hint {
+        margin: 6px 0 0 34px;
+        color: #64748b;
+        font-size: 12px;
+        line-height: 16px;
+      }
+      .confirm {
+        margin-left: 32px;
+        padding: 12px 14px;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        box-shadow: 0 6px 20px rgb(15 23 42 / 0.18);
+      }
+      .confirm p {
+        margin: 0 0 10px;
+        color: #475569;
+      }
+      .confirm strong {
+        display: block;
+        margin-bottom: 4px;
+        color: #0f172a;
+        font-size: 15px;
+      }
+      .confirm button {
+        padding: 5px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: white;
+        font: inherit;
+        cursor: pointer;
+      }
+      .confirm .discard {
+        margin-left: 6px;
+        border-color: #1e293b;
+        background: #1e293b;
+        color: white;
+      }
+      [hidden] {
+        display: none !important;
+      }
       @keyframes pp-pop {
         from {
           opacity: 0;
@@ -113,6 +154,12 @@
           </svg>
         </button>
       </div>
+    </div>
+    <p class="hint" hidden>Enter saves · Shift+Enter adds a line · Esc cancels</p>
+    <div class="confirm" role="alertdialog" aria-labelledby="discard-title" hidden>
+      <p><strong id="discard-title">Discard this comment?</strong>What you wrote is lost.</p>
+      <button type="button" class="keep">Keep writing</button>
+      <button type="button" class="discard">Discard</button>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>
