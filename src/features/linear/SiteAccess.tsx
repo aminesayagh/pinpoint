@@ -1,7 +1,8 @@
 import { CircleX } from 'lucide-react';
 import { Button, Tooltip } from '@heroui/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
+  blockedByChrome,
   hasSiteAccess,
   injectContentScript,
   removeSiteAccess,
@@ -10,8 +11,12 @@ import {
 } from '@/lib/sites';
 import { useActiveTab } from '@/lib/useActiveTab';
 
-/** Shows whether Pinpoint may review the current tab's site, and asks for it. */
-export function SiteAccess() {
+/**
+ * Shows whether Pinpoint may review the current tab's site, and asks for it. In a session it is
+ * the first card (UC-03): the site, then the session's actions, which get `allowed`.
+ */
+export function SiteAccess({ children }: { children?: (allowed: boolean) => ReactNode }) {
+  const inSession = !!children;
   const tab = useActiveTab();
   const [allowed, setAllowed] = useState<boolean>();
   const [error, setError] = useState<string>();
@@ -43,14 +48,38 @@ export function SiteAccess() {
 
   const host = site?.replace(/^https?:\/\//, '').replace(/\/\*$/, '');
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold">This site</h2>
-      {!site ? (
+    <section
+      className={
+        inSession
+          ? 'flex flex-col gap-3 rounded-lg border border-default p-3'
+          : 'flex flex-col gap-2'
+      }
+    >
+      {!inSession && <h2 className="text-sm font-semibold">This site</h2>}
+      {blockedByChrome(tab?.url) ? (
+        <p className="text-sm text-muted">
+          Chrome doesn't let extensions work on this page. Open the site you're reviewing.
+        </p>
+      ) : !site ? (
         <p className="text-sm text-muted">Open a website (http or https) to review it.</p>
       ) : (
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm">
-            <strong>{host}</strong>: {allowed ? 'Pinpoint can review it' : 'not allowed yet'}
+            {inSession ? (
+              allowed ? (
+                <>
+                  Reviewing <strong>{host}</strong> in this tab.
+                </>
+              ) : (
+                <>
+                  Allow <strong>{host}</strong> to review it in this tab.
+                </>
+              )
+            ) : (
+              <>
+                <strong>{host}</strong>: {allowed ? 'Pinpoint can review it' : 'not allowed yet'}
+              </>
+            )}
           </p>
           {allowed ? (
             <Tooltip delay={300}>
@@ -73,6 +102,7 @@ export function SiteAccess() {
         </div>
       )}
       {error && <p className="text-sm text-danger">{error}</p>}
+      {children?.(!!site && !!allowed && !blockedByChrome(tab?.url))}
     </section>
   );
 }

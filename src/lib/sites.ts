@@ -15,6 +15,18 @@ export function sitePattern(url: string | undefined) {
   }
 }
 
+/**
+ * Pages where Chrome lets no extension run: its own pages and the Web Store (UC-03). They get
+ * their own message, since allowing the site can't help there.
+ */
+export function blockedByChrome(url: string | undefined) {
+  if (!url) return false;
+  return (
+    /^(chrome|chrome-extension|edge|about|view-source|devtools):/.test(url) ||
+    /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)(\/|$)/.test(url)
+  );
+}
+
 async function allowedList() {
   const { allowed_sites = [] } = (await browser.storage.local.get('allowed_sites')) as {
     allowed_sites?: string[];
