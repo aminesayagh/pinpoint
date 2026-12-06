@@ -1,4 +1,7 @@
+import { Gear } from '@gravity-ui/icons';
+import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
+import { Header } from '@/components/Header';
 import logo from '@/assets/logo.svg';
 import { LinearSettings } from '@/features/linear/LinearSettings';
 import { SiteAccess } from '@/features/linear/SiteAccess';
@@ -25,25 +28,32 @@ export default function App() {
     );
   }, []);
 
-  const tab = (name: 'sessions' | 'settings', label: string) => (
-    <button
-      className={`text-sm ${view?.name === name || (name === 'sessions' && view?.name === 'session') ? 'font-semibold' : 'text-muted'}`}
-      onClick={() => setView({ name })}
-    >
-      {label}
-    </button>
-  );
-
   return (
     <main className="flex flex-col gap-4 p-4">
-      <header className="flex items-center gap-4">
-        <h1 className="mr-auto flex items-center gap-2 text-lg font-semibold">
-          <img src={logo} alt="" className="size-5" />
-          Pinpoint
-        </h1>
-        {tab('sessions', 'Sessions')}
-        {tab('settings', 'Settings')}
-      </header>
+      {view?.name === 'sessions' && (
+        <Header
+          title={
+            <>
+              <img src={logo} alt="" className="size-5" />
+              Pinpoint
+            </>
+          }
+          action={
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="Settings"
+              onPress={() => setView({ name: 'settings' })}
+            >
+              <Gear />
+            </Button>
+          }
+        />
+      )}
+      {view?.name === 'settings' && (
+        <Header title="Settings" onBack={() => setView({ name: 'sessions' })} />
+      )}
       {view?.name === 'sessions' && (
         <SessionList
           onOpen={(id) => setView({ name: 'session', id })}
