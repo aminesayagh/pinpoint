@@ -1,12 +1,15 @@
 // Comments → Linear issues (MAS-67). One issue per comment, created one after the other.
-// The comment's id is the issue id: Linear refuses a second issue with the same id, so a retry
-// after an unclear outcome can never create a twin.
+// The local issue's id is also Linear's issue id: Linear refuses a second issue with the same id,
+// so a retry after an unclear outcome can never create a twin.
 import {
-  getScreenshot,
-  updateFeedback,
-  type FeedbackItem,
-  type ReviewSession,
-  type Screenshot,
+  confirmIssue,
+  dropIssue,
+  getMedia,
+  MEDIA_TYPE,
+  requestIssue,
+  saveMedia,
+  type CommentView,
+  type SessionView,
 } from '../../lib/db.ts';
 import { titleOf } from '../feedback/issue.ts';
 import { sizeLabel } from '../feedback/organize.ts';
@@ -31,7 +34,7 @@ export interface CreatedIssue {
 /** Puts the screenshot in Linear's storage; returns its URL for the issue description. */
 export async function uploadScreenshot(
   token: string,
-  shot: Pick<Screenshot, 'image_blob' | 'mime_type'>,
+  file: Blob,
   name: string,
   fetchImpl: typeof fetch = fetch,
 ) {
@@ -51,54 +54,55 @@ export async function uploadScreenshot(
         success uploadFile { uploadUrl assetUrl headers { key value } }
       }
     }`,
-    { contentType: shot.mime_type, filename: name, size: shot.image_blob.size },
+    { contentType: file.type || 'image/png', filename: name, size: file.size },
     fetchImpl,
   );
-  const file = d.fileUpload.uploadFile;
-  if (!d.fileUpload.success || !file)
+  const upload = d.fileUpload.uploadFile;
+  if (!d.fileUpload.success || !upload)
     throw new LinearError('Linear refused the upload.', 'rejected');
   const headers = new Headers({
-    'Content-Type': shot.mime_type,
+    'Content-Type': file.type || 'image/png',
     'Cache-Control': 'public, max-age=31536000',
   });
-  file.headers.forEach(({ key, value }) => headers.set(key, value));
+  upload.headers.forEach(({ key, value }) => headers.set(key, value));
   let res: Response;
   try {
-    res = await fetchImpl(file.uploadUrl, { method: 'PUT', headers, body: shot.image_blob });
+    res = await fetchImpl(upload.uploadUrl, { method: 'PUT', headers, body: file });
   } catch (e) {
     throw new LinearError(`Could not upload the screenshot: ${(e as Error).message}`, 'network');
   }
   if (!res.ok) throw new LinearError(`Screenshot upload failed (HTTP ${res.status}).`, 'rejected');
-  return file.assetUrl;
+  return upload.assetUrl;
 }
 
 const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
 
 /** The issue text: the reviewer's words and screenshot first, technical details folded. */
 export function issueDescription(
-  item: FeedbackItem,
-  session: Pick<ReviewSession, 'name' | 'created_at'>,
+  c: CommentView,
+  session: Pick<SessionView, 'name' | 'created_at' | 'metadata'>,
   screenshotUrl?: string,
 ) {
-  const page = item.page_title ? `[${item.page_title}](${item.page_url})` : item.page_url;
+  const { metadata: m, element: e } = c;
+  const page = c.page_title ? `[${c.page_title}](${c.page_url})` : c.page_url;
   const sessionName =
     session.name || `Review of ${new Date(session.created_at).toLocaleDateString()}`;
+  const { browser, operating_system } = session.metadata;
   const details = [
-    `**Window:** ${item.viewport_width}×${item.viewport_height} (${sizeLabel(item.viewport_width)})`,
-    item.element_selector && `**Element:** ${code(item.element_selector)}`,
-    item.element_text && `**Element text:** ${item.element_text}`,
-    item.element_html && `**HTML:** ${code(item.element_html)}`,
-    item.element_width !== undefined &&
-      `**Position on page:** x ${item.element_x}, y ${item.element_y}, ${item.element_width}×${item.element_height}`,
-    (item.browser_name || item.operating_system) &&
-      `**Browser:** ${[item.browser_name, item.operating_system].filter(Boolean).join(' · ')}`,
-    `**Captured:** ${new Date(item.created_at).toLocaleString()}`,
-    `**Review session:** ${sessionName}, comment #${item.sequence_number}`,
+    `**Window:** ${m.viewport_width}×${m.viewport_height} (${sizeLabel(m.viewport_width)})`,
+    e && `**Element:** ${code(e.selector)}`,
+    e?.visible_text && `**Element text:** ${e.visible_text}`,
+    e?.html_snippet && `**HTML:** ${code(e.html_snippet)}`,
+    e && `**Position on page:** x ${e.page_x}, y ${e.page_y}, ${e.width}×${e.height}`,
+    (browser || operating_system) &&
+      `**Browser:** ${[browser, operating_system].filter(Boolean).join(' · ')}`,
+    `**Captured:** ${new Date(c.created_at).toLocaleString()}`,
+    `**Review session:** ${sessionName}, comment #${c.sequence_number}`,
   ].filter(Boolean);
   return [
-    item.description,
+    c.content.text,
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
-    `**Page:** ${page}`,
+    c.page_url && `**Page:** ${page}`,
     `+++ Technical context\n\n${details.join('\n\n')}\n\n+++`,
   ]
     .filter(Boolean)
@@ -107,7 +111,7 @@ export function issueDescription(
 
 export async function createIssue(
   token: string,
-  item: FeedbackItem,
+  issue: { id: string; title: string },
   description: string,
   to: Destination,
   fetchImpl: typeof fetch = fetch,
@@ -119,10 +123,10 @@ export async function createIssue(
     }`,
     {
       input: {
-        id: item.id,
+        id: issue.id,
         teamId: to.teamId,
         projectId: to.projectId,
-        title: titleOf(item, to.titleTemplate),
+        title: issue.title,
         description,
         priority: to.priority || undefined,
         labelIds: to.labelIds?.length ? to.labelIds : undefined,
@@ -140,129 +144,116 @@ export interface BatchResult {
   created: number;
   failed: number;
   unknown: number;
+  /** The last refusal, to show with the count: comments keep no error of their own. */
+  error?: string;
   stoppedBy?: string;
 }
 
 /**
- * Sends comments one by one, in the given (reading) order, saving each outcome as it happens so a
- * closed panel or a crash loses nothing:
- * - submitted: Linear confirmed the issue (its key and link are kept);
- * - failed: Linear refused, or the screenshot never got there; no issue exists, retrying is safe;
- * - unknown: no clear answer after the create request; the issue may exist (see MAS-65).
+ * Sends comments one by one, in the given (reading) order. Each issue is recorded before the
+ * board is asked for it, so a closed panel or a crash loses nothing:
+ * - sent: the board confirmed the issue (its key and link are kept);
+ * - draft again: the board refused, or the screenshot never got there; retrying is safe;
+ * - not confirmed: no clear answer after the request; the issue may exist (see MAS-65).
  * A refused connection stops the batch: the remaining comments stay drafts.
  */
 export async function sendBatch(
   token: string,
-  session: Pick<ReviewSession, 'name' | 'created_at'>,
-  items: FeedbackItem[],
+  session: Pick<SessionView, 'name' | 'created_at' | 'metadata'>,
+  comments: CommentView[],
   to: Destination,
   onProgress?: (done: number, total: number) => void,
   fetchImpl: typeof fetch = fetch,
 ): Promise<BatchResult> {
   const result: BatchResult = { created: 0, failed: 0, unknown: 0 };
-  for (const [n, item] of items.entries()) {
-    onProgress?.(n, items.length);
+  for (const [n, c] of comments.entries()) {
+    onProgress?.(n, comments.length);
     let screenshotUrl: string | undefined;
     try {
-      const shot = await getScreenshot(item.id);
+      const shot = await getMedia(c.id, MEDIA_TYPE.element_screenshot);
       if (shot) {
-        screenshotUrl = await uploadScreenshot(
-          token,
-          shot,
-          `pinpoint-${item.sequence_number}.png`,
-          fetchImpl,
-        );
+        screenshotUrl =
+          shot.url ??
+          (await uploadScreenshot(
+            token,
+            shot.file,
+            `pinpoint-${c.sequence_number}.png`,
+            fetchImpl,
+          ));
+        if (!shot.url) await saveMedia({ ...shot, url: screenshotUrl });
       }
     } catch (e) {
       // No issue was requested yet, so this is a plain failure whatever the error.
       result.failed++;
-      await updateFeedback(item.id, {
-        submission_status: 'failed',
-        last_submission_error: (e as Error).message,
-      });
+      result.error = (e as Error).message;
       if ((e as LinearError).kind === 'auth') return { ...result, stoppedBy: (e as Error).message };
       continue;
     }
-    await updateFeedback(item.id, { submission_status: 'submitting' });
+    const issue = await requestIssue(c.id, titleOf(c, to.titleTemplate));
+    let created: CreatedIssue;
     try {
-      const issue = await createIssue(
+      created = await createIssue(
         token,
-        item,
-        issueDescription(item, session, screenshotUrl),
+        issue,
+        issueDescription(c, session, screenshotUrl),
         to,
         fetchImpl,
       );
-      result.created++;
-      await updateFeedback(item.id, {
-        submission_status: 'submitted',
-        linear_issue_id: issue.id,
-        linear_issue_identifier: issue.identifier,
-        linear_issue_url: issue.url,
-        last_submission_error: undefined,
-        submitted_at: new Date().toISOString(),
-      });
     } catch (e) {
       const err = e as LinearError;
       if (err.kind === 'rejected' && /already exists/i.test(err.message)) {
-        // The same id was created before (an earlier unclear attempt): pick up its link.
-        if ((await reconcile(token, item, fetchImpl)) === 'created') {
+        // The same id was created before (an earlier attempt): pick up its link. It exists, so
+        // it is never dropped: without a clear answer it stays "not confirmed".
+        if ((await reconcile(token, { ...c, issue_id: issue.id }, fetchImpl)) === 'created')
           result.created++;
-          continue;
-        }
+        else result.unknown++;
+        continue;
       }
-      const unclear = err.kind === 'network' || err.kind === 'server';
-      if (unclear) result.unknown++;
-      else result.failed++;
-      await updateFeedback(item.id, {
-        submission_status: unclear ? 'unknown' : 'failed',
-        last_submission_error: err.message,
-      });
+      if (err.kind === 'network' || err.kind === 'server') {
+        result.unknown++; // stays recorded: not confirmed
+      } else {
+        result.failed++;
+        result.error = err.message;
+        await dropIssue(c.id); // refused: nothing was created, it is a draft again
+      }
       if (err.kind === 'auth') return { ...result, stoppedBy: err.message };
+      continue;
     }
+    // Created on the board: a failed local write must not turn it back into a draft.
+    result.created++;
+    await confirmIssue(issue.id, created.identifier, created.url).catch(() => {});
   }
-  onProgress?.(items.length, items.length);
+  onProgress?.(comments.length, comments.length);
   return result;
 }
 
 /**
- * For a comment whose outcome is unclear: asks Linear whether its issue exists (same id).
- * Found: it was created, keep the link. Not found: nothing was created, it can be sent again.
+ * For a comment whose issue isn't confirmed: asks the board whether it exists (same id).
+ * Found: it was created, keep the link. Not found: nothing was created, it is a draft again.
  * No clear answer: it stays "not confirmed". Never creates anything itself.
  */
 export async function reconcile(
   token: string,
-  item: FeedbackItem,
+  c: Pick<CommentView, 'id' | 'issue_id'>,
   fetchImpl: typeof fetch = fetch,
 ) {
+  if (!c.issue_id) return 'missing' as const;
   try {
     const d = await gql<{ issue: CreatedIssue | null }>(
       token,
       'query($id: String!) { issue(id: $id) { id identifier url } }',
-      { id: item.id },
+      { id: c.issue_id },
       fetchImpl,
     );
     if (!d.issue) throw new LinearError('Entity not found', 'rejected');
-    await updateFeedback(item.id, {
-      submission_status: 'submitted',
-      linear_issue_id: d.issue.id,
-      linear_issue_identifier: d.issue.identifier,
-      linear_issue_url: d.issue.url,
-      last_submission_error: undefined,
-      submitted_at: item.submitted_at ?? new Date().toISOString(),
-    });
+    await confirmIssue(c.issue_id, d.issue.identifier, d.issue.url);
     return 'created' as const;
   } catch (e) {
     const err = e as LinearError;
     if (err.kind === 'rejected' && /not found/i.test(err.message)) {
-      await updateFeedback(item.id, {
-        submission_status: 'failed',
-        last_submission_error: 'Linear has no issue for it. It can be sent again.',
-      });
+      await dropIssue(c.id);
       return 'missing' as const;
     }
-    await updateFeedback(item.id, {
-      last_submission_error: `Still not confirmed: ${err.message}`,
-    });
     return 'unclear' as const;
   }
 }

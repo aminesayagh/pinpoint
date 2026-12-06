@@ -1,18 +1,26 @@
 import { Gear } from '@gravity-ui/icons';
 import { Button, ButtonGroup, Input, Label, TextField, Tooltip } from '@heroui/react';
 import { useState } from 'react';
-import { createSession, feedbackCounts, listSessions, type ReviewSession } from '@/lib/db';
+import { environment } from '@/lib/environment';
+import {
+  commentCounts,
+  createSession,
+  listSessions,
+  SESSION_STATUS,
+  type SessionView,
+  type SessionStatus,
+} from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
 import { useDestination } from '@/features/linear/useDestination';
 
-export const STATUS_LABEL: Record<ReviewSession['status'], string> = {
-  active: 'In progress',
-  paused: 'Paused',
-  completed: 'Ended',
+export const STATUS_LABEL: Record<SessionStatus, string> = {
+  [SESSION_STATUS.in_progress]: 'In progress',
+  [SESSION_STATUS.paused]: 'Paused',
+  [SESSION_STATUS.ended]: 'Ended',
 };
 
-export function sessionName(s: ReviewSession) {
+export function sessionName(s: SessionView) {
   return s.name || `Review of ${new Date(s.created_at).toLocaleString()}`;
 }
 
@@ -24,9 +32,9 @@ export function SessionList({
   onSettings: () => void;
 }) {
   const sessions = useLive(listSessions);
-  const counts = useLive(feedbackCounts).value;
-  const open = sessions.value?.filter((s) => s.status !== 'completed') ?? [];
-  const ended = sessions.value?.filter((s) => s.status === 'completed') ?? [];
+  const counts = useLive(commentCounts).value;
+  const open = sessions.value?.filter((s) => s.status !== SESSION_STATUS.ended) ?? [];
+  const ended = sessions.value?.filter((s) => s.status === SESSION_STATUS.ended) ?? [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -49,8 +57,8 @@ function Group({
   onOpen,
 }: {
   title: string;
-  sessions: ReviewSession[];
-  counts?: Map<string, { total: number; submitted: number }>;
+  sessions: SessionView[];
+  counts?: Map<string, { total: number; sent: number }>;
   onOpen: (id: string) => void;
 }) {
   if (!sessions.length) return null;
@@ -69,7 +77,7 @@ function Group({
                 <span className="text-sm font-medium">{sessionName(s)}</span>
                 <span className="text-xs text-muted">
                   {STATUS_LABEL[s.status]} · {c?.total ?? 0} comments
-                  {c?.submitted ? ` · ${c.submitted} sent to Linear` : ''}
+                  {c?.sent ? ` · ${c.sent} sent to Linear` : ''}
                 </span>
               </button>
             </li>
@@ -107,7 +115,7 @@ function NewSession({
 
   async function start() {
     try {
-      const s = await createSession({ name: name.trim() || undefined });
+      const s = await createSession({ name: name.trim() || undefined, metadata: environment() });
       onCreated(s.id);
     } catch (e) {
       setError(`Could not save the session: ${(e as Error).message}`);

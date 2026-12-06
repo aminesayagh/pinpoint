@@ -1,6 +1,6 @@
 import { Button, Label, TextArea, TextField } from '@heroui/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { addFeedback, type NewScreenshot } from '@/lib/db';
+import { addComment as saveNewComment } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
   type ContextCommentRequest,
@@ -17,21 +17,9 @@ import { cropScreenshot, type ViewportRect } from './crop';
 type State =
   | { step: 'idle'; saved?: boolean }
   | { step: 'selecting' }
-  | { step: 'commenting'; context: PageContext; shot?: NewScreenshot };
+  | { step: 'commenting'; context: PageContext; shot?: Shot };
 
-/** Browser and OS of the reviewer, e.g. "Chrome 142" and "Windows". */
-function environment() {
-  const ua = (navigator as Navigator & { userAgentData?: NavigatorUAData }).userAgentData;
-  const brand = ua?.brands.find((b) => !/Not.A.Brand|Chromium/i.test(b.brand)) ?? ua?.brands[0];
-  return {
-    browser_name: brand ? `${brand.brand} ${brand.version}` : undefined,
-    operating_system: ua?.platform || undefined,
-  };
-}
-interface NavigatorUAData {
-  brands: { brand: string; version: string }[];
-  platform: string;
-}
+type Shot = Awaited<ReturnType<typeof cropScreenshot>>;
 
 const toPage = (tabId: number, m: ToPage) => browser.tabs.sendMessage(tabId, m);
 
@@ -48,7 +36,7 @@ export function Capture({ sessionId }: { sessionId: string }) {
   // The tab showing the floating comment box, and the capture it belongs to.
   const composeTab = useRef<number>(undefined);
   // The cropped screenshot is made after the box is shown; saving waits for it.
-  const shotPromise = useRef<Promise<NewScreenshot | undefined>>(Promise.resolve(undefined));
+  const shotPromise = useRef<Promise<Shot | undefined>>(Promise.resolve(undefined));
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
@@ -66,9 +54,17 @@ export function Capture({ sessionId }: { sessionId: string }) {
       const s = stateRef.current;
       if (s.step !== 'commenting') return;
       const shot = await shotPromise.current;
-      await addFeedback(
-        { ...s.context, ...environment(), session_id: sessionId, description },
-        shot,
+      const { element, page_url, page_title, viewport_width, viewport_height } = s.context;
+      await saveNewComment(
+        {
+          session_id: sessionId,
+          content: { text: description },
+          element,
+          page_url,
+          page_title,
+          metadata: { viewport_width, viewport_height },
+        },
+        shot?.image_blob,
       );
       setError(undefined);
       setState({ step: 'idle', saved: true });
@@ -221,7 +217,7 @@ function CommentForm({
   onSave,
   onCancel,
 }: {
-  shot?: NewScreenshot;
+  shot?: Shot;
   captureError?: string;
   onSave: (description: string) => Promise<void>;
   onCancel: () => void;

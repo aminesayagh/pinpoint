@@ -1,4 +1,5 @@
 import type { ViewportRect } from '@/features/selection/crop';
+import type { CommentElement } from '@/lib/db';
 
 // Messages between the side panel (owns sessions and storage) and the content script (the page).
 
@@ -8,17 +9,7 @@ export interface PageContext {
   page_title?: string;
   viewport_width: number;
   viewport_height: number;
-  element_selector?: string;
-  element_tag?: string;
-  /** Accessible name or visible text, short. */
-  element_text?: string;
-  /** Opening tag only, safe attributes. */
-  element_html?: string;
-  /** Document coordinates in CSS pixels, scroll included. */
-  element_x?: number;
-  element_y?: number;
-  element_width?: number;
-  element_height?: number;
+  element?: CommentElement;
 }
 
 /** Side panel → content script. */

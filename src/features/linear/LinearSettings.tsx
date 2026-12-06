@@ -381,10 +381,7 @@ function TitleTemplate({
   template?: string;
 }) {
   const [draft, setDraft] = useState<string>();
-  const example = generatedTitle(
-    { description: 'Price is wrong', page_title: 'Checkout' },
-    template,
-  );
+  const example = generatedTitle('Price is wrong', 'Checkout', template);
 
   if (draft === undefined)
     return (

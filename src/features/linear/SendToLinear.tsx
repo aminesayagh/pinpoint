@@ -4,12 +4,12 @@ import {
   defaultConfigurationId,
   SETTING,
   updateConfigurationSettings,
-  type FeedbackItem,
-  type ReviewSession,
+  type CommentView,
+  type SessionView,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { titleOf, toSend } from '@/features/feedback/issue';
-import { groupFeedback } from '@/features/feedback/organize';
+import { groupComments } from '@/features/feedback/organize';
 import { getTeamOptions, getTeams, PRIORITIES, type Team } from './api';
 import { linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
@@ -23,13 +23,7 @@ type Step =
   | { name: 'sending'; done: number; total: number };
 
 /** One explicit action: preview what will be created, then create the issues. */
-export function SendToLinear({
-  session,
-  items,
-}: {
-  session: ReviewSession;
-  items: FeedbackItem[];
-}) {
+export function SendToLinear({ session, items }: { session: SessionView; items: CommentView[] }) {
   const connected = !!useBoard()?.connected;
   // The session's own copy of the configuration, made at its start (UC-124).
   const config = useConfiguration(session.configuration_id);
@@ -43,7 +37,7 @@ export function SendToLinear({
   const teamId = config?.teamId;
 
   // Reading order: the same groups and order as the list.
-  const batch = groupFeedback(toSend(items)).flatMap((g) => g.items);
+  const batch = groupComments(toSend(items)).flatMap((g) => g.items);
   const labelIds = config?.labelIds ?? [];
   const chosenPriority = priority ?? config?.priority ?? 0;
 
@@ -113,7 +107,7 @@ export function SendToLinear({
   }
 
   // Comments whose issue may or may not exist: asked about, never resent blindly.
-  const unsure = items.filter((i) => i.submission_status === 'unknown');
+  const unsure = items.filter((i) => i.status === 'unconfirmed');
   async function check() {
     if (!connected) return;
     setStep({ name: 'checking' }); // first, so a second press can't start a second check
@@ -238,7 +232,7 @@ export function SendToLinear({
         <p role="status" className={r.failed || r.unknown ? 'text-warning' : 'text-success'}>
           {[
             r.created && `${r.created} issue${r.created > 1 ? 's' : ''} created.`,
-            r.failed && `${r.failed} failed.`,
+            r.failed && `${r.failed} not sent${r.error ? `: ${r.error}` : '.'}`,
             r.unknown && `${r.unknown} not confirmed.`,
             r.stoppedBy,
           ]

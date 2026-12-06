@@ -1,18 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { FeedbackItem } from '../src/lib/db.ts';
-import { groupFeedback, pageKey, shortPage, sizeLabel } from '../src/features/feedback/organize.ts';
+import type { Comment } from '../src/lib/db.ts';
+import { groupComments, pageKey, shortPage, sizeLabel } from '../src/features/feedback/organize.ts';
 
 let seq = 0;
 const item = (url: string, w: number, x?: number, y?: number) =>
   ({
     sequence_number: ++seq,
     page_url: url,
-    viewport_width: w,
-    viewport_height: 800,
-    element_x: x,
-    element_y: y,
-  }) as FeedbackItem;
+    metadata: { viewport_width: w, viewport_height: 800 },
+    element: x === undefined ? undefined : { page_x: x, page_y: y },
+  }) as Comment;
 
 test('groups by page and exact viewport, sorts top-to-bottom then left-to-right', () => {
   const a = item('https://s.test/shop?view=grid#top', 1280, 500, 300);
@@ -21,7 +19,7 @@ test('groups by page and exact viewport, sorts top-to-bottom then left-to-right'
   const d = item('https://s.test/shop?view=grid', 390, 0, 10); // same page, phone size
   const e = item('https://s.test/shop?view=list', 1280, 0, 0); // other query: other page
   const f = item('https://s.test/shop?view=grid', 1280); // no position: last
-  const groups = groupFeedback([f, e, d, c, b, a]);
+  const groups = groupComments([f, e, d, c, b, a]);
   assert.deepEqual(
     groups.map((g) => [g.page, g.viewport, g.items.map((i) => i.sequence_number)]),
     [

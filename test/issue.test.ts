@@ -1,30 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { FeedbackItem } from '../src/lib/db.ts';
 import { generatedTitle, titleOf, toSend } from '../src/features/feedback/issue.ts';
 
 test('generated title follows the template, shortened', () => {
-  const c = { description: '  Price is wrong\nOn mobile', page_title: 'Checkout' };
-  assert.equal(generatedTitle(c), 'Checkout · Price is wrong');
-  assert.equal(generatedTitle({ description: 'Logo is blurry' }), 'Logo is blurry');
-  assert.equal(generatedTitle(c, '[first line] ([page title])'), 'Price is wrong (Checkout)');
-  assert.equal(generatedTitle(c, 'Review: [first line]'), 'Review: Price is wrong');
-  assert.equal(generatedTitle({ description: 'x'.repeat(100) }).length, 80);
-  assert.equal(generatedTitle({ description: '   ' }), 'Untitled comment');
-  assert.equal(titleOf({ title: ' ', description: 'Fallback' }), 'Fallback');
-  assert.equal(titleOf({ title: 'Mine', description: 'Fallback' }), 'Mine');
+  assert.equal(
+    generatedTitle('  Price is wrong\nOn mobile', 'Checkout'),
+    'Checkout · Price is wrong',
+  );
+  assert.equal(generatedTitle('Logo is blurry'), 'Logo is blurry');
+  assert.equal(
+    generatedTitle('Price is wrong', 'Checkout', '[first line] ([page title])'),
+    'Price is wrong (Checkout)',
+  );
+  assert.equal(
+    generatedTitle('Price is wrong', 'Checkout', 'Review: [first line]'),
+    'Review: Price is wrong',
+  );
+  assert.equal(generatedTitle('x'.repeat(100)).length, 80);
+  assert.equal(generatedTitle('   '), 'Untitled comment');
+  const c = { content: { text: 'Fallback' }, metadata: { viewport_width: 1, viewport_height: 1 } };
+  assert.equal(titleOf(c), 'Fallback');
+  assert.equal(titleOf({ ...c, issue: { title: 'Sent title' } }), 'Sent title');
 });
 
-test('only included drafts and failed items are sent', () => {
-  const item = (id: string, s: FeedbackItem['submission_status'], excluded?: boolean) =>
-    ({ id, submission_status: s, excluded }) as FeedbackItem;
+test('only drafts are sent', () => {
   const ids = toSend([
-    item('draft', 'draft'),
-    item('later', 'draft', true),
-    item('failed', 'failed'),
-    item('sent', 'submitted'),
-    item('unsure', 'unknown'),
-    item('busy', 'submitting'),
-  ]).map((i) => i.id);
-  assert.deepEqual(ids, ['draft', 'failed']);
+    { id: 'draft', status: 'draft' as const },
+    { id: 'sent', status: 'sent' as const },
+    { id: 'unsure', status: 'unconfirmed' as const },
+  ]).map((c) => c.id);
+  assert.deepEqual(ids, ['draft']);
 });

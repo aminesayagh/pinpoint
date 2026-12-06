@@ -1,32 +1,36 @@
-// From a comment to a Linear issue: no AI, the reviewer's own words.
-import type { FeedbackItem } from '@/lib/db';
+// From a comment to an issue on the board: no AI, the reviewer's own words.
+import type { Comment, CommentView } from '@/lib/db';
 
 /** The reviewer's title template (UC-90): its words are kept, the tags are filled in. */
 export const DEFAULT_TITLE_TEMPLATE = '[page title] · [first line]';
-type Titled = Pick<FeedbackItem, 'description' | 'page_title'>;
 
-/** The title built from the template, shortened. The reviewer can replace it per comment. */
-export function generatedTitle(i: Titled, template = DEFAULT_TITLE_TEMPLATE) {
-  const line = i.description.trim().split('\n')[0]!.trim() || 'Untitled comment';
+/** The title built from the template, shortened. */
+export function generatedTitle(
+  text: string,
+  pageTitle?: string,
+  template = DEFAULT_TITLE_TEMPLATE,
+) {
+  const line = text.trim().split('\n')[0]!.trim() || 'Untitled comment';
   const title = template
     .split('[first line]')
     .join(line)
     .split('[page title]')
-    .join(i.page_title?.trim() ?? '')
+    .join(pageTitle?.trim() ?? '')
     // No page title: drop the separator left at either end ("· Price is wrong").
     .replace(/^[\s·:|-]+|[\s·:|-]+$/g, '');
   const t = title || line;
   return t.length > 80 ? `${t.slice(0, 79).trimEnd()}…` : t;
 }
 
-export const titleOf = (i: Titled & Pick<FeedbackItem, 'title'>, template?: string) =>
-  i.title?.trim() || generatedTitle(i, template);
+/** A comment's issue title: the one sent, or the one the template gives now. */
+export const titleOf = (
+  c: Pick<Comment, 'content' | 'page_title'> & { issue?: { title: string } },
+  template?: string,
+) => c.issue?.title ?? generatedTitle(c.content.text, c.page_title, template);
 
 /** Sent already, or waiting for a check: no longer a draft the reviewer edits. */
-export const isLocked = (i: Pick<FeedbackItem, 'submission_status'>) =>
-  i.submission_status === 'submitted' ||
-  i.submission_status === 'submitting' ||
-  i.submission_status === 'unknown';
+export const isLocked = (c: Pick<CommentView, 'status'>) => c.status !== 'draft';
 
 /** What the next send would create. */
-export const toSend = (items: FeedbackItem[]) => items.filter((i) => !isLocked(i) && !i.excluded);
+export const toSend = <T extends Pick<CommentView, 'status'>>(comments: T[]) =>
+  comments.filter((c) => c.status === 'draft');

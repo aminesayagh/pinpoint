@@ -60,14 +60,18 @@ export function pageContext(el: Element): PageContext {
     page_title: document.title || undefined,
     viewport_width: window.innerWidth,
     viewport_height: window.innerHeight,
-    element_selector: selectorFor(el),
-    element_tag: el.tagName.toLowerCase(),
-    element_text: labelFor(el),
-    element_html: htmlSnippet(el),
-    // Document coordinates: scrolling is added back.
-    element_x: Math.round(r.left + window.scrollX),
-    element_y: Math.round(r.top + window.scrollY),
-    element_width: Math.round(r.width),
-    element_height: Math.round(r.height),
+    element: {
+      selector: selectorFor(el),
+      tag: el.tagName.toLowerCase(),
+      visible_text: labelFor(el),
+      html_snippet: htmlSnippet(el),
+      x: Math.round(r.left),
+      y: Math.round(r.top),
+      width: Math.round(r.width),
+      height: Math.round(r.height),
+      // Document coordinates: scrolling is added back.
+      page_x: Math.round(r.left + window.scrollX),
+      page_y: Math.round(r.top + window.scrollY),
+    },
   };
 }
