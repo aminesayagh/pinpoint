@@ -1,4 +1,4 @@
-import { ChevronLeft } from '@gravity-ui/icons';
+import { ChevronLeft } from 'lucide-react';
 import { Button } from '@heroui/react';
 import type { ReactNode } from 'react';
 
@@ -22,7 +22,7 @@ export function Header({
     <header className="flex min-h-12 items-center gap-2 border-b border-default pb-3">
       {onBack && (
         <Button isIconOnly size="sm" variant="ghost" aria-label="Back" onPress={onBack}>
-          <ChevronLeft />
+          <ChevronLeft size={16} />
         </Button>
       )}
       <div className="mr-auto flex min-w-0 flex-col">

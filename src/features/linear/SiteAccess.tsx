@@ -1,4 +1,4 @@
-import { CircleXmark } from '@gravity-ui/icons';
+import { CircleX } from 'lucide-react';
 import { Button, Tooltip } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import {
@@ -61,7 +61,7 @@ export function SiteAccess() {
                 aria-label={`Remove access to ${host}`}
                 onPress={() => void removeSiteAccess(tab?.url)}
               >
-                <CircleXmark />
+                <CircleX size={16} />
               </Button>
               <Tooltip.Content>Remove access to {host}</Tooltip.Content>
             </Tooltip>

@@ -1,4 +1,4 @@
-import { Gear } from '@gravity-ui/icons';
+import { Settings } from 'lucide-react';
 import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { Header } from '@/components/Header';
@@ -43,7 +43,7 @@ export default function App() {
               aria-label="Settings"
               onPress={() => setView({ name: 'settings' })}
             >
-              <Gear />
+              <Settings size={16} />
             </Button>
           }
         />

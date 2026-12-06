@@ -1,4 +1,4 @@
-import { Gear } from '@gravity-ui/icons';
+import { Settings } from 'lucide-react';
 import { Button, ButtonGroup, Input, Label, TextField, Tooltip } from '@heroui/react';
 import { useState } from 'react';
 import { environment } from '@/lib/environment';
@@ -144,7 +144,7 @@ function NewSession({
             onPress={onSettings}
           >
             <ButtonGroup.Separator />
-            <Gear />
+            <Settings size={16} />
           </Button>
           <Tooltip.Content>Change destination · now {destination}</Tooltip.Content>
         </Tooltip>
