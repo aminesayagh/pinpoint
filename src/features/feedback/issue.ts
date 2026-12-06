@@ -22,6 +22,17 @@ export function generatedTitle(
   return t.length > 80 ? `${t.slice(0, 79).trimEnd()}…` : t;
 }
 
+/**
+ * UC-79: a link written without "https://" ("acme.test/help", "www.acme.test") becomes a Markdown
+ * link, so Linear shows it as one; full URLs are already links there. A bare "file.ts" stays text:
+ * only a path or "www." makes it a link.
+ */
+export const linkify = (text: string) =>
+  text.replace(
+    /(?<![\w@/:.\][(-])((?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s)\]]*)?/gi,
+    (m, host: string, path?: string) => (path || /^www\./i.test(host) ? `[${m}](https://${m})` : m),
+  );
+
 /** A comment's issue title: the one sent, or the one the template gives now. */
 export const titleOf = (
   c: Pick<Comment, 'content' | 'page_title'> & { issue?: { title: string } },

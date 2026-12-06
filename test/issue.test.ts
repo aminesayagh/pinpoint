@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { generatedTitle, titleOf, toSend } from '../src/features/feedback/issue.ts';
+import { generatedTitle, linkify, titleOf, toSend } from '../src/features/feedback/issue.ts';
 
 test('generated title follows the template, shortened', () => {
   assert.equal(
@@ -30,4 +30,13 @@ test('only drafts are sent', () => {
     { id: 'unsure', status: 'unconfirmed' as const },
   ]).map((c) => c.id);
   assert.deepEqual(ids, ['draft']);
+});
+
+test('links written without https become links in the issue', () => {
+  assert.equal(
+    linkify('See acme.test/help or www.acme.test, not file.ts'),
+    'See [acme.test/help](https://acme.test/help) or [www.acme.test](https://www.acme.test), not file.ts',
+  );
+  assert.equal(linkify('https://acme.test/a stays'), 'https://acme.test/a stays');
+  assert.equal(linkify('mail sara@acme.test/x'), 'mail sara@acme.test/x');
 });

@@ -12,6 +12,12 @@ export function createComposer() {
   let frame = 0;
   let onMessage: ((e: MessageEvent) => void) | undefined;
 
+  // UC-77: an open menu or dropdown of the site often closes when the page loses the focus. While
+  // the box is open, the page doesn't hear that the focus left for it.
+  // ponytail: best effort; a site listening on window in the capture phase before us still hears.
+  const hush = (e: Event) => e.stopImmediatePropagation();
+  const FOCUS_EVENTS = ['blur', 'focusout'] as const;
+
   function open(target: () => DOMRect) {
     close();
     const layer = document.createElement('pinpoint-composer');
@@ -51,6 +57,7 @@ export function createComposer() {
       else if (m?.size) box.style.height = `${m.size}px`;
     };
     window.addEventListener('message', onMessage);
+    for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
 
     // Below the element, above it when there is no room, always inside the window.
     const place = () => {
@@ -83,6 +90,7 @@ export function createComposer() {
   function close() {
     cancelAnimationFrame(frame);
     if (onMessage) window.removeEventListener('message', onMessage);
+    for (const type of FOCUS_EVENTS) window.removeEventListener(type, hush, true);
     host?.remove();
     host = undefined;
   }
