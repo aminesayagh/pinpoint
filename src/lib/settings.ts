@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 
-// Small preferences in chrome.storage.local (MAS-72). The API key is for the personal
-// prototype only: local storage is not a vault; public distribution needs OAuth.
+import type { LinearAuth } from '@/features/linear/oauth';
+
+// Small preferences in chrome.storage.local (MAS-72), and the Linear OAuth tokens (MAS-191).
 export interface Settings {
-  linear_api_key?: string;
+  linear_auth?: LinearAuth;
   default_linear_team_id?: string;
   default_linear_project_id?: string;
   default_linear_priority?: number; // 0 none, 1 urgent … 4 low

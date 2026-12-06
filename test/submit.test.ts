@@ -116,7 +116,7 @@ test('refused, unclear and auth outcomes are kept apart', async () => {
   const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, linear.fetchImpl);
   assert.equal(r.failed, 2);
   assert.equal(r.unknown, 1);
-  assert.match(r.stoppedBy!, /API key/);
+  assert.match(r.stoppedBy!, /ended the connection/);
   const saved = await db.listFeedback(s.id);
   assert.deepEqual(
     saved.map((i) => i.submission_status),

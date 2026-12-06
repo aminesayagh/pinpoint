@@ -28,7 +28,7 @@ export interface CreatedIssue {
 
 /** Puts the screenshot in Linear's storage; returns its URL for the issue description. */
 export async function uploadScreenshot(
-  apiKey: string,
+  token: string,
   shot: Pick<Screenshot, 'image_blob' | 'mime_type'>,
   name: string,
   fetchImpl: typeof fetch = fetch,
@@ -43,7 +43,7 @@ export async function uploadScreenshot(
       };
     };
   }>(
-    apiKey,
+    token,
     `mutation($contentType: String!, $filename: String!, $size: Int!) {
       fileUpload(contentType: $contentType, filename: $filename, size: $size) {
         success uploadFile { uploadUrl assetUrl headers { key value } }
@@ -104,14 +104,14 @@ export function issueDescription(
 }
 
 export async function createIssue(
-  apiKey: string,
+  token: string,
   item: FeedbackItem,
   description: string,
   to: Destination,
   fetchImpl: typeof fetch = fetch,
 ): Promise<CreatedIssue> {
   const d = await gql<{ issueCreate: { success: boolean; issue?: CreatedIssue } }>(
-    apiKey,
+    token,
     `mutation($input: IssueCreateInput!) {
       issueCreate(input: $input) { success issue { id identifier url } }
     }`,
@@ -147,10 +147,10 @@ export interface BatchResult {
  * - submitted: Linear confirmed the issue (its key and link are kept);
  * - failed: Linear refused, or the screenshot never got there; no issue exists, retrying is safe;
  * - unknown: no clear answer after the create request; the issue may exist (see MAS-65).
- * A refused API key stops the batch: the remaining comments stay drafts.
+ * A refused connection stops the batch: the remaining comments stay drafts.
  */
 export async function sendBatch(
-  apiKey: string,
+  token: string,
   session: Pick<ReviewSession, 'name' | 'created_at'>,
   items: FeedbackItem[],
   to: Destination,
@@ -165,7 +165,7 @@ export async function sendBatch(
       const shot = await getScreenshot(item.id);
       if (shot) {
         screenshotUrl = await uploadScreenshot(
-          apiKey,
+          token,
           shot,
           `pinpoint-${item.sequence_number}.png`,
           fetchImpl,
@@ -184,7 +184,7 @@ export async function sendBatch(
     await updateFeedback(item.id, { submission_status: 'submitting' });
     try {
       const issue = await createIssue(
-        apiKey,
+        token,
         item,
         issueDescription(item, session, screenshotUrl),
         to,
@@ -203,7 +203,7 @@ export async function sendBatch(
       const err = e as LinearError;
       if (err.kind === 'rejected' && /already exists/i.test(err.message)) {
         // The same id was created before (an earlier unclear attempt): pick up its link.
-        if ((await reconcile(apiKey, item, fetchImpl)) === 'created') {
+        if ((await reconcile(token, item, fetchImpl)) === 'created') {
           result.created++;
           continue;
         }
@@ -228,13 +228,13 @@ export async function sendBatch(
  * No clear answer: it stays "not confirmed". Never creates anything itself.
  */
 export async function reconcile(
-  apiKey: string,
+  token: string,
   item: FeedbackItem,
   fetchImpl: typeof fetch = fetch,
 ) {
   try {
     const d = await gql<{ issue: CreatedIssue | null }>(
-      apiKey,
+      token,
       'query($id: String!) { issue(id: $id) { id identifier url } }',
       { id: item.id },
       fetchImpl,

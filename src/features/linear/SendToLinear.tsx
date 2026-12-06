@@ -5,6 +5,7 @@ import { useSettings } from '@/lib/settings';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { groupFeedback } from '@/features/feedback/organize';
 import { getTeamOptions, PRIORITIES } from './api';
+import { linearToken } from './oauth';
 import { reconcile, sendBatch, type BatchResult } from './submit';
 import { useDestination } from './useDestination';
 
@@ -31,14 +32,15 @@ export function SendToLinear({
 
   // Reading order: the same groups and order as the list.
   const batch = groupFeedback(toSend(items)).flatMap((g) => g.items);
-  const apiKey = settings?.linear_api_key;
+  const connected = !!settings?.linear_auth;
   const labelIds = settings?.default_linear_label_ids ?? [];
   const chosenPriority = priority ?? settings?.default_linear_priority ?? 0;
 
   useEffect(() => {
-    if (step.name !== 'preview' || !apiKey || !labelIds.length) return;
+    if (step.name !== 'preview' || !connected || !labelIds.length) return;
     let live = true;
-    getTeamOptions(apiKey, session.linear_team_id)
+    linearToken()
+      .then((t) => getTeamOptions(t, session.linear_team_id))
       .then(
         (o) =>
           live && setLabels(o.labels.filter((l) => labelIds.includes(l.id)).map((l) => l.name)),
@@ -46,15 +48,15 @@ export function SendToLinear({
       .catch(() => {});
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- label ids are read when the preview opens
-  }, [step.name, apiKey, session.linear_team_id]);
+  }, [step.name, connected, session.linear_team_id]);
 
   async function send() {
-    if (!apiKey) return;
+    if (!connected) return;
     setError(undefined);
     setStep({ name: 'sending', done: 0, total: batch.length });
     try {
       const result = await sendBatch(
-        apiKey,
+        await linearToken(),
         session,
         batch,
         {
@@ -75,10 +77,11 @@ export function SendToLinear({
   // Comments whose issue may or may not exist: asked about, never resent blindly.
   const unsure = items.filter((i) => i.submission_status === 'unknown');
   async function check() {
-    if (!apiKey) return;
+    if (!connected) return;
     setStep({ name: 'checking' });
     const found = { created: 0, missing: 0, unclear: 0 };
-    for (const item of unsure) found[await reconcile(apiKey, item)]++;
+    const token = await linearToken().catch(() => '');
+    for (const item of unsure) found[await reconcile(token, item)]++;
     setStep({
       name: 'idle',
       checked: [
@@ -149,7 +152,7 @@ export function SendToLinear({
   return (
     <section className="flex flex-col gap-2 text-sm">
       {batch.length > 0 &&
-        (apiKey ? (
+        (connected ? (
           <Button
             className="self-start"
             variant="secondary"
@@ -160,7 +163,7 @@ export function SendToLinear({
         ) : (
           <p className="text-muted">Connect Linear in Settings to send these comments.</p>
         ))}
-      {unsure.length > 0 && apiKey && (
+      {unsure.length > 0 && connected && (
         <div className="flex items-center gap-2 text-warning">
           <span>{unsure.length} not confirmed: the issue may exist.</span>
           <Button size="sm" variant="secondary" onPress={() => void check()}>

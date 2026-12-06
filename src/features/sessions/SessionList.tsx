@@ -95,7 +95,7 @@ function NewSession({
   const destination = useDestination(teamId, projectId);
 
   if (!settings) return null;
-  if (!settings.linear_api_key || !teamId) {
+  if (!settings.linear_auth || !teamId) {
     return (
       <section className="flex flex-col items-start gap-2">
         <p className="text-sm">Connect Linear and choose a team before starting a review.</p>
