@@ -36,7 +36,7 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
   const [teams, setTeams] = useState<Team[]>([]);
   const teamId = config?.teamId;
 
-  // Reading order: the same groups and order as the list.
+  // Reading order: the list's default view (page, then position). The issue order is MAS-207.
   const batch = groupComments(toSend(items)).flatMap((g) => g.items);
   const labelIds = config?.labelIds ?? [];
   const chosenPriority = priority ?? config?.priority ?? 0;

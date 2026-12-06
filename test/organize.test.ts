@@ -12,23 +12,30 @@ const item = (url: string, w: number, x?: number, y?: number) =>
     element: x === undefined ? undefined : { page_x: x, page_y: y },
   }) as Comment;
 
-test('groups by page and exact viewport, sorts top-to-bottom then left-to-right', () => {
+test('groups by page or screen size, sorted by position or order', () => {
   const a = item('https://s.test/shop?view=grid#top', 1280, 500, 300);
   const b = item('https://s.test/shop?view=grid', 1280, 20, 310); // same row as a, left of it
   const c = item('https://s.test/shop?view=grid', 1280, 0, 40);
   const d = item('https://s.test/shop?view=grid', 390, 0, 10); // same page, phone size
   const e = item('https://s.test/shop?view=list', 1280, 0, 0); // other query: other page
   const f = item('https://s.test/shop?view=grid', 1280); // no position: last
-  const groups = groupComments([f, e, d, c, b, a]);
-  assert.deepEqual(
-    groups.map((g) => [g.page, g.viewport, g.items.map((i) => i.sequence_number)]),
-    [
-      ['https://s.test/shop?view=grid', '1280×800', [c, b, a, f].map((i) => i.sequence_number)],
-      ['https://s.test/shop?view=grid', '390×800', [d.sequence_number]],
-      ['https://s.test/shop?view=list', '1280×800', [e.sequence_number]],
-    ],
-  );
-  assert.equal(groups.flatMap((g) => g.items).length, 6, 'grouping never merges comments');
+  const all = [f, e, d, c, b, a];
+  const view = (g: ReturnType<typeof groupComments<Comment>>) =>
+    g.map((x) => [x.label, x.items.map((i) => i.sequence_number)]);
+  const n = (...xs: Comment[]) => xs.map((x) => x.sequence_number);
+  assert.deepEqual(view(groupComments(all)), [
+    ['/shop?view=grid', n(c, b, a, f, d)], // desktop first (commented first), then the phone
+    ['/shop?view=list', n(e)],
+  ]);
+  assert.deepEqual(view(groupComments(all, 'page', 'order')), [
+    ['/shop?view=grid', n(a, b, c, d, f)],
+    ['/shop?view=list', n(e)],
+  ]);
+  assert.deepEqual(view(groupComments(all, 'size')), [
+    ['Desktop', n(c, b, a, f, e)],
+    ['Mobile', n(d)],
+  ]);
+  assert.equal(groupComments(all).flatMap((g) => g.items).length, 6, 'grouping never merges');
 });
 
 test('page keys and size labels', () => {

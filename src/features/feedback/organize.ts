@@ -50,23 +50,43 @@ export function byPosition<T extends Pick<Comment, 'element' | 'sequence_number'
   ];
 }
 
+export type GroupBy = 'page' | 'size';
+export type SortBy = 'position' | 'order';
+
 export interface Group<T> {
   key: string;
-  page: string;
-  viewport: string;
+  /** "/checkout" or "Desktop". */
+  label: string;
   items: T[];
 }
 
-/** One group per page and exact window size, in the order they were first commented. */
-export function groupComments<T extends Comment>(items: T[]): Group<T>[] {
-  const groups = new Map<string, Group<T>>();
-  for (const item of [...items].sort((a, b) => a.sequence_number - b.sequence_number)) {
-    const page = pageKey(item.page_url ?? '');
-    const viewport = `${item.metadata.viewport_width}×${item.metadata.viewport_height}`;
-    const key = `${page} ${viewport}`;
-    const g = groups.get(key) ?? { key, page, viewport, items: [] };
-    g.items.push(item);
-    groups.set(key, g);
-  }
-  return [...groups.values()].map((g) => ({ ...g, items: byPosition(g.items) }));
+const firstCommented = <T extends Comment>(items: T[], key: (c: T) => string) => {
+  const groups = new Map<string, T[]>();
+  for (const c of [...items].sort((a, b) => a.sequence_number - b.sequence_number))
+    groups.set(key(c), [...(groups.get(key(c)) ?? []), c]);
+  return groups;
+};
+
+export const pageOf = (c: Comment) => pageKey(c.page_url ?? '');
+const sizeOf = (c: Comment) => sizeLabel(c.metadata.viewport_width);
+
+/**
+ * UC-26 to UC-30: by page (the default) or screen size, in the order they were first commented;
+ * inside a group by position (the default: page by page, top to bottom) or in the order made.
+ */
+export function groupComments<T extends Comment>(
+  items: T[],
+  group: GroupBy = 'page',
+  sort: SortBy = 'position',
+): Group<T>[] {
+  // Positions only compare on one page at one screen size: a phone layout is taller.
+  const order = (list: T[]) =>
+    sort === 'order'
+      ? list
+      : [...firstCommented(list, (c) => `${pageOf(c)} ${sizeOf(c)}`).values()].flatMap(byPosition);
+  return [...firstCommented(items, group === 'page' ? pageOf : sizeOf)].map(([key, list]) => ({
+    key,
+    label: group === 'page' ? shortPage(key) : key,
+    items: order(list),
+  }));
 }
