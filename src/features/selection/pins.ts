@@ -30,8 +30,9 @@ export function createPins() {
     'position:fixed;inset:auto;top:0;left:0;width:0;height:0;margin:0;border:0;padding:0;' +
     'background:transparent;overflow:visible;z-index:2147483646;';
   const root = layer.attachShadow({ mode: 'closed' });
-  root.innerHTML = `
-    <style>
+  // Fixed CSS only, as text: no markup is ever parsed in the page.
+  const style = document.createElement('style');
+  style.textContent = `
       button { position: fixed; width: ${SIZE}px; height: ${SIZE}px; margin: 0; padding: 0;
                display: grid; place-items: center; border: 2px solid white; border-radius: 50%;
                background: #1e293b; color: white; font: 600 11px/1 system-ui, sans-serif;
@@ -39,7 +40,8 @@ export function createPins() {
       button[aria-expanded='true'] { background: #2563eb; }
       iframe { position: fixed; width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
-    </style>`;
+    `;
+  root.append(style);
 
   const place = () => {
     for (const { el, button } of pins) {

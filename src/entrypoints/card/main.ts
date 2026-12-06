@@ -31,11 +31,29 @@ function h<K extends keyof HTMLElementTagNameMap>(
 const button = (text: string, onclick: () => void, primary = false) =>
   h('button', { type: 'button', textContent: text, onclick, class: primary ? 'primary' : '' });
 
-// Lucide "ellipsis", as in the side panel.
-const ELLIPSIS =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-  'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>';
+// Lucide "ellipsis", as in the side panel. Built as nodes: no markup is parsed.
+function ellipsis() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const attrs = {
+    width: '16',
+    height: '16',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  };
+  for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+  for (const cx of ['12', '19', '5']) {
+    const dot = document.createElementNS(ns, 'circle');
+    for (const [k, v] of Object.entries({ cx, cy: '12', r: '1' })) dot.setAttribute(k, v);
+    svg.append(dot);
+  }
+  return svg;
+}
 
 function go(next: State) {
   state = next;
@@ -89,9 +107,9 @@ function render() {
   const more = h('button', {
     type: 'button',
     class: 'icon',
-    innerHTML: ELLIPSIS,
     onclick: () => go(state === 'menu' ? 'view' : 'menu'),
   });
+  more.append(ellipsis());
   more.setAttribute('aria-label', 'More actions');
   more.setAttribute('aria-haspopup', 'menu');
   more.setAttribute('aria-expanded', String(state === 'menu'));
