@@ -172,12 +172,17 @@ export async function renameSession(id: string, name: string) {
 }
 
 /** The team picked at sending, for a session started without one (UC-134). */
-export async function setSessionTeam(id: string, teamId: string) {
+export async function setSessionTeam(id: string, teamId: string, projectId?: string) {
   const session = await getSession(id);
   if (!session) return;
   await (
     await db()
-  ).put('review_sessions', { ...session, linear_team_id: teamId, updated_at: now() });
+  ).put('review_sessions', {
+    ...session,
+    linear_team_id: teamId,
+    linear_project_id: projectId,
+    updated_at: now(),
+  });
   changed();
 }
 

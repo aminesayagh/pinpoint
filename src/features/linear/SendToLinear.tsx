@@ -36,7 +36,11 @@ export function SendToLinear({
   // Reading order: the same groups and order as the list.
   const batch = groupFeedback(toSend(items)).flatMap((g) => g.items);
   const connected = !!settings?.linear_auth;
-  const labelIds = settings?.default_linear_label_ids ?? [];
+  // Labels belong to a team: the reviewer's labels only go with their own team.
+  const labelIds =
+    teamId && teamId === settings?.default_linear_team_id
+      ? (settings.default_linear_label_ids ?? [])
+      : [];
   const chosenPriority = priority ?? settings?.default_linear_priority ?? 0;
 
   useEffect(() => {
@@ -65,9 +69,19 @@ export function SendToLinear({
   }, [step.name, connected, teamId]);
 
   async function pickTeam(id: string) {
-    await setSessionTeam(session.id, id);
-    // Also the reviewer's own team, if they have none yet: asked once.
-    if (!settings?.default_linear_team_id) await saveSettings({ default_linear_team_id: id });
+    try {
+      const own = settings?.default_linear_team_id;
+      // Their own team brings its project; another team starts with none.
+      await setSessionTeam(
+        session.id,
+        id,
+        id === own ? settings?.default_linear_project_id : undefined,
+      );
+      // Also the reviewer's own team, if they have none yet: asked once.
+      if (!own) await saveSettings({ default_linear_team_id: id });
+    } catch (e) {
+      setError(`Could not save the team: ${(e as Error).message}`);
+    }
   }
 
   async function send() {
@@ -148,12 +162,17 @@ export function SendToLinear({
             <SearchSelect
               label="Team"
               placeholder="Pick a team"
-              items={teams.map((t) => ({ id: t.id, name: t.name }))}
+              items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
               onChange={(id) => void pickTeam(id)}
               isInvalid
             />
             <p className="text-danger">Pick a team before sending.</p>
           </div>
+        )}
+        {error && (
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
         )}
         <ol className="flex list-decimal flex-col gap-1 pl-5">
           {batch.map((i) => (

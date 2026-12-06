@@ -66,6 +66,8 @@ export function LinearSettings() {
               <>
                 Connected to Linear as <strong>{viewer.name}</strong>.
               </>
+            ) : error ? (
+              <span className="text-danger">{error.message}</span>
             ) : (
               'Connecting to Linear…'
             )}
@@ -142,6 +144,10 @@ function IssuesTab({ settings, teams }: { settings: Settings; teams: Team[] }) {
         const usable = saved.filter((id) => o.labels.some((l) => l.id === id));
         if (usable.length !== saved.length)
           await saveSettings({ default_linear_label_ids: usable });
+        // Same for a project that is archived, deleted or no longer listed.
+        const project = (await getSettings()).default_linear_project_id;
+        if (project && !o.projects.some((p) => p.id === project))
+          await saveSettings({ default_linear_project_id: undefined });
       })
       .catch((e: Error) => live && setError(e.message));
     return () => void (live = false);
@@ -152,7 +158,7 @@ function IssuesTab({ settings, teams }: { settings: Settings; teams: Team[] }) {
       <SearchSelect
         label="Team"
         placeholder="Pick a team"
-        items={teams.map((t) => ({ id: t.id, name: t.name }))}
+        items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
         selected={teamId}
         onChange={(id) =>
           id !== teamId &&
@@ -188,11 +194,12 @@ const PRIORITY_VALUES: Named[] = PRIORITIES.filter((p) => p.value).map((p) => ({
 }));
 
 /** Writes one field value into the settings; `old` is the value it replaces, if any. */
-function saveValue(settings: Settings, field: Field, id: string | undefined, old?: string) {
+async function saveValue(field: Field, id: string | undefined, old?: string) {
   if (field === 'project') return saveSettings({ default_linear_project_id: id });
   if (field === 'priority')
     return saveSettings({ default_linear_priority: id ? Number(id) : undefined });
-  const labels = (settings.default_linear_label_ids ?? []).filter((l) => l !== old);
+  // Read from storage, not from the render: two quick changes must not undo each other.
+  const labels = ((await getSettings()).default_linear_label_ids ?? []).filter((l) => l !== old);
   return saveSettings({ default_linear_label_ids: id ? [...labels, id] : labels });
 }
 
@@ -223,12 +230,15 @@ function FieldValues({
         : options.labels.filter((l) => l.id === keep || !labelIds.includes(l.id));
   // A project and a priority are single values: offered only while unset.
   const addable = (Object.keys(FIELD_NAMES) as Field[]).filter(
-    (f) => !(f === 'project' && project) && !(f === 'priority' && priority),
+    (f) =>
+      !(f === 'project' && project) &&
+      !(f === 'priority' && priority) &&
+      !(f === 'label' && !valuesOf('label').length),
   );
 
   async function save() {
     if (!form?.field || !form.value) return;
-    await saveValue(settings, form.field, form.value, form.editing?.value.id);
+    await saveValue(form.field, form.value, form.editing?.value.id);
     setForm(undefined);
   }
 
@@ -255,7 +265,7 @@ function FieldValues({
                   onAction={(key) =>
                     key === 'edit'
                       ? setForm({ field: r.field, value: r.value.id, editing: r })
-                      : void saveValue(settings, r.field, undefined, r.value.id)
+                      : void saveValue(r.field, undefined, r.value.id)
                   }
                 >
                   <Dropdown.Item id="edit" textValue="Edit value">
