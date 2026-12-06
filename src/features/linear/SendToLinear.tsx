@@ -98,6 +98,7 @@ export function SendToLinear({
           projectId: session.linear_project_id,
           priority: chosenPriority,
           labelIds,
+          titleTemplate: settings?.title_template,
         },
         (done, total) => setStep({ name: 'sending', done, total }),
       );
@@ -176,7 +177,7 @@ export function SendToLinear({
         )}
         <ol className="flex list-decimal flex-col gap-1 pl-5">
           {batch.map((i) => (
-            <li key={i.id}>{titleOf(i)}</li>
+            <li key={i.id}>{titleOf(i, settings?.title_template)}</li>
           ))}
         </ol>
         <label className="flex items-center gap-2">

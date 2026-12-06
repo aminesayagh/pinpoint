@@ -1,6 +1,7 @@
 import { Button, Input, Label, TextArea, TextField } from '@heroui/react';
 import { useState } from 'react';
 import { deleteFeedback, updateFeedback, type FeedbackItem } from '@/lib/db';
+import { useSettings } from '@/lib/settings';
 import { generatedTitle, isLocked, titleOf } from './issue';
 import { groupFeedback, shortPage, sizeLabel } from './organize';
 import { SavedThumbnail } from './Thumbnail';
@@ -50,6 +51,7 @@ export function FeedbackList({ items }: { items: FeedbackItem[] }) {
 }
 
 function Items({ items }: { items: FeedbackItem[] }) {
+  const template = useSettings()?.title_template;
   const [editing, setEditing] = useState<string>();
   return (
     <ul className="flex flex-col gap-2 text-sm">
@@ -75,16 +77,16 @@ function Items({ items }: { items: FeedbackItem[] }) {
             <span className={`min-w-0 ${i.excluded ? 'text-muted' : ''}`}>
               {isLocked(i) ? (
                 <>
-                  #{i.sequence_number} {titleOf(i)}
+                  #{i.sequence_number} {titleOf(i, template)}
                 </>
               ) : (
                 <button
                   type="button"
                   className="text-left hover:underline"
-                  aria-label={`Edit #${i.sequence_number} ${titleOf(i)}`}
+                  aria-label={`Edit #${i.sequence_number} ${titleOf(i, template)}`}
                   onClick={() => setEditing(i.id)}
                 >
-                  #{i.sequence_number} {titleOf(i)}
+                  #{i.sequence_number} {titleOf(i, template)}
                 </button>
               )}
               {(i.submission_status === 'failed' || i.submission_status === 'unknown') && (
@@ -116,6 +118,7 @@ function Items({ items }: { items: FeedbackItem[] }) {
 
 /** Edit a draft's title and comment, or delete it. Saved on Done. */
 function Editor({ item, onDone }: { item: FeedbackItem; onDone: () => void }) {
+  const template = useSettings()?.title_template;
   const [title, setTitle] = useState(item.title ?? '');
   const [text, setText] = useState(item.description);
   const [error, setError] = useState<string>();
@@ -135,7 +138,9 @@ function Editor({ item, onDone }: { item: FeedbackItem; onDone: () => void }) {
       <SavedThumbnail feedbackId={item.id} alt={`Screenshot of comment #${item.sequence_number}`} />
       <TextField value={title} onChange={setTitle}>
         <Label>Issue title</Label>
-        <Input placeholder={generatedTitle(text)} />
+        <Input
+          placeholder={generatedTitle({ description: text, page_title: item.page_title }, template)}
+        />
       </TextField>
       <TextField value={text} onChange={setText} autoFocus>
         <Label>Comment</Label>
