@@ -4,7 +4,7 @@ import { getSettings, saveSettings } from '../../lib/settings.ts';
 import { ENDED, LinearError } from './api.ts';
 
 /** The Pinpoint OAuth application in Linear (Settings → API). Public, not a secret. */
-export const LINEAR_CLIENT_ID = '';
+export const LINEAR_CLIENT_ID = 'd1648b7d4d26ce60f2ed968bd870e1c5';
 const AUTHORIZE = 'https://linear.app/oauth/authorize';
 const TOKEN = 'https://api.linear.app/oauth/token';
 const REVOKE = 'https://api.linear.app/oauth/revoke';
