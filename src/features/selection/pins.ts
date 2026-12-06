@@ -44,12 +44,15 @@ export function createPins() {
   root.append(style);
 
   const place = () => {
+    const onEl = new Map<Element, number>(); // an answer made its own issue shares its element
     for (const { el, button } of pins) {
+      const k = onEl.get(el) ?? 0;
+      onEl.set(el, k + 1);
       const r = el.getBoundingClientRect();
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
       button.hidden = hidden || off;
       // On the top-right corner of the element, inside the window.
-      button.style.left = `${Math.min(r.right - SIZE / 2, innerWidth - SIZE)}px`;
+      button.style.left = `${Math.min(r.right - SIZE / 2, innerWidth - SIZE) - k * (SIZE + 2)}px`;
       button.style.top = `${Math.max(r.top - SIZE / 2, 0)}px`;
     }
     if (open) {

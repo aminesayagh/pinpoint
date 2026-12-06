@@ -103,3 +103,37 @@ test('deleting a comment deletes its answers too, and nothing else', async () =>
   assert.equal(await db.getComment(answer.id), undefined, 'the answer goes with it');
   assert.ok(await db.getComment(other.id));
 });
+
+test('answers sit under their comment, and one can be made its own issue', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment(
+    { ...page, ...text('Size list'), session_id: s.id },
+    new Blob(['png'], { type: 'image/png' }),
+  );
+  const a = await db.addComment({
+    ...text('Same on mobile'),
+    session_id: s.id,
+    parent_comment_id: c.id,
+    metadata: c.metadata,
+  });
+  let list = await db.listComments(s.id);
+  assert.deepEqual(
+    list.map((x) => [x.id, x.answers.map((y) => y.id)]),
+    [[c.id, [a.id]]],
+    'the answer is not a comment of its own',
+  );
+  assert.equal((await db.commentCounts()).get(s.id)?.total, 1);
+
+  const split = await db.splitAnswer(a.id);
+  assert.equal(split.sequence_number, 2);
+  assert.deepEqual(split.element, c.element, 'keeps a copy of the element');
+  assert.ok(await db.getMedia(a.id, db.MEDIA_TYPE.element_screenshot), 'and of the screenshot');
+  list = await db.listComments(s.id);
+  assert.deepEqual(
+    list.map((x) => [x.sequence_number, x.answers.length]),
+    [
+      [1, 0],
+      [2, 0],
+    ],
+  );
+});
