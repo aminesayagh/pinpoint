@@ -29,12 +29,22 @@ pnpm, TypeScript, [WXT](https://wxt.dev) (Manifest V3), React, HeroUI v3, Tailwi
 
 ## Connecting Linear
 
-Open the side panel and paste a Linear **personal API key** (Linear → Settings → Security & access).
-Pinpoint checks the key with Linear before saving it, then lets you pick the default team,
-project, priority and labels for new review sessions.
+Open the side panel and press **Connect Linear**. Linear asks you to sign in and approve
+Pinpoint; the issues are then created under your name. There is no key to copy.
 
-The key is kept in `chrome.storage.local`. That is fine for a personal prototype but it is
-not a secure vault: a public release would need OAuth instead.
+Pinpoint uses Linear OAuth with PKCE, so the extension holds no client secret. The access token
+(24 hours) and its refresh token are kept in `chrome.storage.local`, and refreshed on use.
+**Disconnect** revokes them in Linear.
+
+### Setting up the OAuth application (once)
+
+1. In Linear, create an OAuth application: <https://linear.app/settings/api/applications/new>.
+2. Callback URL: `https://feekbabdgfcjkmpcknlnfdhgncefojdh.chromiumapp.org/`.
+3. Put its client ID in `LINEAR_CLIENT_ID` (`src/features/linear/oauth.ts`). It is not a secret.
+
+The callback URL works because the extension id is fixed by the `key` in `wxt.config.ts`. The
+matching private key is kept outside the repository; without it the id stays the same for
+unpacked builds, but packing a `.crx` needs it.
 
 ## Permissions
 

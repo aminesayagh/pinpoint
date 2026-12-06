@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useSettings } from '@/lib/settings';
 import { getTeamOptions, getTeams } from './api';
+import { linearToken } from './oauth';
 
 /** Human-readable "Team › Project" for stored Linear ids. Falls back to "Linear" while loading or offline. */
 export function useDestination(teamId?: string, projectId?: string) {
-  const apiKey = useSettings()?.linear_api_key;
+  const connected = !!useSettings()?.linear_auth;
   const [label, setLabel] = useState<string>();
   useEffect(() => {
-    if (!apiKey || !teamId) return;
+    if (!connected || !teamId) return;
     let live = true;
-    Promise.all([getTeams(apiKey), projectId ? getTeamOptions(apiKey, teamId) : undefined])
+    linearToken()
+      .then((t) => Promise.all([getTeams(t), projectId ? getTeamOptions(t, teamId) : undefined]))
       .then(([teams, options]) => {
         const team = teams.find((t) => t.id === teamId)?.name ?? 'Unknown team';
         const project = options?.projects.find((p) => p.id === projectId)?.name;
@@ -17,6 +19,6 @@ export function useDestination(teamId?: string, projectId?: string) {
       })
       .catch(() => {});
     return () => void (live = false);
-  }, [apiKey, teamId, projectId]);
+  }, [connected, teamId, projectId]);
   return label ?? 'Linear';
 }

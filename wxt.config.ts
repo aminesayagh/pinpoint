@@ -8,7 +8,20 @@ export default defineConfig({
   manifest: {
     name: 'Pinpoint',
     description: 'Review a website visually and send the feedback to Linear as a batch of issues.',
-    permissions: ['sidePanel', 'storage', 'unlimitedStorage', 'scripting', 'tabs', 'contextMenus'],
+    // Public half of the signing key: fixes the extension id (feekbabdgfcjkmpcknlnfdhgncefojdh), so
+    // Linear's OAuth callback https://<id>.chromiumapp.org/ stays the same on every machine (MAS-191).
+    // The private key lives outside the repository.
+    key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAhOxzENmtJgf8LhznXvjEGGuzRy+3TuOaAaMtpP1kwBVUQIr1oWBSPY16s6D0d8LWzCvRWDdYs0if485kvUA7RfJiD7689PXIsJ0Uz9Ek2pNSobfCgNvhRl7GA5er0VZwxhlQhgEpomOPb56LsGDm1EEsEwrQIQa3QpSPp+XbJePRbfFWQDpHTFUd7nPnAlXuyg+ynubgr1meaqS28vytf8UjW9lwRbUO2cieaKkvEuE0JO1yZqS63taURwbbA1oSsnFN7MtxopchxJT8QbOYKVjSEFECA39RUBnNpQc/RbV1PrtAeOhoW3v1Mg+D3UAntClsx4pEMBCxPFxBVTfOtwIDAQAB',
+    // identity: Linear sign-in (launchWebAuthFlow).
+    permissions: [
+      'sidePanel',
+      'storage',
+      'unlimitedStorage',
+      'scripting',
+      'tabs',
+      'contextMenus',
+      'identity',
+    ],
     // Linear API, and the storage host Linear signs screenshot uploads for.
     host_permissions: ['https://api.linear.app/*', 'https://storage.googleapis.com/*'],
     // Asked once, on the first Allow: screenshots need it. Pinpoint keeps its own list of

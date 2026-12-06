@@ -1,5 +1,5 @@
 import { ArrowRightFromSquare } from '@gravity-ui/icons';
-import { Button, Description, Input, Label, TextField, Tooltip } from '@heroui/react';
+import { Button, Tooltip } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { getSettings, saveSettings, useSettings, type Settings } from '@/lib/settings';
 import {
@@ -11,28 +11,32 @@ import {
   type Named,
   type Team,
 } from './api';
+import { connectLinear, disconnectLinear, linearToken } from './oauth';
 
 const selectClass = 'w-full rounded-lg border border-default bg-surface px-2 py-1.5 text-sm';
 
 /** Connect a Linear account and choose the default destination for new sessions. */
 export function LinearSettings() {
   const settings = useSettings();
-  const apiKey = settings?.linear_api_key;
+  const auth = settings?.linear_auth;
   const [viewer, setViewer] = useState<Named>();
   const [teams, setTeams] = useState<Team[]>([]);
   const [error, setError] = useState<LinearError>();
 
   useEffect(() => {
-    if (!apiKey) return;
+    if (!auth) return;
     let live = true;
-    Promise.all([getViewer(apiKey), getTeams(apiKey)])
+    linearToken()
+      .then((t) => Promise.all([getViewer(t), getTeams(t)]))
       .then(([v, t]) => live && (setViewer(v), setTeams(t), setError(undefined)))
       .catch((e: LinearError) => live && (setViewer(undefined), setError(e)));
     return () => void (live = false);
-  }, [apiKey]);
+    // A new sign-in or a refresh changes the refresh token: reload the account then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- auth is read through linearToken()
+  }, [auth?.refresh_token]);
 
   if (!settings) return null;
-  if (!apiKey || error?.kind === 'auth') return <ConnectForm error={error} />;
+  if (!auth || error?.kind === 'auth') return <ConnectForm error={error} />;
 
   return (
     <section className="flex flex-col gap-3">
@@ -54,28 +58,28 @@ export function LinearSettings() {
             size="sm"
             variant="ghost"
             aria-label="Disconnect Linear"
-            onPress={() => saveSettings({ linear_api_key: undefined })}
+            onPress={() => void disconnectLinear()}
           >
             <ArrowRightFromSquare />
           </Button>
           <Tooltip.Content>Disconnect Linear</Tooltip.Content>
         </Tooltip>
       </div>
-      {viewer && <Destination apiKey={apiKey} settings={settings} teams={teams} />}
+      {viewer && <Destination settings={settings} teams={teams} />}
     </section>
   );
 }
 
+/** UC-01: sign in to Linear and approve Pinpoint, no key to copy. UC-133: the same, after Linear ended it. */
 function ConnectForm({ error }: { error?: LinearError }) {
-  const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(error?.message);
 
   async function connect() {
     setBusy(true);
+    setMessage(undefined);
     try {
-      await getViewer(key.trim()); // check before saving
-      await saveSettings({ linear_api_key: key.trim() });
+      await connectLinear();
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
@@ -84,47 +88,26 @@ function ConnectForm({ error }: { error?: LinearError }) {
   }
 
   return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void connect();
-      }}
-    >
-      <TextField value={key} onChange={setKey} type="password" isRequired>
-        <Label>Linear personal API key</Label>
-        <Input placeholder="lin_api_…" autoComplete="off" />
-        <Description>
-          Create one in Linear under{' '}
-          <a
-            className="underline"
-            href="https://linear.app/settings/account/security"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Settings → Security &amp; access
-          </a>
-          . It stays in this browser only.
-        </Description>
-      </TextField>
+    <section className="flex flex-col items-start gap-3">
+      <p className="text-sm">
+        Sign in to Linear and approve Pinpoint. The issues are created under your name.
+      </p>
       {message && (
         <p role="alert" className="text-sm text-danger">
           {message}
         </p>
       )}
-      <Button type="submit" isPending={busy} isDisabled={!key.trim()}>
+      <Button isPending={busy} onPress={() => void connect()}>
         Connect Linear
       </Button>
-    </form>
+    </section>
   );
 }
 
 function Destination({
-  apiKey,
   settings,
   teams,
 }: {
-  apiKey: string;
   settings: Settings;
   teams: Team[];
 }) {
@@ -135,7 +118,8 @@ function Destination({
   useEffect(() => {
     if (!teamId) return;
     let live = true;
-    getTeamOptions(apiKey, teamId)
+    linearToken()
+      .then((t) => getTeamOptions(t, teamId))
       .then(async (o) => {
         if (!live) return;
         setOptions(o);
@@ -148,7 +132,7 @@ function Destination({
       })
       .catch((e: Error) => live && setError(e.message));
     return () => void (live = false);
-  }, [apiKey, teamId]);
+  }, [teamId]);
 
   const labelIds = settings.default_linear_label_ids ?? [];
   const toggleLabel = (id: string) =>

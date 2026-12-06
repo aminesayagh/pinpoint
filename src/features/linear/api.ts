@@ -1,12 +1,14 @@
-// Minimal Linear GraphQL client: a personal API key and fetch, no SDK.
+// Minimal Linear GraphQL client: an OAuth access token (oauth.ts) and fetch, no SDK.
 const ENDPOINT = 'https://api.linear.app/graphql';
 
 /**
- * auth: the key is invalid or revoked.
+ * auth: the connection expired or was revoked.
  * rejected: Linear answered and refused; nothing was created.
  * network / server: no clear answer; a write may or may not have happened.
  */
 export type LinearErrorKind = 'auth' | 'rejected' | 'network' | 'server';
+
+export const ENDED = 'Linear ended the connection. Connect again: your unsent comments are kept.';
 
 export class LinearError extends Error {
   readonly kind: LinearErrorKind;
@@ -22,7 +24,7 @@ interface GqlBody<T> {
 }
 
 export async function gql<T>(
-  apiKey: string,
+  token: string,
   query: string,
   variables: Record<string, unknown> = {},
   fetchImpl: typeof fetch = fetch,
@@ -31,7 +33,7 @@ export async function gql<T>(
   try {
     res = await fetchImpl(ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: apiKey },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ query, variables }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -48,7 +50,7 @@ export async function gql<T>(
         e.extensions?.code === 'AUTHENTICATION_ERROR',
     );
   if (authFailed) {
-    throw new LinearError('Linear refused the API key. It may be wrong or revoked.', 'auth');
+    throw new LinearError(ENDED, 'auth');
   }
   if (res.status >= 500)
     throw new LinearError(`Linear had a server error (HTTP ${res.status}).`, 'server');
@@ -67,26 +69,26 @@ export interface Team extends Named {
   key: string;
 }
 
-export async function getViewer(apiKey: string) {
-  const d = await gql<{ viewer: Named }>(apiKey, 'query { viewer { id name } }');
+export async function getViewer(token: string) {
+  const d = await gql<{ viewer: Named }>(token, 'query { viewer { id name } }');
   return d.viewer;
 }
 
-export async function getTeams(apiKey: string) {
+export async function getTeams(token: string) {
   const d = await gql<{ teams: { nodes: Team[] } }>(
-    apiKey,
+    token,
     'query { teams(first: 100) { nodes { id key name } } }',
   );
   return d.teams.nodes.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Projects of a team, and the labels usable in it: workspace and team labels, without label groups. */
-export async function getTeamOptions(apiKey: string, teamId: string) {
+export async function getTeamOptions(token: string, teamId: string) {
   const d = await gql<{
     team: { projects: { nodes: Named[] } };
     issueLabels: { nodes: Named[] };
   }>(
-    apiKey,
+    token,
     `query($teamId: String!, $teamIdFilter: ID!) {
       team(id: $teamId) { projects(first: 100) { nodes { id name } } }
       issueLabels(

@@ -1,0 +1,121 @@
+// Sign in to Linear with OAuth 2 and PKCE (MAS-191, UC-01, UC-133, UC-04).
+// PKCE needs no client secret: an extension can't hide one. Tokens stay in chrome.storage.local.
+import { getSettings, saveSettings } from '../../lib/settings.ts';
+import { ENDED, LinearError } from './api.ts';
+
+/** The Pinpoint OAuth application in Linear (Settings → API). Public, not a secret. */
+export const LINEAR_CLIENT_ID = '';
+const AUTHORIZE = 'https://linear.app/oauth/authorize';
+const TOKEN = 'https://api.linear.app/oauth/token';
+const REVOKE = 'https://api.linear.app/oauth/revoke';
+// read: teams, members, issues. issues:create: issues, their attachments and file uploads.
+const SCOPE = 'read,issues:create';
+
+export interface LinearAuth {
+  access_token: string;
+  refresh_token: string;
+  /** ms since epoch */
+  expires_at: number;
+}
+
+const b64url = (bytes: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+const random = (n: number) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+/** S256 code challenge for a PKCE verifier (RFC 7636). */
+export const pkceChallenge = async (verifier: string) =>
+  b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+
+/** Opens Linear's consent page; on approval, stores the tokens. */
+export async function connectLinear() {
+  if (!LINEAR_CLIENT_ID) throw new Error('Pinpoint has no Linear client ID yet.');
+  const verifier = random(48);
+  const state = random(16);
+  const challenge = await pkceChallenge(verifier);
+  const redirect = browser.identity.getRedirectURL();
+  const url = new URL(AUTHORIZE);
+  for (const [k, v] of Object.entries({
+    client_id: LINEAR_CLIENT_ID,
+    redirect_uri: redirect,
+    response_type: 'code',
+    scope: SCOPE,
+    state,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+  }))
+    url.searchParams.set(k, v);
+
+  let back: string | undefined;
+  try {
+    back = await browser.identity.launchWebAuthFlow({ url: url.href, interactive: true });
+  } catch {
+    throw new Error('Linear sign-in was closed before it finished.');
+  }
+  const q = new URL(back ?? redirect).searchParams;
+  if (q.get('state') !== state) throw new Error('Linear sign-in was interrupted. Try again.');
+  const code = q.get('code');
+  if (!code) throw new Error(q.get('error_description') ?? 'Linear sign-in was cancelled.');
+  const auth = await requestToken({
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: redirect,
+    client_id: LINEAR_CLIENT_ID,
+    code_verifier: verifier,
+  });
+  await saveSettings({ linear_auth: auth });
+}
+
+async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
+  let res: Response;
+  try {
+    res = await fetch(TOKEN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(form),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    throw new LinearError(`Could not reach Linear: ${(e as Error).message}`, 'network');
+  }
+  if (res.status >= 500)
+    throw new LinearError(`Linear had a server error (HTTP ${res.status}).`, 'server');
+  if (!res.ok) throw new LinearError(ENDED, 'auth'); // refresh token expired or revoked
+  const t = (await res.json()) as { access_token: string; refresh_token: string; expires_in: number };
+  return {
+    access_token: t.access_token,
+    refresh_token: t.refresh_token,
+    expires_at: Date.now() + t.expires_in * 1000,
+  };
+}
+
+let refreshing: Promise<string> | undefined;
+
+/** A valid access token, refreshed when it is about to expire. Throws `auth` when disconnected. */
+export async function linearToken(): Promise<string> {
+  const { linear_auth: auth } = await getSettings();
+  if (!auth) throw new LinearError('Connect Linear first.', 'auth');
+  if (auth.expires_at - 60_000 > Date.now()) return auth.access_token;
+  // One refresh at a time: a refresh token is single-use.
+  refreshing ??= requestToken({
+    grant_type: 'refresh_token',
+    refresh_token: auth.refresh_token,
+    client_id: LINEAR_CLIENT_ID,
+  })
+    .then(async (next) => (await saveSettings({ linear_auth: next }), next.access_token))
+    .finally(() => (refreshing = undefined));
+  return refreshing;
+}
+
+/** Revokes the authorization (best effort) and forgets the tokens. Sessions and comments stay. */
+export async function disconnectLinear() {
+  const { linear_auth: auth } = await getSettings();
+  await saveSettings({ linear_auth: undefined });
+  if (auth)
+    await fetch(REVOKE, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: auth.refresh_token, token_type_hint: 'refresh_token' }),
+    }).catch(() => undefined); // ponytail: offline disconnect still forgets locally
+}
