@@ -1,7 +1,6 @@
 import { Button, Input, Label, TextArea, TextField } from '@heroui/react';
 import { useState } from 'react';
 import { deleteFeedback, updateFeedback, type FeedbackItem } from '@/lib/db';
-import { useSettings } from '@/lib/settings';
 import { generatedTitle, isLocked, titleOf } from './issue';
 import { groupFeedback, shortPage, sizeLabel } from './organize';
 import { SavedThumbnail } from './Thumbnail';
@@ -9,7 +8,13 @@ import { SavedThumbnail } from './Thumbnail';
 type Order = 'page' | 'time';
 
 /** The comments of a session, by page and window size (default) or in the order they were made. */
-export function FeedbackList({ items }: { items: FeedbackItem[] }) {
+export function FeedbackList({
+  items,
+  titleTemplate,
+}: {
+  items: FeedbackItem[];
+  titleTemplate?: string;
+}) {
   const [order, setOrder] = useState<Order>('page');
   const toggle = (value: Order, label: string) => (
     <button
@@ -35,14 +40,14 @@ export function FeedbackList({ items }: { items: FeedbackItem[] }) {
       </div>
       {!items.length && <p className="text-sm text-muted">No comments yet.</p>}
       {order === 'time' ? (
-        <Items items={items} />
+        <Items items={items} template={titleTemplate} />
       ) : (
         groupFeedback(items).map((g) => (
           <div key={g.key} className="flex flex-col gap-2">
             <h3 className="truncate text-xs text-muted" title={g.page}>
               {shortPage(g.page)} · {sizeLabel(g.items[0]!.viewport_width)} {g.viewport}
             </h3>
-            <Items items={g.items} />
+            <Items items={g.items} template={titleTemplate} />
           </div>
         ))
       )}
@@ -50,15 +55,14 @@ export function FeedbackList({ items }: { items: FeedbackItem[] }) {
   );
 }
 
-function Items({ items }: { items: FeedbackItem[] }) {
-  const template = useSettings()?.title_template;
+function Items({ items, template }: { items: FeedbackItem[]; template?: string }) {
   const [editing, setEditing] = useState<string>();
   return (
     <ul className="flex flex-col gap-2 text-sm">
       {items.map((i) =>
         editing === i.id ? (
           <li key={i.id}>
-            <Editor item={i} onDone={() => setEditing(undefined)} />
+            <Editor item={i} template={template} onDone={() => setEditing(undefined)} />
           </li>
         ) : (
           <li key={i.id} className="flex items-start gap-3">
@@ -117,8 +121,15 @@ function Items({ items }: { items: FeedbackItem[] }) {
 }
 
 /** Edit a draft's title and comment, or delete it. Saved on Done. */
-function Editor({ item, onDone }: { item: FeedbackItem; onDone: () => void }) {
-  const template = useSettings()?.title_template;
+function Editor({
+  item,
+  template,
+  onDone,
+}: {
+  item: FeedbackItem;
+  template?: string;
+  onDone: () => void;
+}) {
   const [title, setTitle] = useState(item.title ?? '');
   const [text, setText] = useState(item.description);
   const [error, setError] = useState<string>();

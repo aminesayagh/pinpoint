@@ -11,7 +11,13 @@ import {
 } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
-import { getSettings, saveSettings, useSettings, type Settings } from '@/lib/settings';
+import {
+  SETTING,
+  updateConfigurationSettings,
+  type ConfigurationSetting,
+  type SettingType,
+} from '@/lib/db';
+import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import {
   getTeamOptions,
   getTeams,
@@ -26,14 +32,14 @@ import { SearchSelect } from './SearchSelect';
 
 /** Settings, in two tabs: Issues (team and field values, UC-134, UC-104) and Account (UC-01, UC-04). */
 export function LinearSettings() {
-  const settings = useSettings();
-  const auth = settings?.linear_auth;
+  const board = useBoard();
+  const config = useConfiguration();
   const [viewer, setViewer] = useState<Named>();
   const [teams, setTeams] = useState<Team[]>([]);
   const [error, setError] = useState<LinearError>();
 
   useEffect(() => {
-    if (!auth) return;
+    if (!board?.connected) return;
     let live = true;
     linearToken()
       .then((t) => Promise.all([getViewer(t), getTeams(t)]))
@@ -42,10 +48,10 @@ export function LinearSettings() {
     return () => void (live = false);
     // A new sign-in or a refresh changes the refresh token: reload the account then.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- auth is read through linearToken()
-  }, [auth?.refresh_token]);
+  }, [board?.refresh_token]);
 
-  if (!settings) return null;
-  if (!auth || error?.kind === 'auth') return <ConnectForm error={error} />;
+  if (!board || !config) return null;
+  if (!board.connected || error?.kind === 'auth') return <ConnectForm error={error} />;
 
   return (
     <Tabs>
@@ -64,7 +70,7 @@ export function LinearSettings() {
       <Tabs.Panel id="issues" className="flex flex-col gap-4 pt-3">
         {error && <p className="text-sm text-danger">{error.message}</p>}
         {viewer ? (
-          <IssuesTab settings={settings} teams={teams} />
+          <IssuesTab config={config} teams={teams} />
         ) : (
           !error && <p className="text-sm">Connecting to Linear…</p>
         )}
@@ -135,8 +141,11 @@ function ConnectForm({ error }: { error?: LinearError }) {
 }
 
 /** The team, then the values every new issue gets. Each change saves on its own. */
-function IssuesTab({ settings, teams }: { settings: Settings; teams: Team[] }) {
-  const teamId = settings.default_linear_team_id;
+type Config = NonNullable<ReturnType<typeof useConfiguration>>;
+
+/** The team, the values every new issue gets, the filter and the title. Each change saves on its own. */
+function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
+  const { teamId } = config;
   const [options, setOptions] = useState<{ teamId: string; projects: Named[]; labels: Named[] }>();
   const [error, setError] = useState<string>();
 
@@ -149,23 +158,28 @@ function IssuesTab({ settings, teams }: { settings: Settings; teams: Team[] }) {
         if (!live) return;
         setOptions({ teamId, ...o });
         setError(undefined);
-        // Forget saved labels that are no longer offered (e.g. a label group chosen earlier).
-        const saved = (await getSettings()).default_linear_label_ids ?? [];
-        const usable = saved.filter((id) => o.labels.some((l) => l.id === id));
-        if (usable.length !== saved.length)
-          await saveSettings({ default_linear_label_ids: usable });
-        // Same for a project that is archived, deleted or no longer listed.
-        const project = (await getSettings()).default_linear_project_id;
-        if (project && !o.projects.some((p) => p.id === project))
-          await saveSettings({ default_linear_project_id: undefined });
-        // And filters on a project or label that is gone.
-        const filters = (await getSettings()).issue_filters ?? [];
-        const known = filters.filter((f) => isKnown(f, o));
-        if (known.length !== filters.length) await saveSettings({ issue_filters: known });
+        // Forget values no longer offered: an archived project, a label group chosen earlier.
+        const stale = (r: ConfigurationSetting) =>
+          r.type !== SETTING.title_template && r.field !== 'team' && !isKnown(toValue(r), o);
+        if (config.rows.some(stale))
+          await updateConfigurationSettings(config.id, (rows) => rows.filter((r) => !stale(r)));
       })
       .catch((e: Error) => live && setError(e.message));
     return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pruned once per team load
   }, [teamId]);
+
+  const list = (type: SettingType) => ({
+    values: config.rows.filter((r) => r.type === type && r.field !== 'team').map(toValue),
+    onChange: (update: (prev: Value[]) => Value[]) =>
+      updateConfigurationSettings(config.id, (rows) => {
+        const mine = (r: ConfigurationSetting) => r.type === type && r.field !== 'team';
+        return [
+          ...rows.filter((r) => !mine(r)),
+          ...update(rows.filter(mine).map(toValue)).map((v) => ({ type, ...fromValue(v) })),
+        ];
+      }),
+  });
 
   return (
     <>
@@ -176,13 +190,11 @@ function IssuesTab({ settings, teams }: { settings: Settings; teams: Team[] }) {
         selected={teamId}
         onChange={(id) =>
           id !== teamId &&
-          // Project and labels belong to a team: reset them with it.
-          saveSettings({
-            default_linear_team_id: id,
-            default_linear_project_id: undefined,
-            default_linear_label_ids: undefined,
-            issue_filters: undefined,
-          })
+          // Projects and labels belong to a team: values and filters go with it.
+          updateConfigurationSettings(config.id, (rows) => [
+            ...rows.filter((r) => r.type === SETTING.title_template),
+            { type: SETTING.issue_value, field: 'team', value: id },
+          ])
         }
       />
       {error && <p className="text-sm text-danger">{error}</p>}
@@ -192,25 +204,19 @@ function IssuesTab({ settings, teams }: { settings: Settings; teams: Team[] }) {
             heading="Every new issue gets"
             empty="Nothing yet. Add a field to give every issue the same value, such as a label."
             add="Add field"
-            values={defaultsOf(settings)}
-            onChange={async (update) =>
-              saveSettings(defaultsToSettings(update(defaultsOf(await getSettings()))))
-            }
+            {...list(SETTING.issue_value)}
             options={options}
           />
           <FieldValues
             heading="Issues list shows"
             empty="All the issues of the team. Add a filter to show only some, such as a project."
             add="Add filter"
-            values={settings.issue_filters ?? []}
-            onChange={async (update) =>
-              saveSettings({ issue_filters: update((await getSettings()).issue_filters ?? []) })
-            }
+            {...list(SETTING.issue_filter)}
             options={options}
           />
         </>
       )}
-      <TitleTemplate template={settings.title_template} />
+      <TitleTemplate configurationId={config.id} template={config.titleTemplate} />
     </>
   );
 }
@@ -237,27 +243,12 @@ function isKnown(v: Value, o: Options) {
   return valuesOf(v.field, o).some((x) => x.id === v.value);
 }
 
-// The issue values still live in their first settings keys.
-function defaultsOf(s: Settings): Value[] {
-  return [
-    ...(s.default_linear_project_id
-      ? [{ field: 'project', value: s.default_linear_project_id }]
-      : []),
-    ...(s.default_linear_priority
-      ? [{ field: 'priority', value: String(s.default_linear_priority) }]
-      : []),
-    ...(s.default_linear_label_ids ?? []).map((value) => ({ field: 'label', value })),
-  ];
-}
-function defaultsToSettings(v: Value[]): Partial<Settings> {
-  const one = (f: string) => v.find((x) => x.field === f)?.value;
-  const labels = v.filter((x) => x.field === 'label').map((x) => x.value);
-  return {
-    default_linear_project_id: one('project'),
-    default_linear_priority: one('priority') ? Number(one('priority')) : undefined,
-    default_linear_label_ids: labels.length ? labels : undefined,
-  };
-}
+// The UI works on string values; priority is stored as a number.
+const toValue = (r: ConfigurationSetting): Value => ({ field: r.field!, value: String(r.value) });
+const fromValue = (v: Value) => ({
+  field: v.field,
+  value: v.field === 'priority' ? Number(v.value) : v.value,
+});
 
 /**
  * A list of field values (`setting-list`): UC-104 "Every new issue gets", UC-85 "Issues list
@@ -382,7 +373,13 @@ function FieldValues({
 }
 
 /** UC-90: how each issue title is built. */
-function TitleTemplate({ template = DEFAULT_TITLE_TEMPLATE }: { template?: string }) {
+function TitleTemplate({
+  configurationId,
+  template = DEFAULT_TITLE_TEMPLATE,
+}: {
+  configurationId: string;
+  template?: string;
+}) {
   const [draft, setDraft] = useState<string>();
   const example = generatedTitle(
     { description: 'Price is wrong', page_title: 'Checkout' },
@@ -408,9 +405,12 @@ function TitleTemplate({ template = DEFAULT_TITLE_TEMPLATE }: { template?: strin
         e.preventDefault();
         const t = draft.trim();
         // Back to the default: stored as unset, so a later default change applies.
-        void saveSettings({
-          title_template: t && t !== DEFAULT_TITLE_TEMPLATE ? t : undefined,
-        }).then(() => setDraft(undefined));
+        void updateConfigurationSettings(configurationId, (rows) => [
+          ...rows.filter((r) => r.type !== SETTING.title_template),
+          ...(t && t !== DEFAULT_TITLE_TEMPLATE
+            ? [{ type: SETTING.title_template, value: t }]
+            : []),
+        ]).then(() => setDraft(undefined));
       }}
     >
       <TextField value={draft} onChange={setDraft} autoFocus>

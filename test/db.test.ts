@@ -12,8 +12,8 @@ const shot = () => ({
 });
 
 test('session lifecycle, feedback order, screenshots and cascade delete', async () => {
-  const s1 = await db.createSession({ name: 'One', linear_team_id: 't' });
-  const s2 = await db.createSession({ linear_team_id: 't' });
+  const s1 = await db.createSession({ name: 'One' });
+  const s2 = await db.createSession({});
   assert.equal(
     (await db.getSession(s1.id))?.status,
     'paused',

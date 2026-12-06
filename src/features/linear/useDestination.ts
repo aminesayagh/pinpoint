@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useSettings } from '@/lib/settings';
+import { useBoard } from '@/lib/useConfiguration';
 import { getTeamOptions, getTeams } from './api';
 import { linearToken } from './oauth';
 
 /** Human-readable "Team › Project" for stored Linear ids. Falls back to "Linear" while loading or offline. */
 export function useDestination(teamId?: string, projectId?: string) {
-  const connected = !!useSettings()?.linear_auth;
+  const connected = !!useBoard()?.connected;
   const [label, setLabel] = useState<string>();
   useEffect(() => {
     if (!connected || !teamId) return;

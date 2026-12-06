@@ -9,9 +9,8 @@ export interface ReviewSession {
   id: string;
   name?: string;
   status: SessionStatus;
-  /** Asked before the first sending, not at the start (UC-134). */
-  linear_team_id?: string;
-  linear_project_id?: string;
+  /** Its own copy of the reviewer's configuration, made at the start (UC-124). */
+  configuration_id: string;
   created_at: string;
   updated_at: string;
   completed_at?: string;
@@ -59,7 +58,51 @@ export interface Screenshot {
   created_at: string;
 }
 
+/** The board Pinpoint sends to, and the reviewer's connection to it (MAS-191). */
+export interface Board {
+  id: string;
+  name: string;
+  /** Unset: disconnected. */
+  connected_at?: string;
+  access_token?: string;
+  refresh_token?: string;
+  token_expires_at?: string;
+}
+
+/** A set of settings: the reviewer's default (no base), or a session's copy of it. */
+export interface Configuration {
+  id: string;
+  board_id: string;
+  base_id?: string;
+}
+
+export const SETTING = { issue_value: 1, issue_filter: 2, title_template: 3 } as const;
+export type SettingType = (typeof SETTING)[keyof typeof SETTING];
+
+/**
+ * One setting of a configuration. issue_value and issue_filter: a board field (team, project,
+ * priority, label) and its value (an id, or a number for priority). title_template: no field,
+ * the template as value.
+ */
+export interface ConfigurationSetting {
+  id: string;
+  configuration_id: string;
+  type: SettingType;
+  field?: string;
+  value: string | number;
+}
+
+/** Pinpoint has one board for now. */
+export const BOARD_ID = 'linear';
+
 interface PinpointDB extends DBSchema {
+  boards: { key: string; value: Board };
+  configurations: { key: string; value: Configuration; indexes: { board_id: string } };
+  configuration_settings: {
+    key: string;
+    value: ConfigurationSetting;
+    indexes: { configuration_id: string };
+  };
   review_sessions: { key: string; value: ReviewSession };
   feedback_items: { key: string; value: FeedbackItem; indexes: { session_id: string } };
   screenshots: { key: string; value: Screenshot; indexes: { feedback_item_id: string } };
@@ -75,21 +118,53 @@ const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 1, {
-    upgrade(d) {
-      d.createObjectStore('review_sessions', { keyPath: 'id' });
-      d.createObjectStore('feedback_items', { keyPath: 'id' }).createIndex(
-        'session_id',
-        'session_id',
-      );
-      d.createObjectStore('screenshots', { keyPath: 'id' }).createIndex(
-        'feedback_item_id',
-        'feedback_item_id',
-        { unique: true }, // at most one screenshot per feedback item
-      );
+  dbPromise ??= openDB<PinpointDB>('pinpoint', 2, {
+    upgrade(d, old) {
+      // ponytail: version 2 starts over (decided 2026-12-06): older data is dropped, not moved.
+      if (old < 2) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      createStores(d);
     },
-  });
+  }).then(async (d) => (await ensureDefaults(d), d));
   return dbPromise;
+}
+
+function createStores(d: IDBPDatabase<PinpointDB>) {
+  d.createObjectStore('review_sessions', { keyPath: 'id' });
+  d.createObjectStore('feedback_items', { keyPath: 'id' }).createIndex('session_id', 'session_id');
+  d.createObjectStore('screenshots', { keyPath: 'id' }).createIndex(
+    'feedback_item_id',
+    'feedback_item_id',
+    { unique: true }, // at most one screenshot per feedback item
+  );
+  d.createObjectStore('boards', { keyPath: 'id' });
+  d.createObjectStore('configurations', { keyPath: 'id' }).createIndex('board_id', 'board_id');
+  d.createObjectStore('configuration_settings', { keyPath: 'id' }).createIndex(
+    'configuration_id',
+    'configuration_id',
+  );
+}
+
+/** Settings and tokens kept before MAS-211 in chrome.storage.local: dropped with the old data. */
+const OLD_KEYS = [
+  'linear_auth',
+  'default_linear_team_id',
+  'default_linear_project_id',
+  'default_linear_priority',
+  'default_linear_label_ids',
+  'issue_filters',
+  'title_template',
+];
+
+/** The board and the reviewer's own configuration always exist. */
+async function ensureDefaults(d: IDBPDatabase<PinpointDB>) {
+  const tx = d.transaction(['boards', 'configurations'], 'readwrite');
+  const boards = tx.objectStore('boards');
+  if (!(await boards.get(BOARD_ID))) await boards.put({ id: BOARD_ID, name: 'Linear' });
+  const configs = tx.objectStore('configurations');
+  if (!(await configs.index('board_id').getAll(BOARD_ID)).some((c) => !c.base_id))
+    await configs.put({ id: crypto.randomUUID(), board_id: BOARD_ID });
+  await tx.done;
+  if (typeof browser !== 'undefined') await browser.storage?.local.remove(OLD_KEYS);
 }
 
 // ponytail: change notification is a BroadcastChannel plus local listeners, enough for
@@ -120,12 +195,13 @@ export async function getSession(id: string) {
   return (await db()).get('review_sessions', id);
 }
 
-export async function createSession(
-  s: Pick<ReviewSession, 'name' | 'linear_team_id' | 'linear_project_id'>,
-) {
+/** Starts a session with its own copy of the reviewer's configuration. */
+export async function createSession(s: Pick<ReviewSession, 'name'>) {
   const t = now();
+  const configuration_id = await copyConfiguration(await defaultConfigurationId());
   const session: ReviewSession = {
     ...s,
+    configuration_id,
     id: crypto.randomUUID(),
     status: 'active',
     created_at: t,
@@ -171,21 +247,6 @@ export async function renameSession(id: string, name: string) {
   changed();
 }
 
-/** The team picked at sending, for a session started without one (UC-134). */
-export async function setSessionTeam(id: string, teamId: string, projectId?: string) {
-  const session = await getSession(id);
-  if (!session) return;
-  await (
-    await db()
-  ).put('review_sessions', {
-    ...session,
-    linear_team_id: teamId,
-    linear_project_id: projectId,
-    updated_at: now(),
-  });
-  changed();
-}
-
 /** Deletes a session with its feedback and screenshots. Never touches Linear. */
 export async function deleteSession(id: string) {
   const tx = (await db()).transaction(
@@ -198,8 +259,10 @@ export async function deleteSession(id: string) {
     if (shotKey) await tx.objectStore('screenshots').delete(shotKey);
     await tx.objectStore('feedback_items').delete(item.id);
   }
+  const session = await tx.objectStore('review_sessions').get(id);
   await tx.objectStore('review_sessions').delete(id);
   await tx.done;
+  if (session) await deleteConfiguration(session.configuration_id);
   changed();
 }
 
@@ -301,4 +364,96 @@ export async function markInterruptedSubmissions() {
   await tx.done;
   if (count) changed();
   return count;
+}
+
+// Board
+
+export async function getBoard() {
+  return (await db()).get('boards', BOARD_ID);
+}
+
+/** Connection fields of the board; undefined clears one. */
+export async function saveBoard(patch: Partial<Omit<Board, 'id' | 'name'>>) {
+  const d = await db();
+  const tx = d.transaction('boards', 'readwrite');
+  const board = (await tx.store.get(BOARD_ID)) ?? { id: BOARD_ID, name: 'Linear' };
+  await tx.store.put({ ...board, ...patch });
+  await tx.done;
+  changed();
+}
+
+// Configurations
+
+/** The reviewer's own configuration: the one without a base. */
+export async function defaultConfigurationId() {
+  const d = await db();
+  const all = await d.getAllFromIndex('configurations', 'board_id', BOARD_ID);
+  return all.find((c) => !c.base_id)!.id; // made by ensureDefaults()
+}
+
+export async function listConfigurationSettings(configurationId: string) {
+  return (await db()).getAllFromIndex(
+    'configuration_settings',
+    'configuration_id',
+    configurationId,
+  );
+}
+
+export type SettingInput = Omit<ConfigurationSetting, 'id' | 'configuration_id'> & { id?: string };
+
+/**
+ * Replaces the settings of a configuration with what `update` returns from the stored ones, in
+ * one transaction: two quick changes can't undo each other.
+ */
+export async function updateConfigurationSettings(
+  configurationId: string,
+  update: (rows: ConfigurationSetting[]) => SettingInput[],
+) {
+  const tx = (await db()).transaction('configuration_settings', 'readwrite');
+  const rows = await tx.store.index('configuration_id').getAll(configurationId);
+  const next = update(rows);
+  const kept = new Set(next.map((r) => r.id).filter(Boolean));
+  for (const r of rows) if (!kept.has(r.id)) await tx.store.delete(r.id);
+  for (const r of next)
+    await tx.store.put({
+      ...r,
+      id: r.id ?? crypto.randomUUID(),
+      configuration_id: configurationId,
+    });
+  await tx.done;
+  changed();
+}
+
+async function copyConfiguration(baseId: string) {
+  const d = await db();
+  const tx = d.transaction(['configurations', 'configuration_settings'], 'readwrite');
+  const copy = { id: crypto.randomUUID(), board_id: BOARD_ID, base_id: baseId };
+  await tx.objectStore('configurations').put(copy);
+  const settings = tx.objectStore('configuration_settings');
+  for (const r of await settings.index('configuration_id').getAll(baseId))
+    await settings.put({ ...r, id: crypto.randomUUID(), configuration_id: copy.id });
+  await tx.done;
+  return copy.id;
+}
+
+async function deleteConfiguration(id: string) {
+  const tx = (await db()).transaction(['configurations', 'configuration_settings'], 'readwrite');
+  const settings = tx.objectStore('configuration_settings');
+  for (const key of await settings.index('configuration_id').getAllKeys(id))
+    await settings.delete(key);
+  await tx.objectStore('configurations').delete(id);
+  await tx.done;
+}
+
+/** A configuration's settings, read as what the code uses. */
+export function readConfiguration(rows: ConfigurationSetting[] = []) {
+  const values = rows.filter((r) => r.type === SETTING.issue_value);
+  const one = (f: string) => values.find((r) => r.field === f)?.value;
+  return {
+    teamId: one('team') as string | undefined,
+    projectId: one('project') as string | undefined,
+    priority: one('priority') as number | undefined,
+    labelIds: values.filter((r) => r.field === 'label').map((r) => r.value as string),
+    titleTemplate: rows.find((r) => r.type === SETTING.title_template)?.value as string | undefined,
+  };
 }

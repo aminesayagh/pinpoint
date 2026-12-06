@@ -12,6 +12,7 @@ import {
   type SessionStatus,
 } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
+import { useConfiguration } from '@/lib/useConfiguration';
 import { useDestination } from '@/features/linear/useDestination';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendToLinear } from '@/features/linear/SendToLinear';
@@ -28,7 +29,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const session = useLive(() => getSession(id), id);
   const items = useLive(() => listFeedback(id), id);
   const s = session.value;
-  const destination = useDestination(s?.linear_team_id, s?.linear_project_id);
+  const config = useConfiguration(s?.configuration_id);
+  const destination = useDestination(config?.teamId, config?.projectId);
   const [error, setError] = useState<string>();
   const [name, setName] = useState<string>();
 
@@ -131,7 +133,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       )}
       {s.status === 'active' && <Capture sessionId={id} />}
       {items.value && <SendToLinear session={s} items={items.value} />}
-      {items.value && <FeedbackList items={items.value} />}
+      {items.value && <FeedbackList items={items.value} titleTemplate={config?.titleTemplate} />}
     </div>
   );
 }
