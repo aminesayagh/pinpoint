@@ -1,5 +1,5 @@
-import { ArrowRightFromSquare } from '@gravity-ui/icons';
-import { Button, Tooltip } from '@heroui/react';
+import { ArrowRightFromSquare, Ellipsis } from '@gravity-ui/icons';
+import { Button, Dropdown, Label, Tabs, Tooltip } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { getSettings, saveSettings, useSettings, type Settings } from '@/lib/settings';
 import {
@@ -12,10 +12,9 @@ import {
   type Team,
 } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
+import { SearchSelect } from './SearchSelect';
 
-const selectClass = 'w-full rounded-lg border border-default bg-surface px-2 py-1.5 text-sm';
-
-/** Connect a Linear account and choose the default destination for new sessions. */
+/** Settings, in two tabs: Issues (team and field values, UC-134, UC-104) and Account (UC-01, UC-04). */
 export function LinearSettings() {
   const settings = useSettings();
   const auth = settings?.linear_auth;
@@ -39,34 +38,53 @@ export function LinearSettings() {
   if (!auth || error?.kind === 'auth') return <ConnectForm error={error} />;
 
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm">
-          {viewer ? (
-            <>
-              Connected to Linear as <strong>{viewer.name}</strong>
-            </>
-          ) : error ? (
-            <span className="text-danger">{error.message}</span>
-          ) : (
-            'Connecting to Linear…'
-          )}
-        </p>
-        <Tooltip delay={300}>
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label="Disconnect Linear"
-            onPress={() => void disconnectLinear()}
-          >
-            <ArrowRightFromSquare />
-          </Button>
-          <Tooltip.Content>Disconnect Linear</Tooltip.Content>
-        </Tooltip>
-      </div>
-      {viewer && <Destination settings={settings} teams={teams} />}
-    </section>
+    <Tabs>
+      <Tabs.ListContainer>
+        <Tabs.List aria-label="Settings">
+          <Tabs.Tab id="issues">
+            Issues
+            <Tabs.Indicator />
+          </Tabs.Tab>
+          <Tabs.Tab id="account">
+            Account
+            <Tabs.Indicator />
+          </Tabs.Tab>
+        </Tabs.List>
+      </Tabs.ListContainer>
+      <Tabs.Panel id="issues" className="flex flex-col gap-4 pt-3">
+        {error && <p className="text-sm text-danger">{error.message}</p>}
+        {viewer ? (
+          <IssuesTab settings={settings} teams={teams} />
+        ) : (
+          !error && <p className="text-sm">Connecting to Linear…</p>
+        )}
+      </Tabs.Panel>
+      <Tabs.Panel id="account" className="pt-3">
+        <section className="flex items-center justify-between gap-2">
+          <p className="text-sm">
+            {viewer ? (
+              <>
+                Connected to Linear as <strong>{viewer.name}</strong>.
+              </>
+            ) : (
+              'Connecting to Linear…'
+            )}
+          </p>
+          <Tooltip delay={300}>
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label="Disconnect Linear"
+              onPress={() => void disconnectLinear()}
+            >
+              <ArrowRightFromSquare />
+            </Button>
+            <Tooltip.Content>Disconnect Linear</Tooltip.Content>
+          </Tooltip>
+        </section>
+      </Tabs.Panel>
+    </Tabs>
   );
 }
 
@@ -104,15 +122,10 @@ function ConnectForm({ error }: { error?: LinearError }) {
   );
 }
 
-function Destination({
-  settings,
-  teams,
-}: {
-  settings: Settings;
-  teams: Team[];
-}) {
+/** The team, then the values every new issue gets. Each change saves on its own. */
+function IssuesTab({ settings, teams }: { settings: Settings; teams: Team[] }) {
   const teamId = settings.default_linear_team_id;
-  const [options, setOptions] = useState<{ projects: Named[]; labels: Named[] }>();
+  const [options, setOptions] = useState<{ teamId: string; projects: Named[]; labels: Named[] }>();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -122,7 +135,7 @@ function Destination({
       .then((t) => getTeamOptions(t, teamId))
       .then(async (o) => {
         if (!live) return;
-        setOptions(o);
+        setOptions({ teamId, ...o });
         setError(undefined);
         // Forget saved labels that are no longer offered (e.g. a label group chosen earlier).
         const saved = (await getSettings()).default_linear_label_ids ?? [];
@@ -134,90 +147,166 @@ function Destination({
     return () => void (live = false);
   }, [teamId]);
 
+  return (
+    <>
+      <SearchSelect
+        label="Team"
+        placeholder="Pick a team"
+        items={teams.map((t) => ({ id: t.id, name: t.name }))}
+        selected={teamId}
+        onChange={(id) =>
+          id !== teamId &&
+          // Project and labels belong to a team: reset them with it.
+          saveSettings({
+            default_linear_team_id: id,
+            default_linear_project_id: undefined,
+            default_linear_label_ids: undefined,
+          })
+        }
+      />
+      {error && <p className="text-sm text-danger">{error}</p>}
+      {teamId && options?.teamId === teamId && (
+        <FieldValues settings={settings} options={options} />
+      )}
+    </>
+  );
+}
+
+type Field = 'project' | 'priority' | 'label';
+const FIELD_NAMES: Record<Field, string> = {
+  project: 'Project',
+  priority: 'Priority',
+  label: 'Label',
+};
+interface Row {
+  field: Field;
+  value: Named;
+}
+const PRIORITY_VALUES: Named[] = PRIORITIES.filter((p) => p.value).map((p) => ({
+  id: String(p.value),
+  name: p.name,
+}));
+
+/** Writes one field value into the settings; `old` is the value it replaces, if any. */
+function saveValue(settings: Settings, field: Field, id: string | undefined, old?: string) {
+  if (field === 'project') return saveSettings({ default_linear_project_id: id });
+  if (field === 'priority')
+    return saveSettings({ default_linear_priority: id ? Number(id) : undefined });
+  const labels = (settings.default_linear_label_ids ?? []).filter((l) => l !== old);
+  return saveSettings({ default_linear_label_ids: id ? [...labels, id] : labels });
+}
+
+/** UC-104: "Every new issue gets": a field of the board, and its value. */
+function FieldValues({
+  settings,
+  options,
+}: {
+  settings: Settings;
+  options: { projects: Named[]; labels: Named[] };
+}) {
+  const [form, setForm] = useState<{ field?: Field; value?: string; editing?: Row }>();
   const labelIds = settings.default_linear_label_ids ?? [];
-  const toggleLabel = (id: string) =>
-    saveSettings({
-      default_linear_label_ids: labelIds.includes(id)
-        ? labelIds.filter((l) => l !== id)
-        : [...labelIds, id],
-    });
+  const project = options.projects.find((p) => p.id === settings.default_linear_project_id);
+  const priority = PRIORITY_VALUES.find((p) => p.id === String(settings.default_linear_priority));
+  const rows: Row[] = [
+    ...(project ? [{ field: 'project' as const, value: project }] : []),
+    ...(priority ? [{ field: 'priority' as const, value: priority }] : []),
+    ...options.labels
+      .filter((l) => labelIds.includes(l.id))
+      .map((l) => ({ field: 'label' as const, value: l })),
+  ];
+  const valuesOf = (field: Field, keep?: string) =>
+    field === 'project'
+      ? options.projects
+      : field === 'priority'
+        ? PRIORITY_VALUES
+        : options.labels.filter((l) => l.id === keep || !labelIds.includes(l.id));
+  // A project and a priority are single values: offered only while unset.
+  const addable = (Object.keys(FIELD_NAMES) as Field[]).filter(
+    (f) => !(f === 'project' && project) && !(f === 'priority' && priority),
+  );
+
+  async function save() {
+    if (!form?.field || !form.value) return;
+    await saveValue(settings, form.field, form.value, form.editing?.value.id);
+    setForm(undefined);
+  }
 
   return (
-    <div className="flex flex-col gap-3">
-      <h2 className="text-sm font-semibold">Default destination for new sessions</h2>
-      <label className="flex flex-col gap-1 text-sm">
-        Team
-        <select
-          className={selectClass}
-          value={teamId ?? ''}
-          onChange={(e) =>
-            // Project and labels belong to a team: reset them with it.
-            saveSettings({
-              default_linear_team_id: e.target.value || undefined,
-              default_linear_project_id: undefined,
-              default_linear_label_ids: undefined,
-            })
-          }
-        >
-          <option value="">Choose a team</option>
-          {teams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name} ({t.key})
-            </option>
-          ))}
-        </select>
-      </label>
-      {error && <p className="text-sm text-danger">{error}</p>}
-      {teamId && options && (
-        <>
-          <label className="flex flex-col gap-1 text-sm">
-            Project
-            <select
-              className={selectClass}
-              value={settings.default_linear_project_id ?? ''}
-              onChange={(e) =>
-                saveSettings({ default_linear_project_id: e.target.value || undefined })
-              }
-            >
-              <option value="">No project</option>
-              {options.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Priority
-            <select
-              className={selectClass}
-              value={settings.default_linear_priority ?? 0}
-              onChange={(e) => saveSettings({ default_linear_priority: Number(e.target.value) })}
-            >
-              {PRIORITIES.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset className="flex flex-col gap-1 text-sm">
-            <legend className="mb-1">Labels</legend>
-            <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
-              {options.labels.map((l) => (
-                <label key={l.id} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={labelIds.includes(l.id)}
-                    onChange={() => toggleLabel(l.id)}
-                  />
-                  {l.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </>
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-semibold">Every new issue gets</h2>
+      {rows.length === 0 && !form && (
+        <p className="text-sm text-muted">
+          Nothing yet. Add a field to give every issue the same value, such as a label.
+        </p>
       )}
-    </div>
+      <ul className="flex flex-col gap-1">
+        {rows.map((r) => (
+          <li key={r.field + r.value.id} className="flex items-center justify-between text-sm">
+            <span>
+              {FIELD_NAMES[r.field]} · {r.value.name}
+            </span>
+            <Dropdown>
+              <Button isIconOnly size="sm" variant="ghost" aria-label={`Change ${r.value.name}`}>
+                <Ellipsis />
+              </Button>
+              <Dropdown.Popover>
+                <Dropdown.Menu
+                  onAction={(key) =>
+                    key === 'edit'
+                      ? setForm({ field: r.field, value: r.value.id, editing: r })
+                      : void saveValue(settings, r.field, undefined, r.value.id)
+                  }
+                >
+                  <Dropdown.Item id="edit" textValue="Edit value">
+                    <Label>Edit value</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="remove" textValue="Remove" variant="danger">
+                    <Label>Remove</Label>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          </li>
+        ))}
+      </ul>
+      {form ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-default p-2">
+          {form.editing ? (
+            <p className="text-sm">{FIELD_NAMES[form.editing.field]}</p>
+          ) : (
+            <SearchSelect
+              label="Field"
+              placeholder="Pick a field"
+              items={addable.map((f) => ({ id: f, name: FIELD_NAMES[f] }))}
+              selected={form.field}
+              onChange={(id) => setForm({ field: id as Field })}
+            />
+          )}
+          {form.field && (
+            <SearchSelect
+              key={form.field}
+              label="Value"
+              placeholder="Pick a value"
+              items={valuesOf(form.field, form.editing?.value.id)}
+              selected={form.value}
+              onChange={(id) => setForm({ ...form, value: id })}
+            />
+          )}
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" onPress={() => setForm(undefined)}>
+              Cancel
+            </Button>
+            <Button size="sm" isDisabled={!form.value} onPress={() => void save()}>
+              {form.editing ? 'Save value' : 'Add field'}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="sm" variant="secondary" className="self-start" onPress={() => setForm({})}>
+          Add field
+        </Button>
+      )}
+    </section>
   );
 }

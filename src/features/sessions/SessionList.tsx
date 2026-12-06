@@ -95,10 +95,10 @@ function NewSession({
   const destination = useDestination(teamId, projectId);
 
   if (!settings) return null;
-  if (!settings.linear_auth || !teamId) {
+  if (!settings.linear_auth) {
     return (
       <section className="flex flex-col items-start gap-2">
-        <p className="text-sm">Connect Linear and choose a team before starting a review.</p>
+        <p className="text-sm">Connect Linear before starting a review.</p>
         <Button size="sm" onPress={onSettings}>
           Open settings
         </Button>
@@ -110,7 +110,7 @@ function NewSession({
     try {
       const s = await createSession({
         name: name.trim() || undefined,
-        linear_team_id: teamId!,
+        linear_team_id: teamId,
         linear_project_id: projectId,
       });
       onCreated(s.id);

@@ -1,11 +1,12 @@
 import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
-import type { FeedbackItem, ReviewSession } from '@/lib/db';
-import { useSettings } from '@/lib/settings';
+import { setSessionTeam, type FeedbackItem, type ReviewSession } from '@/lib/db';
+import { saveSettings, useSettings } from '@/lib/settings';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { groupFeedback } from '@/features/feedback/organize';
-import { getTeamOptions, PRIORITIES } from './api';
+import { getTeamOptions, getTeams, PRIORITIES, type Team } from './api';
 import { linearToken } from './oauth';
+import { SearchSelect } from './SearchSelect';
 import { reconcile, sendBatch, type BatchResult } from './submit';
 import { useDestination } from './useDestination';
 
@@ -29,6 +30,8 @@ export function SendToLinear({
   const [priority, setPriority] = useState<number>();
   const [labels, setLabels] = useState<string[]>([]);
   const [error, setError] = useState<string>();
+  const [teams, setTeams] = useState<Team[]>([]);
+  const teamId = session.linear_team_id;
 
   // Reading order: the same groups and order as the list.
   const batch = groupFeedback(toSend(items)).flatMap((g) => g.items);
@@ -37,10 +40,10 @@ export function SendToLinear({
   const chosenPriority = priority ?? settings?.default_linear_priority ?? 0;
 
   useEffect(() => {
-    if (step.name !== 'preview' || !connected || !labelIds.length) return;
+    if (step.name !== 'preview' || !connected || !teamId || !labelIds.length) return;
     let live = true;
     linearToken()
-      .then((t) => getTeamOptions(t, session.linear_team_id))
+      .then((t) => getTeamOptions(t, teamId))
       .then(
         (o) =>
           live && setLabels(o.labels.filter((l) => labelIds.includes(l.id)).map((l) => l.name)),
@@ -48,10 +51,27 @@ export function SendToLinear({
       .catch(() => {});
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- label ids are read when the preview opens
-  }, [step.name, connected, session.linear_team_id]);
+  }, [step.name, connected, teamId]);
+
+  // UC-134: a session started without a team asks for one before sending.
+  useEffect(() => {
+    if (step.name !== 'preview' || !connected || teamId) return;
+    let live = true;
+    linearToken()
+      .then(getTeams)
+      .then((t) => live && setTeams(t))
+      .catch((e: Error) => live && setError(e.message));
+    return () => void (live = false);
+  }, [step.name, connected, teamId]);
+
+  async function pickTeam(id: string) {
+    await setSessionTeam(session.id, id);
+    // Also the reviewer's own team, if they have none yet: asked once.
+    if (!settings?.default_linear_team_id) await saveSettings({ default_linear_team_id: id });
+  }
 
   async function send() {
-    if (!connected) return;
+    if (!connected || !teamId) return;
     setError(undefined);
     setStep({ name: 'sending', done: 0, total: batch.length });
     try {
@@ -60,7 +80,7 @@ export function SendToLinear({
         session,
         batch,
         {
-          teamId: session.linear_team_id,
+          teamId,
           projectId: session.linear_project_id,
           priority: chosenPriority,
           labelIds,
@@ -123,6 +143,18 @@ export function SendToLinear({
         <h2 className="font-semibold">
           {batch.length} issue{batch.length > 1 ? 's' : ''} for {destination}
         </h2>
+        {!teamId && (
+          <div className="flex flex-col gap-1">
+            <SearchSelect
+              label="Team"
+              placeholder="Pick a team"
+              items={teams.map((t) => ({ id: t.id, name: t.name }))}
+              onChange={(id) => void pickTeam(id)}
+              isInvalid
+            />
+            <p className="text-danger">Pick a team before sending.</p>
+          </div>
+        )}
         <ol className="flex list-decimal flex-col gap-1 pl-5">
           {batch.map((i) => (
             <li key={i.id}>{titleOf(i)}</li>
@@ -144,7 +176,7 @@ export function SendToLinear({
         </label>
         {labels.length > 0 && <p>Labels: {labels.join(', ')}</p>}
         <div className="flex gap-2">
-          <Button size="sm" onPress={() => void send()}>
+          <Button size="sm" isDisabled={!teamId} onPress={() => void send()}>
             Create {batch.length} issue{batch.length > 1 ? 's' : ''}
           </Button>
           <Button size="sm" variant="secondary" onPress={() => setStep({ name: 'idle' })}>

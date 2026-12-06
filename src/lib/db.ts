@@ -9,7 +9,8 @@ export interface ReviewSession {
   id: string;
   name?: string;
   status: SessionStatus;
-  linear_team_id: string;
+  /** Asked before the first sending, not at the start (UC-134). */
+  linear_team_id?: string;
   linear_project_id?: string;
   created_at: string;
   updated_at: string;
@@ -167,6 +168,16 @@ export async function renameSession(id: string, name: string) {
   await (
     await db()
   ).put('review_sessions', { ...session, name: name || undefined, updated_at: now() });
+  changed();
+}
+
+/** The team picked at sending, for a session started without one (UC-134). */
+export async function setSessionTeam(id: string, teamId: string) {
+  const session = await getSession(id);
+  if (!session) return;
+  await (
+    await db()
+  ).put('review_sessions', { ...session, linear_team_id: teamId, updated_at: now() });
   changed();
 }
 
