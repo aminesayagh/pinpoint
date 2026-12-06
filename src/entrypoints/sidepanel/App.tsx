@@ -7,12 +7,14 @@ import { LinearSettings } from '@/features/linear/LinearSettings';
 import { SiteAccess } from '@/features/linear/SiteAccess';
 import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
+import { useTabPause } from '@/features/sessions/useTabPause';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
 
 type View = { name: 'sessions' | 'settings' } | { name: 'session'; id: string };
 
 export default function App() {
   const [view, setView] = useState<View>();
+  useTabPause();
 
   // Reopening the panel (or the browser) brings back the session in progress.
   useEffect(() => {
