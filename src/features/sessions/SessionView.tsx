@@ -1,4 +1,4 @@
-import { Pause, Play } from '@gravity-ui/icons';
+import { Pause, Play } from 'lucide-react';
 import { Button, Input, Label, TextField } from '@heroui/react';
 import { Header } from '@/components/Header';
 import { ago } from '@/lib/time';
@@ -81,7 +81,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
               aria-label="Pause the session"
               onPress={run(() => setSessionStatus(id, SESSION_STATUS.paused))}
             >
-              <Pause />
+              <Pause size={16} />
             </Button>
           ) : (
             s.status === SESSION_STATUS.paused && (
@@ -92,7 +92,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                 aria-label="Resume the session"
                 onPress={run(() => setSessionStatus(id, SESSION_STATUS.in_progress))}
               >
-                <Play />
+                <Play size={16} />
               </Button>
             )
           )

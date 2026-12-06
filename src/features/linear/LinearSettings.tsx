@@ -1,4 +1,4 @@
-import { ArrowRightFromSquare, Ellipsis } from '@gravity-ui/icons';
+import { LogOut, Ellipsis } from 'lucide-react';
 import {
   Button,
   Description,
@@ -96,7 +96,7 @@ export function LinearSettings() {
               aria-label="Disconnect Linear"
               onPress={() => void disconnectLinear()}
             >
-              <ArrowRightFromSquare />
+              <LogOut size={16} />
             </Button>
             <Tooltip.Content>Disconnect Linear</Tooltip.Content>
           </Tooltip>
@@ -308,7 +308,7 @@ function FieldValues({
             </span>
             <Dropdown>
               <Button isIconOnly size="sm" variant="ghost" aria-label={`Change ${r.item!.name}`}>
-                <Ellipsis />
+                <Ellipsis size={16} />
               </Button>
               <Dropdown.Popover>
                 <Dropdown.Menu

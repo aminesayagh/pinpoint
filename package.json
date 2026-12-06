@@ -17,10 +17,10 @@
   },
   "packageManager": "pnpm@11.20.0",
   "dependencies": {
-    "@gravity-ui/icons": "^2.24.0",
     "@heroui/react": "^3.2.8",
     "@heroui/styles": "^3.2.8",
     "idb": "^8.0.4",
+    "lucide-react": "1.88.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
