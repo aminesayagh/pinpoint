@@ -24,7 +24,7 @@ test('groups by page or screen size, sorted by position or order', () => {
     g.map((x) => [x.label, x.items.map((i) => i.sequence_number)]);
   const n = (...xs: Comment[]) => xs.map((x) => x.sequence_number);
   assert.deepEqual(view(groupComments(all)), [
-    ['/shop?view=grid', n(d, c, b, a, f)],
+    ['/shop?view=grid', n(c, b, a, f, d)], // desktop first (commented first), then the phone
     ['/shop?view=list', n(e)],
   ]);
   assert.deepEqual(view(groupComments(all, 'page', 'order')), [

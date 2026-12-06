@@ -13,45 +13,76 @@ import {
 } from './organize';
 import { SavedThumbnail } from './Thumbnail';
 
+type Tab = { id: number; page: string };
+
 /** The page in the active tab, to know which rows can be shown on it. */
 function useActivePage() {
-  const [tab, setTab] = useState<{ id: number; page: string }>();
+  const [tab, setTab] = useState<Tab>();
   useEffect(() => {
     const read = () =>
-      void browser.tabs
-        .query({ active: true, currentWindow: true })
-        .then(([t]) => setTab(t?.id && t.url ? { id: t.id, page: pageKey(t.url) } : undefined));
+      void browser.tabs.query({ active: true, currentWindow: true }).then(([t]) =>
+        setTab((prev) => {
+          const next = t?.id && t.url ? { id: t.id, page: pageKey(t.url) } : undefined;
+          return prev?.id === next?.id && prev?.page === next?.page ? prev : next;
+        }),
+      );
+    // Only the active tab's address or end of loading matters, not every tab's title or sound.
+    const updated = (
+      _id: number,
+      info: { url?: string; status?: string },
+      t: { active: boolean },
+    ) => t.active && (info.url || info.status === 'complete') && read();
     read();
     browser.tabs.onActivated.addListener(read);
-    browser.tabs.onUpdated.addListener(read);
+    browser.tabs.onUpdated.addListener(updated);
     return () => {
       browser.tabs.onActivated.removeListener(read);
-      browser.tabs.onUpdated.removeListener(read);
+      browser.tabs.onUpdated.removeListener(updated);
     };
   }, []);
   return tab;
 }
 
 /**
- * The comments of the session on the active page whose element is gone (UC-26). Asked again when
- * the page or the comments change.
+ * The comments on the active page whose element is gone (UC-26), asked again when the page, the
+ * comments or a failed reveal change. A comment made at another screen size is never called
+ * gone: its element may only exist at that size.
  */
-function useGone(items: CommentView[], tab?: { id: number; page: string }) {
-  const [gone, setGone] = useState<Set<string>>(new Set());
+function useGone(items: CommentView[], tab?: Tab) {
+  const [answer, setAnswer] = useState<{ tab: Tab; ids: Set<string> }>();
+  const [asked, ask] = useState(0);
   useEffect(() => {
     const here = items.filter((c) => c.element && tab && pageOf(c) === tab.page);
     if (!tab || !here.length) return;
-    browser.tabs
-      .sendMessage(tab.id, {
-        type: 'pinpoint:find',
-        selectors: here.map((c) => c.element!.selector),
-      })
-      .then(
-        (found: boolean[]) => setGone(new Set(here.filter((_, i) => !found[i]).map((c) => c.id))),
-        () => setGone(new Set()), // Pinpoint isn't on this page: nothing to tell
-      );
-  }, [items, tab]);
-  return gone;
+    let live = true;
+    const check = () =>
+      browser.tabs
+        .sendMessage(tab.id, {
+          type: 'pinpoint:find',
+          selectors: here.map((c) => c.element!.selector),
+        })
+        .then(
+          ({ found, width }: { found: boolean[]; width: number }) => {
+            const ids = here
+              .filter(
+                (c, i) => !found[i] && sizeLabel(c.metadata.viewport_width) === sizeLabel(width),
+              )
+              .map((c) => c.id);
+            if (live) setAnswer({ tab, ids: new Set(ids) });
+          },
+          () => live && setAnswer(undefined), // Pinpoint isn't on this page: nothing to tell
+        );
+    void check();
+    // ponytail: one more look once a single-page app has drawn the route; a MutationObserver in
+    // the page if this proves too short.
+    const later = setTimeout(check, 1500);
+    return () => {
+      live = false;
+      clearTimeout(later);
+    };
+  }, [items, tab, asked]);
+  const gone = answer && answer.tab === tab ? answer.ids : new Set<string>();
+  return { gone, recheck: () => ask((n) => n + 1) };
 }
 
 /** The comments of a session (UC-26 to UC-30). Read only: a comment is changed from its pin. */
@@ -65,7 +96,7 @@ export function FeedbackList({
   const [group, setGroup] = useState<GroupBy>('page');
   const [sort, setSort] = useState<SortBy>('position');
   const tab = useActivePage();
-  const gone = useGone(items, tab);
+  const { gone, recheck } = useGone(items, tab);
 
   return (
     <section className="flex flex-col gap-3 text-sm">
@@ -115,7 +146,7 @@ export function FeedbackList({
                                   type: 'pinpoint:reveal',
                                   selector: c.element!.selector,
                                 })
-                                .catch(() => {})
+                                .then((found: boolean) => found || recheck(), recheck)
                           : undefined
                       }
                     />
@@ -200,7 +231,7 @@ function Row({
       ) : (
         <div className="flex items-center gap-3">{body}</div>
       )}
-      {(gone || c.status !== 'draft') && (
+      {(gone || c.status === 'unconfirmed' || c.issue?.url) && (
         <span className="flex flex-wrap gap-2 pl-13 text-xs">
           {gone && <Tag>Not on the page anymore</Tag>}
           {c.status === 'unconfirmed' && (

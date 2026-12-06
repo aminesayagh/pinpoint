@@ -19,8 +19,9 @@ export type ToPage =
   | { type: 'pinpoint:compose' } // floating comment box next to the selected element
   | { type: 'pinpoint:compose-close' }
   | { type: 'pinpoint:ping' }
-  /** Reply: for each selector, whether the page still has it. */
+  /** Reply: for each selector, whether the page still has it, and the window width. */
   | { type: 'pinpoint:find'; selectors: string[] }
+  /** Reply: whether the element was found. */
   | { type: 'pinpoint:reveal'; selector: string };
 
 /** Content script → side panel. */

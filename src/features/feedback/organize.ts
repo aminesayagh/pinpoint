@@ -79,8 +79,11 @@ export function groupComments<T extends Comment>(
   group: GroupBy = 'page',
   sort: SortBy = 'position',
 ): Group<T>[] {
+  // Positions only compare on one page at one screen size: a phone layout is taller.
   const order = (list: T[]) =>
-    sort === 'order' ? list : [...firstCommented(list, pageOf).values()].flatMap(byPosition);
+    sort === 'order'
+      ? list
+      : [...firstCommented(list, (c) => `${pageOf(c)} ${sizeOf(c)}`).values()].flatMap(byPosition);
   return [...firstCommented(items, group === 'page' ? pageOf : sizeOf)].map(([key, list]) => ({
     key,
     label: group === 'page' ? shortPage(key) : key,

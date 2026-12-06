@@ -31,10 +31,14 @@ export default defineContentScript({
         composer.open(() => el.getBoundingClientRect());
       }
       if (m.type === 'pinpoint:compose-close') composer.close();
-      if (m.type === 'pinpoint:find') return void reply(m.selectors.map((s) => !!find(s)));
+      if (m.type === 'pinpoint:find')
+        return void reply({ found: m.selectors.map((s) => !!find(s)), width: innerWidth });
       // ponytail: scrolls to the element; the pin and its card open with MAS-202.
-      if (m.type === 'pinpoint:reveal')
-        find(m.selector)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (m.type === 'pinpoint:reveal') {
+        const el = find(m.selector);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return void reply(!!el);
+      }
       reply(true); // ack, so the side panel knows the script is here
     });
   },
