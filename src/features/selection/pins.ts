@@ -220,8 +220,13 @@ export function createPins() {
     const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
     if (m === 'close') return close(); // the frame is gone: nothing left to size
     // The image viewer: the card's frame takes the whole window while it shows.
-    if (m === 'full' || m === 'fit') open.full = m === 'full';
-    else if (m?.size) open.size = m.size;
+    if (m === 'full' || m === 'fit') {
+      // Where the card stood, for it to stay there inside the full-window frame.
+      const r = open.frame.getBoundingClientRect();
+      const at = m === 'full' && !open.full ? { x: r.left, y: r.top } : { x: 0, y: 0 };
+      open.frame.contentWindow?.postMessage({ pinpointOffset: at }, '*');
+      open.full = m === 'full';
+    } else if (m?.size) open.size = m.size;
     open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
     open.frame.style.width = open.full ? '100vw' : '';
   });

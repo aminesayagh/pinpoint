@@ -27,6 +27,18 @@ export function frameHeight(pad: number) {
   return Math.ceil(Math.max(document.body.offsetHeight, ...floating));
 }
 
+/**
+ * While the frame covers the whole window for the image viewer, the page script tells it where it
+ * stood: the card or box is drawn there, so it doesn't jump to the window's top left.
+ */
+export function followOffset() {
+  window.addEventListener('message', (e) => {
+    if (e.source !== parent) return;
+    const o = (e.data as { pinpointOffset?: { x: number; y: number } })?.pinpointOffset;
+    if (o) document.body.style.translate = o.x || o.y ? `${o.x}px ${o.y}px` : '';
+  });
+}
+
 /** How things come in and go: a short fade and rise, the same everywhere. */
 export const appear = {
   initial: { opacity: 0, y: -4, scale: 0.98 },

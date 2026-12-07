@@ -59,8 +59,13 @@ export function createComposer() {
       const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
       if (m === 'close') return close();
       // The image viewer: the frame takes the whole window while it shows, then goes back.
-      if (m === 'full' || m === 'fit') full = m === 'full';
-      else if (m?.size) size = m.size;
+      if (m === 'full' || m === 'fit') {
+        // Where the box stood, for it to stay there inside the full-window frame.
+        const r = box.getBoundingClientRect();
+        const at = m === 'full' && !full ? { x: r.left, y: r.top } : { x: 0, y: 0 };
+        box.contentWindow?.postMessage({ pinpointOffset: at }, '*');
+        full = m === 'full';
+      } else if (m?.size) size = m.size;
       box.style.height = full ? '100vh' : `${size}px`;
     };
     window.addEventListener('message', onMessage);
