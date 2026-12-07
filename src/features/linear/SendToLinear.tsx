@@ -234,11 +234,18 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
       )}
       {step.checked && <p role="status">{step.checked}</p>}
       {r && (
-        <p role="status" className={r.failed || r.unknown ? 'text-warning' : 'text-success'}>
+        <p
+          role="status"
+          className={r.failed || r.unknown || r.mediaFailed ? 'text-warning' : 'text-success'}
+        >
           {[
             r.created && `${r.created} issue${r.created > 1 ? 's' : ''} created.`,
             r.failed && `${r.failed} not sent${r.error ? `: ${r.error}` : '.'}`,
             r.unknown && `${r.unknown} not confirmed.`,
+            r.mediaFailed &&
+              (r.mediaFailed > 1
+                ? `${r.mediaFailed} images couldn't be sent. Their issues were created without them.`
+                : "1 image couldn't be sent. The issue was created without it."),
             r.stoppedBy,
           ]
             .filter(Boolean)

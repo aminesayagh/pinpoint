@@ -537,6 +537,15 @@ export async function getMedia(commentId: string, type: MediaType) {
   return all.find((m) => m.type === type);
 }
 
+/** UC-64: once its issue is in Linear, the comment's media live there; nothing stays here. */
+export async function deleteCommentMedia(commentId: string) {
+  const tx = (await db()).transaction('media', 'readwrite');
+  for (const key of await tx.store.index('comment_id').getAllKeys(commentId))
+    await tx.store.delete(key);
+  await tx.done;
+  changed();
+}
+
 export async function saveMedia(media: Media) {
   await (await db()).put('media', media);
 }

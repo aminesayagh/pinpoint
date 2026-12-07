@@ -105,7 +105,7 @@ test('each comment becomes one issue, with its screenshot and context', async ()
     /\+\+\+ Technical context[\s\S]*`main > button`[\s\S]*Shop review, comment #1[\s\S]*\+\+\+$/,
   );
   const shot = await db.getMedia(after[0]!.id, db.MEDIA_TYPE.element_screenshot);
-  assert.equal(shot?.url, 'https://uploads.linear.app/shot.png', 'the media keeps its URL');
+  assert.equal(shot, undefined, 'once in Linear, nothing stays in the browser');
 });
 
 test('refused, unclear and auth outcomes are kept apart', async () => {
@@ -183,4 +183,18 @@ test('a duplicate-id refusal confirms the existing issue instead of failing', as
   const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, fetchImpl);
   assert.deepEqual(r, { created: 1, failed: 0, unknown: 0 });
   assert.equal((await saved(s.id))[0]!.issue?.external_id, 'MAS-4');
+});
+
+test('a screenshot that fails to upload costs the screenshot, not the issue', async () => {
+  const { s, items } = await session(1);
+  const linear = fakeLinear(ok);
+  const failingStorage = (async (url: string, init?: RequestInit) =>
+    url.startsWith('https://storage.test/')
+      ? new Response(null, { status: 500 })
+      : linear.fetchImpl(url, init)) as typeof fetch;
+  const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, failingStorage);
+  assert.deepEqual(r, { created: 1, failed: 0, unknown: 0, mediaFailed: 1 });
+  const create = linear.calls.find((c) => c.body?.includes('issueCreate'));
+  assert.doesNotMatch(create!.body!, /Screenshot of the element/, 'created without it');
+  assert.equal((await saved(s.id))[0]?.status, 'sent');
 });

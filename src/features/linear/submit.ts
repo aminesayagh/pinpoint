@@ -3,6 +3,7 @@
 // so a retry after an unclear outcome can never create a twin.
 import {
   confirmIssue,
+  deleteCommentMedia,
   dropIssue,
   getComment,
   getMedia,
@@ -151,6 +152,8 @@ export interface BatchResult {
   created: number;
   failed: number;
   unknown: number;
+  /** UC-87: media that couldn't be uploaded; their issues were created without them. */
+  mediaFailed?: number;
   /** The last refusal, to show with the count: comments keep no error of their own. */
   error?: string;
   stoppedBy?: string;
@@ -190,11 +193,14 @@ export async function sendBatch(
         if (!shot.url) await saveMedia({ ...shot, url: screenshotUrl });
       }
     } catch (e) {
-      // No issue was requested yet, so this is a plain failure whatever the error.
-      result.failed++;
-      result.error = (e as Error).message;
-      if ((e as LinearError).kind === 'auth') return { ...result, stoppedBy: (e as Error).message };
-      continue;
+      // The connection ended: nothing was requested yet, the comment stays a draft.
+      if ((e as LinearError).kind === 'auth') {
+        result.failed++;
+        return { ...result, stoppedBy: (e as Error).message };
+      }
+      // UC-87: any other failure costs the screenshot, not the issue.
+      result.mediaFailed = (result.mediaFailed ?? 0) + 1;
+      screenshotUrl = undefined;
     }
     // Read again: an edit, or an answer added, changed or split since the batch started counts,
     // in the title and the text alike.
@@ -232,6 +238,7 @@ export async function sendBatch(
     // Created on the board: a failed local write must not turn it back into a draft.
     result.created++;
     await confirmIssue(issue.id, created.identifier, created.url).catch(() => {});
+    await deleteCommentMedia(c.id).catch(() => {});
   }
   onProgress?.(comments.length, comments.length);
   return result;
@@ -257,6 +264,7 @@ export async function reconcile(
     );
     if (!d.issue) throw new LinearError('Entity not found', 'rejected');
     await confirmIssue(c.issue_id, d.issue.identifier, d.issue.url);
+    await deleteCommentMedia(c.id).catch(() => {});
     return 'created' as const;
   } catch (e) {
     const err = e as LinearError;
