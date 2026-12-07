@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as db from '../src/lib/db.ts';
-import { sendBatch, sendTrail } from '../src/features/linear/submit.ts';
+import { ensureParent, sendBatch, sendTrail } from '../src/features/linear/submit.ts';
 
 /** A fake Linear: answers by operation; `create` decides what issueCreate does per call. */
 function fakeLinear(create: (n: number) => Response | Error) {
@@ -250,4 +250,19 @@ test('the trail goes to the parent issue as a Recorder file, then is forgotten',
   const attach = linear.calls.find((c) => c.body?.includes('attachmentCreate'));
   assert.match(attach!.body!, /"issueId":"parent-1"/);
   assert.deepEqual(await db.listInteractions(s.id), []);
+});
+
+test('a review without a board issue gets its parent created first, once', async () => {
+  const s = await db.createSession({ name: 'Checkout review' });
+  const fresh = (await db.getSession(s.id))!;
+  const linear = fakeLinear(ok);
+  const id = await ensureParent('key', fresh, { teamId: 't' }, linear.fetchImpl);
+  assert.equal(id, fresh.parent!.id);
+  assert.equal((await db.getSession(s.id))?.parent?.external_id, 'MAS-1');
+  await ensureParent('key', (await db.getSession(s.id))!, { teamId: 't' }, linear.fetchImpl);
+  assert.equal(linear.calls.filter((c) => c.body?.includes('issueCreate')).length, 1);
+  await assert.rejects(
+    ensureParent('key', (await db.getSession((await db.createSession({})).id))!, { teamId: 't' }),
+    /Name this review/,
+  );
 });

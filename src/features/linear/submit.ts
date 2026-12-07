@@ -164,6 +164,45 @@ export interface BatchResult {
 }
 
 /**
+ * UC-06: the session's parent issue, created in Linear before its comments if it isn't there
+ * yet. It keeps the session's own id, so a retry never makes a twin. Returns its id.
+ */
+export async function ensureParent(
+  token: string,
+  session: Pick<SessionView, 'parent' | 'created_at'>,
+  to: Destination,
+  fetchImpl: typeof fetch = fetch,
+) {
+  const p = session.parent;
+  if (!p) throw new Error('Name this review before sending.');
+  if (p.external_id) return p.id;
+  let created: CreatedIssue;
+  try {
+    created = await createIssue(
+      token,
+      p,
+      `Review made with Pinpoint on ${new Date(session.created_at).toLocaleDateString()}. Each comment is a sub-issue.`,
+      { ...to, parentId: undefined },
+      fetchImpl,
+    );
+  } catch (e) {
+    const err = e as LinearError;
+    if (err.kind !== 'rejected' || !/already exists/i.test(err.message)) throw e;
+    // Created by an earlier attempt: pick up its key and link.
+    const d = await gql<{ issue: CreatedIssue | null }>(
+      token,
+      'query($id: String!) { issue(id: $id) { id identifier url } }',
+      { id: p.id },
+      fetchImpl,
+    );
+    if (!d.issue) throw e;
+    created = d.issue;
+  }
+  await confirmIssue(p.id, created.identifier, created.url);
+  return p.id;
+}
+
+/**
  * UC-108: attaches the session's interaction trail to its parent issue, as a Chrome DevTools
  * Recorder file, then forgets it here. Nothing recorded: nothing attached.
  */
