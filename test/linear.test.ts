@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { gql, LinearError } from '../src/features/linear/api.ts';
+import { gql, issueFilter, LinearError } from '../src/features/linear/api.ts';
 import { blockedByChrome, sitePattern } from '../src/lib/sites.ts';
 
 const answer = (status: number, body: unknown) =>
@@ -60,4 +60,22 @@ test('more pages Chrome blocks: its other schemes, and the Web Store with a quer
     'https://chrome.google.com/webstore#top',
   ])
     assert.ok(blockedByChrome(url), url);
+});
+
+test('the issues list filter: the team, then each filtered field', () => {
+  assert.deepEqual(issueFilter(undefined, []), {});
+  assert.deepEqual(
+    issueFilter('t1', [
+      { field: 'project', value: 'p1' },
+      { field: 'label', value: 'l1' },
+      { field: 'label', value: 'l2' },
+      { field: 'priority', value: 2 },
+    ]),
+    {
+      team: { id: { eq: 't1' } },
+      project: { id: { in: ['p1'] } },
+      priority: { in: [2] },
+      labels: { some: { id: { in: ['l1', 'l2'] } } },
+    },
+  );
 });

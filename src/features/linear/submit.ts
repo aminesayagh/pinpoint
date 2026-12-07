@@ -24,6 +24,8 @@ export interface Destination {
   labelIds?: string[];
   /** UC-90; the default template when unset. */
   titleTemplate?: string;
+  /** The session's parent issue on the board: the comments become its sub-issues. */
+  parentId?: string;
 }
 
 export interface CreatedIssue {
@@ -86,8 +88,10 @@ export function issueDescription(
 ) {
   const { metadata: m, element: e } = c;
   const page = c.page_title ? `[${c.page_title}](${c.page_url})` : c.page_url;
-  const sessionName =
-    session.name || `Review of ${new Date(session.created_at).toLocaleDateString()}`;
+  // A board issue's title, written by anyone: shown as text, never read as Markdown.
+  const sessionName = (
+    session.name || `Review of ${new Date(session.created_at).toLocaleDateString()}`
+  ).replace(/[\\`*_[\]()<>#!|~]/g, '\\$&');
   const { browser, operating_system } = session.metadata;
   const details = [
     `**Window:** ${m.viewport_width}×${m.viewport_height} (${sizeLabel(m.viewport_width)})`,
@@ -132,6 +136,7 @@ export async function createIssue(
         description,
         priority: to.priority || undefined,
         labelIds: to.labelIds?.length ? to.labelIds : undefined,
+        parentId: to.parentId,
       },
     },
     fetchImpl,

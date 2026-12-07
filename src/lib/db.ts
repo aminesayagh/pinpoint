@@ -11,8 +11,9 @@ export interface Session {
   /** Its own copy of the reviewer's configuration, made at the start (UC-124). */
   configuration_id: string;
   /**
-   * The parent issue, whose title is the session's name (UC-06, MAS-213): recorded when the
-   * session is named, confirmed by the board at sending. Unset while the session has no name.
+   * The parent issue, whose title is the session's name (UC-06, MAS-213). Either a board issue
+   * picked at the start (UC-93, already on the board), or one recorded when the session is named
+   * and confirmed by the board at sending. Unset while the session has no name.
    */
   parent_issue_id?: string;
   status: SessionStatus;
@@ -25,6 +26,8 @@ export interface Session {
 /** A session with its name, read from its parent issue, as the screens read it. */
 export interface SessionView extends Session {
   name?: string;
+  /** Its parent issue; `external_id` set when it is on the board (picked at the start, UC-93). */
+  parent?: Issue;
 }
 
 export interface CommentElement {
@@ -254,15 +257,18 @@ export async function getSession(id: string): Promise<SessionView | undefined> {
 
 async function withName(d: IDBPDatabase<PinpointDB>, s: Session): Promise<SessionView> {
   const issue = s.parent_issue_id ? await d.get('issues', s.parent_issue_id) : undefined;
-  return { ...s, name: issue?.title };
+  return { ...s, name: issue?.title, parent: issue };
 }
 
 /** Starts a session in progress, with its own copy of the reviewer's configuration. */
 export async function createSession({
   name,
+  parent,
   metadata = {},
 }: {
   name?: string;
+  /** An issue of the board (UC-93): the session's parent issue, and its name. */
+  parent?: Required<Issue>;
   metadata?: Session['metadata'];
 }): Promise<SessionView> {
   const session: Session = {
@@ -272,13 +278,14 @@ export async function createSession({
     metadata,
     created_at: now(),
   };
-  if (name) {
-    const issue: Issue = { id: crypto.randomUUID(), title: name };
+  const issue: Issue | undefined =
+    parent ?? (name ? { id: crypto.randomUUID(), title: name } : undefined);
+  if (issue) {
     await (await db()).put('issues', issue);
     session.parent_issue_id = issue.id;
   }
   await activate(session);
-  return { ...session, name };
+  return { ...session, name: issue?.title, parent: issue };
 }
 
 /** Saves the session in progress and pauses any other: one review mode at a time. */
@@ -349,7 +356,14 @@ export async function deleteSession(id: string) {
     for (const key of await tx.objectStore(store).index('session_id').getAllKeys(id))
       await tx.objectStore(store).delete(key);
   const session = await tx.objectStore('sessions').get(id);
-  if (session?.parent_issue_id) await issues.delete(session.parent_issue_id);
+  // A board issue picked for several sessions is shared: it stays while another one uses it.
+  const parentId = session?.parent_issue_id;
+  if (parentId) {
+    const shared = (await tx.objectStore('sessions').getAll()).some(
+      (o) => o.id !== id && o.parent_issue_id === parentId,
+    );
+    if (!shared) await issues.delete(parentId);
+  }
   await tx.objectStore('sessions').delete(id);
   await tx.done;
   if (session) await deleteConfiguration(session.configuration_id);

@@ -163,3 +163,11 @@ test('an answer needs its comment, still a draft', async () => {
   await assert.rejects(db.addComment({ ...answer, parent_comment_id: c.id }), /no longer/);
   await assert.rejects(db.addComment({ ...answer, parent_comment_id: 'gone' }), /no longer/);
 });
+
+test('a board issue picked for two sessions stays while one of them is left', async () => {
+  const parent = { id: 'lin-1', external_id: 'WEB-42', title: 'Checkout redesign', url: 'u' };
+  const a = await db.createSession({ parent });
+  const b = await db.createSession({ parent });
+  await db.deleteSession(a.id);
+  assert.equal((await db.getSession(b.id))?.name, 'Checkout redesign');
+});
