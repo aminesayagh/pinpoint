@@ -48,12 +48,17 @@ export function createPins() {
               max-width: 340px; padding: 7px 18px 7px 7px; box-sizing: border-box;
               border-radius: 999px; background: white; color: #0f172a;
               box-shadow: 0 6px 20px rgb(15 23 42 / 0.18); font: 13px/18px system-ui, sans-serif;
-              cursor: pointer;
+              cursor: pointer; z-index: 1; /* over the pins: the picture takes the pin's place */
               /* It grows out of the pin: a short fade and scale, from the pin's side. */
               opacity: 0; visibility: hidden; transform: scale(0.92); transform-origin: 22px 50%;
               transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
                           visibility 0s linear 180ms; }
-      .pill.right { transform-origin: calc(100% - 22px) 50%; }
+      /* No room on the right: the pill runs left, mirrored, so its picture still sits on the pin
+         and the text never runs under it. */
+      .pill.right { transform-origin: calc(100% - 22px) 50%; flex-direction: row-reverse;
+                    padding: 7px 7px 7px 18px; }
+      .pill.right .lines { align-items: flex-end; text-align: right; }
+      .pill.right .who { flex-direction: row-reverse; }
       .pill.on { opacity: 1; visibility: visible; transform: none;
                  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
       @media (prefers-reduced-motion: reduce) { .pill, .pill.on { transition: none; } }
