@@ -15,7 +15,7 @@ export function Thumbnail({ image, alt }: { image: Blob; alt: string }) {
         aria-label={`${alt}: open full screen`}
         onClick={() => viewer.current?.showModal()}
       >
-        <img src={url} alt={alt} className="size-full object-contain" />
+        <img src={url} alt={alt} className="size-full object-cover" />
       </button>
       <dialog
         ref={viewer}
