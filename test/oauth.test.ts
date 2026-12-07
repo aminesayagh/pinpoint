@@ -77,18 +77,51 @@ test('a rate limit on the token endpoint is not a lost connection', async () => 
   await assert.rejects(linearToken(), (e: { kind: string }) => e.kind === 'server');
 });
 
-test('a disconnect during a refresh waits for it, then stays disconnected', async () => {
+test('a disconnect during a refresh shows at once, and the refresh does not undo it', async () => {
   const { disconnectLinear } = await import('../src/features/linear/oauth.ts');
   await setAuth({ access_token: 'old', refresh_token: 'r8', expires_at: 0 });
   let disconnected: Promise<void> | undefined;
   globalThis.fetch = (async (url: string) => {
     if (String(url).includes('revoke')) return new Response('{}');
     disconnected ??= disconnectLinear(); // clicked while the refresh is in flight
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(await refreshToken(), undefined, 'cleared before the refresh ends');
     return new Response(
       JSON.stringify({ access_token: 'new', refresh_token: 'r9', expires_in: 86399 }),
     );
   }) as typeof fetch;
-  assert.equal(await linearToken(), 'new', 'the refresh finishes first');
+  await assert.rejects(linearToken());
   await disconnected;
-  assert.equal(await refreshToken(), undefined, 'and the disconnect wins');
+  assert.equal(await refreshToken(), undefined, 'still disconnected');
+});
+
+test('with Web Locks, panels refresh one at a time through the shared lock', async () => {
+  const names: string[] = [];
+  let queue: Promise<unknown> = Promise.resolve();
+  Object.defineProperty(globalThis.navigator, 'locks', {
+    configurable: true,
+    value: {
+      request(name: string, fn: () => Promise<unknown>) {
+        names.push(name);
+        const run = queue.then(fn);
+        queue = run.catch(() => undefined);
+        return run;
+      },
+    },
+  });
+  try {
+    await setAuth({ access_token: 'old', refresh_token: 'r10', expires_at: 0 });
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response(
+        JSON.stringify({ access_token: 'new', refresh_token: 'r11', expires_in: 86399 }),
+      );
+    }) as typeof fetch;
+    assert.deepEqual(await Promise.all([linearToken(), linearToken()]), ['new', 'new']);
+    assert.equal(calls, 1);
+    assert.deepEqual(names, ['pinpoint-linear-auth']);
+  } finally {
+    delete (globalThis.navigator as { locks?: unknown }).locks;
+  }
 });
