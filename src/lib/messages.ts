@@ -33,6 +33,11 @@ export interface Pin {
   id: string;
   n: number;
   selector: string;
+  /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
+  text?: string;
+  created_at?: string;
+  /** The connected person (MAS-221), the comments' author. */
+  author?: { name: string; avatar_url?: string };
 }
 
 /** Content script → side panel. */
@@ -40,7 +45,8 @@ export type FromPage =
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
   | { type: 'pinpoint:selected'; context: PageContext; rect: ViewportRect }
   | { type: 'pinpoint:select-cancelled' }
-  | { type: 'pinpoint:compose-save'; text: string }
+  /** `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). */
+  | { type: 'pinpoint:compose-save'; text: string; images?: string[] }
   | { type: 'pinpoint:compose-cancel' }
   /** One step of the interaction trail (UC-108), kept by the background. */
   | { type: 'pinpoint:step'; page: PageState; step?: Step }

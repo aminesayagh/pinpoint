@@ -1,10 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
 import '@/assets/tailwind.css';
 import { Composer } from './Composer';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Composer />
+    {/* Less motion when the reviewer's system asks for it. */}
+    <MotionConfig reducedMotion="user">
+      <Composer />
+    </MotionConfig>
   </StrictMode>,
 );

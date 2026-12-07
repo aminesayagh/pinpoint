@@ -383,3 +383,64 @@ test('a recording that ends after its session was sent or deleted is not kept', 
   await db.addSessionVideo(s.id, new Blob(['late']));
   assert.deepEqual(await db.listSessionVideos(s.id), []);
 });
+
+test('pasted images keep their order and go before the screenshots, as reference images', async () => {
+  const s = await db.createSession({ name: 'Images' });
+  await db.addComment(
+    {
+      session_id: s.id,
+      content: { text: 'Compare with the mockup' },
+      page_url: 'https://shop.test/a',
+      metadata: { viewport_width: 1280, viewport_height: 800 },
+    },
+    new Blob(['shot'], { type: 'image/png' }),
+    undefined,
+    [new Blob(['one'], { type: 'image/png' }), new Blob(['two'], { type: 'image/jpeg' })],
+  );
+  const [c] = await db.listComments(s.id);
+  assert.deepEqual(
+    await Promise.all((await db.listCommentImages(c!.id)).map((m) => m.file.text())),
+    ['one', 'two'],
+  );
+  const linear = fakeLinear(ok);
+  await sendBatch('key', s, [c!], { teamId: 't' }, undefined, linear.fetchImpl);
+  const body = linear.calls.find((x) => x.body?.includes('issueCreate'))!.body!;
+  const { description } = JSON.parse(body).variables.input as { description: string };
+  assert.match(
+    description,
+    /Compare with the mockup\n\n!\[Reference image 1\]\(.+\)\n\n!\[Reference image 2\]\(.+\)\n\n!\[Screenshot of the element\]/,
+  );
+  assert.ok(
+    linear.calls.some((x) => x.body?.includes('pinpoint-1-image-2.jpeg')),
+    'named by type',
+  );
+});
+
+test('the images of an answer go into the issue, after those of the comment', async () => {
+  const s = await db.createSession({ name: 'Answer images' });
+  const meta = { viewport_width: 1280, viewport_height: 800 };
+  const c = await db.addComment(
+    {
+      session_id: s.id,
+      content: { text: 'Main' },
+      page_url: 'https://shop.test/a',
+      metadata: meta,
+    },
+    undefined,
+    undefined,
+    [new Blob(['main'], { type: 'image/png' })],
+  );
+  await db.addComment(
+    { session_id: s.id, parent_comment_id: c.id, content: { text: 'More' }, metadata: meta },
+    undefined,
+    undefined,
+    [new Blob(['answer'], { type: 'image/png' })],
+  );
+  const [view] = await db.listComments(s.id);
+  const linear = fakeLinear(ok);
+  await sendBatch('key', s, [view!], { teamId: 't' }, undefined, linear.fetchImpl);
+  const body = linear.calls.find((x) => x.body?.includes('issueCreate'))!.body!;
+  const { description } = JSON.parse(body).variables.input as { description: string };
+  assert.match(description, /!\[Reference image 1\][^]*!\[Reference image 2\]/);
+  assert.deepEqual(await db.listCommentImages(view!.answers[0]!.id), [], 'sent, then gone here');
+});

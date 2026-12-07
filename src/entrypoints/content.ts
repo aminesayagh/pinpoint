@@ -57,7 +57,7 @@ export default defineContentScript({
         pins.hide(false);
         const el = picker.selected();
         if (!el?.isConnected) return void reply(false);
-        composer.open(() => el.getBoundingClientRect());
+        composer.open(() => el.getBoundingClientRect(), picker.point);
       }
       if (m.type === 'pinpoint:compose-close') {
         composer.close();

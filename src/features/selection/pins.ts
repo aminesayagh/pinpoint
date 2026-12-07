@@ -2,9 +2,10 @@
 // comment's element, and the comment card next to a pin once it is clicked. The card is an
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Pin } from '@/lib/messages';
+import { ago } from '@/lib/time';
 
-const SIZE = 22;
-const CARD = 300;
+const SIZE = 32;
+const CARD = 360; // wide enough for a name and a time on one row
 const GAP = 8;
 const PAD = 12; // room for the card's shadow inside the frame
 
@@ -19,7 +20,7 @@ export function find(selector: string) {
 
 export function createPins() {
   let pins: { pin: Pin; el: Element; button: HTMLButtonElement }[] = [];
-  let open: { id: string; frame: HTMLIFrameElement } | undefined;
+  let open: { id: string; frame: HTMLIFrameElement; full?: boolean; size?: number } | undefined;
   let hidden = false;
   let raf = 0;
 
@@ -33,15 +34,120 @@ export function createPins() {
   // Fixed CSS only, as text: no markup is ever parsed in the page.
   const style = document.createElement('style');
   style.textContent = `
+      /* The number centered by its line box (the border's 2 px on each side taken out): a grid
+         left it a pixel or two off, depending on the font. */
       button { position: fixed; width: ${SIZE}px; height: ${SIZE}px; margin: 0; padding: 0;
-               display: grid; place-items: center; border: 2px solid white; border-radius: 50%;
-               background: #1e293b; color: white; font: 600 11px/1 system-ui, sans-serif;
+               box-sizing: border-box; display: block; text-align: center;
+               border: 2px solid white; border-radius: 50%; background: #2563eb; color: white;
+               font: 600 15px/${SIZE - 4}px system-ui, sans-serif; font-variant-numeric: tabular-nums;
                box-shadow: 0 2px 6px rgb(15 23 42 / 0.3); cursor: pointer; }
-      button[aria-expanded='true'] { background: #2563eb; }
+      /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
+      button[aria-expanded='true'] { background: #1d4ed8; outline: 3px solid rgb(37 99 235 / 0.35); }
+      /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
+      .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
+              max-width: 340px; padding: 7px 18px 7px 7px; box-sizing: border-box;
+              border-radius: 999px; background: white; color: #0f172a;
+              box-shadow: 0 6px 20px rgb(15 23 42 / 0.18); font: 13px/18px system-ui, sans-serif;
+              cursor: pointer;
+              /* It grows out of the pin: a short fade and scale, from the pin's side. */
+              opacity: 0; visibility: hidden; transform: scale(0.92); transform-origin: 22px 50%;
+              transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                          visibility 0s linear 180ms; }
+      .pill.right { transform-origin: calc(100% - 22px) 50%; }
+      .pill.on { opacity: 1; visibility: visible; transform: none;
+                 transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+      @media (prefers-reduced-motion: reduce) { .pill, .pill.on { transition: none; } }
+      .face { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
+              display: grid; place-items: center; background: #e2e8f0; color: #475569;
+              font: 600 12px/1 system-ui, sans-serif; }
+      .lines { min-width: 0; display: flex; flex-direction: column; }
+      /* A long name ends with "…"; the time always shows. */
+      .who { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+      .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .who span { flex: none; color: #64748b; }
+      .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       iframe { position: fixed; width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
     `;
   root.append(style);
+
+  // One pill for all pins, filled for the one under the cursor.
+  const pill = document.createElement('div');
+  pill.className = 'pill';
+  pill.setAttribute('role', 'tooltip');
+  root.append(pill);
+  let over: string | undefined; // the pin whose pill shows
+  let leaving = 0;
+  const initials = (name: string) =>
+    name
+      .split(/\s+/)
+      .map((w) => w[0] ?? '')
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+  function face(author?: Pin['author']) {
+    const fallback = document.createElement('span');
+    fallback.className = 'face';
+    fallback.textContent = initials(author?.name ?? '?');
+    if (!author?.avatar_url) return fallback;
+    const img = document.createElement('img');
+    img.className = 'face';
+    img.alt = '';
+    img.src = author.avatar_url;
+    // The page's rules may forbid the picture: the initials instead.
+    img.addEventListener('error', () => img.replaceWith(fallback));
+    return img;
+  }
+  function showPill(p: { pin: Pin; button: HTMLButtonElement }) {
+    clearTimeout(leaving);
+    if (open?.id === p.pin.id || !p.pin.text) return; // the card is open: no pill
+    over = p.pin.id;
+    const who = document.createElement('div');
+    who.className = 'who';
+    const name = document.createElement('b');
+    name.textContent = p.pin.author?.name ?? `Comment ${p.pin.n}`;
+    const when = document.createElement('span');
+    when.textContent = p.pin.created_at ? ago(p.pin.created_at) : '';
+    who.append(name, when);
+    const first = document.createElement('div');
+    first.className = 'first';
+    first.textContent = p.pin.text;
+    const lines = document.createElement('div');
+    lines.className = 'lines';
+    lines.append(who, first);
+    pill.replaceChildren(face(p.pin.author), lines);
+    pill.classList.add('on');
+    placePill();
+  }
+  function hidePill(now = false) {
+    clearTimeout(leaving);
+    const go = () => (pill.classList.remove('on'), (over = undefined));
+    if (now) go();
+    else leaving = window.setTimeout(go, 120); // time to move from the pin onto the pill
+  }
+  /** The pill's picture over the pin, the pill running right (left when there is no room). */
+  function placePill() {
+    const p = pins.find((x) => x.pin.id === over);
+    if (!p || p.button.hidden) return hidePill(true);
+    const r = p.button.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const w = pill.offsetWidth;
+    const right = r.left - 7 + w > width; // no room on the right: the pill runs left
+    pill.classList.toggle('right', right);
+    const left = right ? Math.max(0, r.right + 7 - w) : r.left - 7;
+    Object.assign(pill.style, {
+      left: `${left}px`,
+      top: `${r.top + r.height / 2 - pill.offsetHeight / 2}px`,
+    });
+  }
+  pill.addEventListener('pointerenter', () => clearTimeout(leaving));
+  pill.addEventListener('pointerleave', () => hidePill());
+  // The pill opens the card too, as the pin does.
+  pill.addEventListener('click', () => {
+    const id = over;
+    hidePill(true);
+    if (id) openCard(id);
+  });
 
   const place = () => {
     const onEl = new Map<Element, number>(); // an answer made its own issue shares its element
@@ -51,22 +157,30 @@ export function createPins() {
       const r = el.getBoundingClientRect();
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
       button.hidden = hidden || off;
-      // On the top-right corner of the element, inside the window.
+      // On the top-right corner of the element, inside the window: its width without the
+      // scrollbar (innerWidth counts it, and a pin there was cut in half).
       // Side by side, leftward; rightward instead when the window's left edge is in the way.
-      const start = Math.min(r.right - SIZE / 2, innerWidth - SIZE);
+      const width = document.documentElement.clientWidth;
+      const height = document.documentElement.clientHeight;
+      const start = Math.max(0, Math.min(r.right - SIZE / 2, width - SIZE));
       const left = start - k * (SIZE + 2) >= 0 ? start - k * (SIZE + 2) : start + k * (SIZE + 2);
       button.style.left = `${left}px`;
-      button.style.top = `${Math.max(r.top - SIZE / 2, 0)}px`;
+      button.style.top = `${Math.max(0, Math.min(r.top - SIZE / 2, height - SIZE))}px`;
     }
+    if (over) placePill();
     if (open) {
       const button = pins.find((p) => p.pin.id === open!.id)?.button;
       if (!button || button.hidden) close();
+      else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
       else {
         const r = button.getBoundingClientRect();
         const h = open.frame.offsetHeight - 2 * PAD;
         // Right of the pin, left of it when there is no room, always inside the window.
         const right = r.right + GAP;
-        const left = right + CARD <= innerWidth ? right : Math.max(GAP, r.left - GAP - CARD);
+        const left =
+          right + CARD <= document.documentElement.clientWidth
+            ? right
+            : Math.max(GAP, r.left - GAP - CARD);
         const top = Math.max(GAP, Math.min(r.top, innerHeight - h - GAP));
         Object.assign(open.frame.style, { left: `${left - PAD}px`, top: `${top - PAD}px` });
       }
@@ -99,9 +213,13 @@ export function createPins() {
   // From the card frame only: its height, and "close" after Esc or a delete.
   window.addEventListener('message', (e) => {
     if (!open || e.source !== open.frame.contentWindow) return;
-    const m = (e.data as { pinpoint?: { size: number } | 'close' })?.pinpoint;
-    if (m === 'close') close();
-    else if (m?.size) open.frame.style.height = `${m.size}px`;
+    const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
+    if (m === 'close') return close(); // the frame is gone: nothing left to size
+    // The image viewer: the card's frame takes the whole window while it shows.
+    if (m === 'full' || m === 'fit') open.full = m === 'full';
+    else if (m?.size) open.size = m.size;
+    open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
+    open.frame.style.width = open.full ? '100vw' : '';
   });
   // A click elsewhere on the page closes the card; clicks inside the layer don't reach here.
   document.addEventListener('pointerdown', (e) => e.target !== layer && close(), true);
@@ -118,7 +236,13 @@ export function createPins() {
       button.textContent = String(pin.n);
       button.setAttribute('aria-label', `Comment ${pin.n}`);
       button.setAttribute('aria-expanded', 'false');
-      button.addEventListener('click', () => (open?.id === pin.id ? close() : openCard(pin.id)));
+      button.addEventListener('click', () => {
+        hidePill(true);
+        if (open?.id === pin.id) close();
+        else openCard(pin.id);
+      });
+      button.addEventListener('pointerenter', () => showPill({ pin, button }));
+      button.addEventListener('pointerleave', () => hidePill());
       root.append(button);
       pins.push({ pin, el, button });
       return true;
@@ -148,7 +272,9 @@ export function createPins() {
     /** Out of the way while an element is selected: the screenshot must not show them. */
     hide(value: boolean) {
       hidden = value;
-      if (value) close();
+      if (!value) return;
+      close();
+      hidePill(true);
     },
   };
 }

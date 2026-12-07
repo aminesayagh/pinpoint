@@ -1,42 +1,42 @@
 // The comment card, opened from a pin on the reviewed page (MAS-202: UC-75 open, UC-81 time,
-// UC-32 edit, UC-33 delete; MAS-203: UC-15 answer, UC-76 make an answer its own issue). An
-// extension frame: it reads and writes the comment itself, and the side panel follows through the
-// database's change notification. It tells the page script (pins.ts) its height and when to close.
-import { Ellipsis, Split } from 'lucide-react';
-import { Button, Dropdown, Label, TextArea, TextField, Tooltip } from '@heroui/react';
-import {
-  useEffect,
-  useLayoutEffect,
-  useState,
-  type KeyboardEvent as KeyEvent,
-  type ReactNode,
-} from 'react';
+// UC-32 edit, UC-33 delete; MAS-203: UC-15 answer, UC-76 make an answer its own issue), drawn as
+// comment-card on the board (MAS-222): a header, then each comment and answer with the person's
+// picture, name and time, then the reply row. An extension frame: it reads and writes the comment
+// itself, and the side panel follows through the database's change notification. It tells the page
+// script (pins.ts) its height and when to close.
+import { Ellipsis, Split, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Button, Dropdown, Label, Tooltip } from '@heroui/react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { Avatar } from '@/components/Avatar';
+import { appear, CommentField, frameHeight } from '@/features/feedback/CommentField';
+import { useImageInput } from '@/features/feedback/PastedImages';
 import {
   addComment,
   deleteComment,
   getComment,
+  getUser,
+  listCommentImages,
+  setCommentImages,
   splitAnswer,
   updateComment,
   type Comment,
+  type User,
 } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 
-const PAD = 12; // the body's padding, kept under a menu that floats past the card
-const toPage = (m: { size: number } | 'close') => parent.postMessage({ pinpoint: m }, '*');
-
-/** The frame's height: the card, or an open menu that floats past its bottom. */
-function report() {
-  const popovers = [...document.querySelectorAll('[data-slot="dropdown-popover"]')].map(
-    (p) => p.getBoundingClientRect().bottom + PAD,
-  );
-  toPage({ size: Math.ceil(Math.max(document.body.offsetHeight, ...popovers)) });
-}
+const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
+const toPage = (m: { size: number } | 'close' | 'full' | 'fit') =>
+  parent.postMessage({ pinpoint: m }, '*');
+const onViewer = (open: boolean) => toPage(open ? 'full' : 'fit');
+const report = () => toPage({ size: frameHeight(PAD) });
 
 /** The page focuses the frame: hand it on to the first field or button, unless one has it. */
 function focusFirst() {
   if (document.activeElement === document.body)
-    document.querySelector<HTMLElement>('textarea, button')?.focus();
+    // The reply box first: on the "⋯" button, the focus ring showed as a big blue circle.
+    (document.querySelector<HTMLElement>('textarea') ?? document.querySelector('button'))?.focus();
 }
 
 /** What the card shows; `of` is the comment's id or one of its answers'. */
@@ -44,16 +44,22 @@ type State = { kind: 'view' } | { kind: 'editing' | 'deleting'; of: string };
 
 export function CommentCard({ id }: { id: string }) {
   const comment = useLive(() => getComment(id), id);
+  // MAS-221: comments have no author of their own; the connected person wrote them.
+  const user = useLive(getUser).value;
   const [state, setState] = useState<State>({ kind: 'view' });
   const [error, setError] = useState('');
-  // Kept here, not in the answer box: the box is hidden while editing or deleting.
-  const [answerText, setAnswerText] = useState('');
+  // Kept here, not in the reply box: the box is hidden while editing or deleting.
+  const [replyText, setReplyText] = useState('');
   // Room under the card while a menu is open, so it opens below without being squeezed.
   const [menuOpen, setMenuOpen] = useState(false);
 
   const go = (next: State) => (setState(next), setError(''));
+  /** Runs a change; resolves true once saved, false after showing why it wasn't. */
   const run = (action: () => Promise<unknown>, then: () => void = () => go({ kind: 'view' })) =>
-    action().then(then, (e: Error) => setError(`Could not save: ${e.message}`));
+    action().then(
+      () => (then(), true),
+      (e: Error) => (setError(`Could not save: ${e.message}`), false),
+    );
 
   useLayoutEffect(report);
   useEffect(() => {
@@ -87,15 +93,42 @@ export function CommentCard({ id }: { id: string }) {
   }, [loaded]);
 
   const c = comment.value;
+  // Each state of the card (viewing, deleting) comes in smoothly; its height follows (layout).
+  const stateKey = state.kind === 'deleting' ? `deleting-${state.of}` : 'view';
   const card = (children: ReactNode) => (
-    <div
+    <motion.div
+      layout
+      transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
       role="dialog"
       aria-label="Comment"
-      className="flex flex-col gap-2 rounded-xl border border-default bg-surface p-3 text-sm shadow-lg"
-      style={{ marginBottom: menuOpen ? 96 : 0 }}
+      className="flex flex-col gap-2.5 rounded-2xl border border-default bg-surface px-3.5 pt-2.5 pb-3.5 text-sm shadow-lg"
+      style={{ marginBottom: menuOpen ? 96 : 0, borderRadius: 16 }}
     >
-      {children}
-    </div>
+      <div className="flex items-center justify-between">
+        <h1 className="text-[15px] font-medium">Comment</h1>
+        <Button
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          aria-label="Close"
+          onPress={() => toPage('close')}
+        >
+          <X size={16} />
+        </Button>
+      </div>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.div
+          key={stateKey}
+          className="flex flex-col gap-2.5"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.14 }}
+        >
+          {children}
+        </motion.div>
+      </AnimatePresence>
+    </motion.div>
   );
   const errorLine = error && (
     <p role="alert" className="text-xs text-danger">
@@ -118,7 +151,9 @@ export function CommentCard({ id }: { id: string }) {
     const of = state.of;
     return card(
       <>
-        <p className="font-semibold">{answer ? 'Delete this answer?' : 'Delete this comment?'}</p>
+        <p className="text-base font-semibold">
+          {answer ? 'Delete this answer?' : 'Delete this comment?'}
+        </p>
         <p>
           {!answer && n
             ? `It won't be sent, nor its ${n === 1 ? 'answer' : `${n} answers`}.`
@@ -165,27 +200,62 @@ export function CommentCard({ id }: { id: string }) {
     </Dropdown>
   );
 
-  const body = (x: Comment) =>
+  /** A comment or an answer: picture, name, time and its tools, then its text. */
+  const entry = (x: Comment, answer: boolean) =>
     state.kind === 'editing' && state.of === x.id ? (
-      <Editor
-        value={x.content.text}
-        error={errorLine}
-        onSave={(text) => run(() => updateComment(x.id, { content: { text } }))}
-        onCancel={() => go({ kind: 'view' })}
-      />
+      // While editing: only the picture beside the field (board: comment-card.editing).
+      <motion.div key={x.id} layout="position" className="flex items-start gap-2.5" {...appear}>
+        <span className="mt-1">
+          <Avatar name={user?.name} url={user?.avatar_url} />
+        </span>
+        <Editor
+          value={x.content.text}
+          commentId={x.id}
+          onSave={(text, images) =>
+            run(async () => {
+              await updateComment(x.id, { content: { text } });
+              if (images) await setCommentImages(x.id, images);
+            })
+          }
+          onCancel={() => go({ kind: 'view' })}
+        />
+      </motion.div>
     ) : (
-      <p className="whitespace-pre-wrap break-words">{x.content.text}</p>
+      <motion.div key={x.id} layout="position" className="flex flex-col gap-0.5" {...appear}>
+        <div className="flex min-h-7 items-center gap-2.5">
+          <Avatar name={user?.name} url={user?.avatar_url} />
+          <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+          <span className="flex-none text-xs text-muted">{ago(x.created_at)}</span>
+          {draft && (
+            <span className="ml-auto flex flex-none gap-0.5">
+              {answer && (
+                <Tooltip delay={300}>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Make it its own issue"
+                    onPress={() => run(() => splitAnswer(x.id))}
+                  >
+                    <Split size={16} />
+                  </Button>
+                  <Tooltip.Content>Make it its own issue</Tooltip.Content>
+                </Tooltip>
+              )}
+              {menu(x.id)}
+            </span>
+          )}
+        </div>
+        <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
+      </motion.div>
     );
 
   return card(
     <>
-      <div className="flex min-h-7 items-center justify-between text-xs text-muted">
-        <span>
-          {c.sequence_number} · {ago(c.created_at)}
-        </span>
-        {draft && menu(c.id)}
-      </div>
-      {body(c)}
+      <AnimatePresence initial={false} mode="popLayout">
+        {entry(c, false)}
+        {c.answers.map((a) => entry(a, true))}
+      </AnimatePresence>
       {c.status === 'unconfirmed' && (
         <p className="text-xs text-muted">Not confirmed: the issue may exist in Linear.</p>
       )}
@@ -197,51 +267,29 @@ export function CommentCard({ id }: { id: string }) {
           </a>
         </p>
       )}
-      {c.answers.length > 0 && (
-        <ul className="flex flex-col gap-2 border-t border-default pt-2">
-          {c.answers.map((a) => (
-            <li key={a.id} className="flex flex-col gap-0.5">
-              <div className="flex min-h-7 items-center justify-between text-xs text-muted">
-                <span>{ago(a.created_at)}</span>
-                {draft && (
-                  <span className="flex gap-0.5">
-                    <Tooltip delay={300}>
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        variant="ghost"
-                        aria-label="Make it its own issue"
-                        onPress={() => run(() => splitAnswer(a.id))}
-                      >
-                        <Split size={16} />
-                      </Button>
-                      <Tooltip.Content>Make it its own issue</Tooltip.Content>
-                    </Tooltip>
-                    {menu(a.id)}
-                  </span>
-                )}
-              </div>
-              {body(a)}
-            </li>
-          ))}
-        </ul>
-      )}
+      {errorLine}
       {/* UC-15: an answer completes the comment, in the same issue. */}
       {draft && state.kind === 'view' && (
-        <Answer
-          text={answerText}
-          onChange={setAnswerText}
-          error={errorLine}
-          onSave={(text) =>
+        <Reply
+          user={user}
+          text={replyText}
+          onChange={setReplyText}
+          // The card stays open, the reply field empty and ready for the next one.
+          onSave={(text, images) =>
             run(
               () =>
-                addComment({
-                  session_id: c.session_id,
-                  parent_comment_id: c.id,
-                  content: { text },
-                  metadata: c.metadata,
-                }),
-              () => (setAnswerText(''), setError('')),
+                addComment(
+                  {
+                    session_id: c.session_id,
+                    parent_comment_id: c.id,
+                    content: { text },
+                    metadata: c.metadata,
+                  },
+                  undefined,
+                  undefined,
+                  images,
+                ),
+              () => (setReplyText(''), setError('')),
             )
           }
         />
@@ -250,82 +298,97 @@ export function CommentCard({ id }: { id: string }) {
   );
 }
 
-/** Enter saves, Shift+Enter adds a line; once, until the text changes again. */
-function onEnter(save: () => void) {
-  return (e: KeyEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      save();
-    }
-  };
-}
-
-/** Editing a comment or an answer, in place. */
+/** Editing a comment or an answer, in place: the comment field, with × and ✓. */
 function Editor({
   value,
-  error,
+  commentId,
   onSave,
   onCancel,
 }: {
   value: string;
-  error: ReactNode;
-  onSave: (text: string) => Promise<unknown>;
+  commentId: string;
+  /** `images` unset: they couldn't be read, leave the stored ones as they are. */
+  onSave: (text: string, images?: Blob[]) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [text, setText] = useState(value);
   const [saving, setSaving] = useState(false);
+  // Its images, to keep, remove or add to (UC-49, UC-105).
+  const imgs = useImageInput();
+  const { reset } = imgs;
+  // Saving waits for them: saved before, the comment would lose them all. Unreadable: the text
+  // saves alone, the stored images untouched.
+  const [loaded, setLoaded] = useState<'no' | 'yes' | 'failed'>('no');
+  useEffect(() => {
+    let live = true;
+    void listCommentImages(commentId).then(
+      (m) => live && (reset(m.map((x) => x.file)), setLoaded('yes')),
+      () => live && setLoaded('failed'),
+    );
+    return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when editing starts
+  }, [commentId]);
   const save = () => {
-    if (!text.trim() || saving) return; // once: a second Enter saves nothing twice
+    if (!text.trim() || saving || loaded === 'no') return; // once: a second Enter saves nothing twice
     setSaving(true);
-    void onSave(text.trim()).finally(() => setSaving(false));
+    void onSave(text.trim(), loaded === 'yes' ? imgs.images : undefined).finally(() =>
+      setSaving(false),
+    );
   };
   return (
-    <>
-      <TextField value={text} onChange={setText} aria-label="Edit" autoFocus>
-        <TextArea
-          rows={3}
-          onKeyDown={onEnter(save)}
-          // Opens with the cursor after the text, to go on writing.
-          onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
-        />
-      </TextField>
-      {error}
-      <div className="flex gap-2">
-        <Button size="sm" variant="secondary" onPress={onCancel}>
-          Cancel
-        </Button>
-        <Button size="sm" isDisabled={!text.trim()} onPress={save}>
-          Save
-        </Button>
-      </div>
-    </>
+    <CommentField
+      variant="edit"
+      inCard
+      images={imgs}
+      onViewer={onViewer}
+      text={text}
+      setText={setText}
+      onSubmit={save}
+      onEscape={onCancel}
+      onCancel={onCancel}
+    />
   );
 }
 
-/** The answer box, under the comment. */
-function Answer({
+/** The reply row, under the comment: the picture, then the shared field, flat (board: comment-card). */
+function Reply({
+  user,
   text,
   onChange,
-  error,
   onSave,
 }: {
+  user?: User;
   text: string;
   onChange: (text: string) => void;
-  error: ReactNode;
-  onSave: (text: string) => Promise<unknown>;
+  onSave: (text: string, images: Blob[]) => Promise<unknown>;
 }) {
+  const imgs = useImageInput();
   const [saving, setSaving] = useState(false);
   const save = () => {
     if (!text.trim() || saving) return;
     setSaving(true);
-    void onSave(text.trim()).finally(() => setSaving(false));
+    void onSave(text.trim(), imgs.images)
+      // Only once saved: a failed reply keeps its images, as it keeps its text.
+      .then((saved) => saved && imgs.clear())
+      .finally(() => setSaving(false));
   };
   return (
-    <>
-      <TextField value={text} onChange={onChange} aria-label="Answer">
-        <TextArea rows={1} placeholder="Answer…" onKeyDown={onEnter(save)} />
-      </TextField>
-      {error}
-    </>
+    <div className="flex items-start gap-2.5">
+      <span className="mt-1">
+        <Avatar name={user?.name} url={user?.avatar_url} />
+      </span>
+      <CommentField
+        variant="new"
+        inCard
+        placeholder="Reply"
+        text={text}
+        setText={onChange}
+        images={imgs}
+        onViewer={onViewer}
+        onSubmit={save}
+        // Esc empties the reply first; on an empty one, the card's Esc closes the card.
+        onEscape={() => (text ? onChange('') : toPage('close'))}
+      />
+    </div>
   );
 }

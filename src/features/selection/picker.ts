@@ -119,7 +119,11 @@ export function createPicker(send: (m: FromPage) => void) {
       const el = dragging ? enclosing(boxTo(e)) : (current ?? elementAt(e.clientX, e.clientY));
       origin = undefined;
       drag.style.display = 'none';
-      if (el) select(el);
+      if (!el) return;
+      // Where the cursor was, from the element's corner: it moves with the element on scroll.
+      const r = el.getBoundingClientRect();
+      lastPoint = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      select(el);
     });
     window.addEventListener('keydown', onKey, true);
     onScroll = () => current && highlight(current);
@@ -127,6 +131,7 @@ export function createPicker(send: (m: FromPage) => void) {
   }
 
   let lastSelected: Element | undefined;
+  let lastPoint: { dx: number; dy: number } | undefined;
 
   function select(el: Element) {
     lastSelected = el;
@@ -170,6 +175,12 @@ export function createPicker(send: (m: FromPage) => void) {
 
   /** The element chosen last: where the comment box goes. */
   const selected = () => lastSelected;
+  /** Where the cursor was when it was chosen, now (the element may have scrolled). */
+  const point = () => {
+    if (!lastSelected?.isConnected || !lastPoint) return;
+    const r = lastSelected.getBoundingClientRect();
+    return { x: r.left + lastPoint.dx, y: r.top + lastPoint.dy };
+  };
 
-  return { start, stop, selected };
+  return { start, stop, selected, point };
 }

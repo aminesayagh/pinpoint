@@ -1,5 +1,11 @@
 import { Button, Label, TextArea, TextField } from '@heroui/react';
 import { useMentions, useTeamMembers } from '@/features/linear/useMentions';
+import {
+  DropArea,
+  fromDataUrl,
+  PastedImages,
+  useImageInput,
+} from '@/features/feedback/PastedImages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
@@ -74,7 +80,7 @@ export function Capture({
 
   /** Saves the comment being written, from the panel form or the box on the page. */
   const saveComment = useCallback(
-    async (description: string) => {
+    async (description: string, images: Blob[] = []) => {
       const s = stateRef.current;
       if (s.step !== 'commenting') return;
       const shot = await shotPromise.current;
@@ -90,6 +96,7 @@ export function Capture({
         },
         shot?.image_blob,
         shot?.page,
+        images,
       );
       setError(undefined);
       setState({ step: 'idle', saved: true });
@@ -151,9 +158,9 @@ export function Capture({
           setError(undefined);
           return setState({ step: 'idle' });
         }
-        return void saveComment(m.text).catch((e: Error) =>
-          setError(`Could not save the comment: ${(e as Error).message}`),
-        );
+        return void Promise.all((m.images ?? []).map(fromDataUrl))
+          .then((images) => saveComment(m.text, images))
+          .catch((e: Error) => setError(`Could not save the comment: ${(e as Error).message}`));
       }
       if (!sender.tab?.id || sender.tab.id !== selectingTab.current) return;
       selectingTab.current = undefined;
@@ -196,8 +203,8 @@ export function Capture({
       <CommentForm
         shot={state.shot}
         captureError={error}
-        onSave={async (description) => {
-          await saveComment(description);
+        onSave={async (description, images) => {
+          await saveComment(description, images);
           closeComposer();
         }}
         onCancel={() => {
@@ -278,17 +285,18 @@ function CommentForm({
 }: {
   shot?: Shot;
   captureError?: string;
-  onSave: (description: string) => Promise<void>;
+  onSave: (description: string, images: Blob[]) => Promise<void>;
   onCancel: () => void;
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const box = useRef<HTMLTextAreaElement>(null);
   const mentions = useMentions(useTeamMembers(), text, setText, box);
+  const imgs = useImageInput();
 
   async function save() {
     try {
-      await onSave(text.trim());
+      await onSave(text.trim(), imgs.images);
     } catch (e) {
       // The text stays in the box, so nothing is lost.
       setError(`Could not save the comment: ${(e as Error).message}`);
@@ -309,16 +317,23 @@ function CommentForm({
           {captureError}
         </p>
       )}
-      <TextField value={text} onChange={setText} autoFocus>
-        <Label>Comment</Label>
-        <TextArea
-          {...mentions.textarea}
-          onKeyDown={mentions.onKeyDown}
-          placeholder="What is wrong, and what did you expect?"
-          rows={4}
-        />
-      </TextField>
-      {mentions.list}
+      {/* The drop area wraps the text field too: an image can be dropped before there is one. */}
+      <div className="flex flex-col gap-2" {...imgs.drop}>
+        {imgs.dragging && <DropArea />}
+        <PastedImages images={imgs.images} onRemove={imgs.remove} />
+        {imgs.error && <p className="text-sm text-danger">{imgs.error}</p>}
+        <TextField value={text} onChange={setText} autoFocus>
+          <Label>Comment</Label>
+          <TextArea
+            {...mentions.textarea}
+            onKeyDown={mentions.onKeyDown}
+            onPaste={imgs.onPaste}
+            placeholder="What is wrong, and what did you expect?"
+            rows={4}
+          />
+        </TextField>
+        {mentions.list}
+      </div>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}

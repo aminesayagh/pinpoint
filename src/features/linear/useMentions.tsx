@@ -6,6 +6,31 @@ import { getMembers } from './api';
 import { validToken } from './oauth';
 import { insertMention, matching, mentionAt, type Member } from './mentions';
 
+/**
+ * The text with each "@username" of a team member in blue (the others stay plain): what the
+ * reviewer sees will be a mention in Linear.
+ */
+export function highlightMentions(text: string, members: Member[]) {
+  const names = new Set(members.map((m) => m.displayName.toLowerCase()));
+  // A trailing line break needs one more line to keep the same height as the text box.
+  const parts = (text + (text.endsWith('\n') ? ' ' : '')).split(/(@[\p{L}\p{N}._-]+)/u);
+  return parts.map((p, i) => {
+    const name = p.startsWith('@')
+      ? p
+          .slice(1)
+          .replace(/[._-]+$/, '')
+          .toLowerCase()
+      : '';
+    return names.has(name) ? (
+      <span key={i} className="rounded bg-[#2563eb]/10 text-[#2563eb]">
+        {p}
+      </span>
+    ) : (
+      p
+    );
+  });
+}
+
 /** The members of the team that the session in progress sends to (UC-80). Empty until known. */
 export function useTeamMembers() {
   const connected = !!useBoard()?.connected;
@@ -81,6 +106,8 @@ export function useMentions(
 
   return {
     onKeyDown,
+    /** After text was put in by code (the @ button): looks at the caret again. */
+    track,
     textarea: {
       ref,
       onSelect: track,

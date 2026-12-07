@@ -5,7 +5,6 @@ import { ago } from '@/lib/time';
 import { useEffect, useState } from 'react';
 import { SESSION_STATUS, getSession, listComments, setSessionStatus } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
-import { useConfiguration } from '@/lib/useConfiguration';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendBar, SendScreen } from '@/features/linear/SendScreen';
 import { Capture } from '@/features/selection/Capture';
@@ -17,7 +16,6 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const session = useLive(() => getSession(id), id);
   const items = useLive(() => listComments(id), id);
   const s = session.value;
-  const config = useConfiguration(s?.configuration_id);
   const [error, setError] = useState<string>();
   const { ask, dialog } = useSwitch(id);
   const [sending, setSending] = useState(false);
@@ -108,7 +106,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           )}
         </SiteAccess>
       )}
-      {items.value && <FeedbackList items={items.value} titleTemplate={config?.titleTemplate} />}
+      {items.value && <FeedbackList items={items.value} />}
       {items.value && <SendBar session={s} items={items.value} onOpen={() => setSending(true)} />}
     </div>
   );

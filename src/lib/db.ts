@@ -141,11 +141,22 @@ export interface ConfigurationSetting {
   value: string | number;
 }
 
+/** The person connected to a board (MAS-221): their name and picture on comments and pins. */
+export interface User {
+  id: string;
+  name: string;
+  avatar_url?: string;
+  board_id: string;
+  is_agent: boolean;
+  created_at: string;
+}
+
 /** Pinpoint has one board for now. */
 export const BOARD_ID = 'linear';
 
 interface PinpointDB extends DBSchema {
   boards: { key: string; value: Board };
+  users: { key: string; value: User; indexes: { board_id: string } };
   configurations: { key: string; value: Configuration; indexes: { board_id: string } };
   configuration_settings: {
     key: string;
@@ -168,11 +179,11 @@ const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 export function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 4, {
+  dbPromise ??= openDB<PinpointDB>('pinpoint', 5, {
     upgrade(d, old) {
       // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
       // moved. Write a migration once Pinpoint has other users.
-      if (old < 4) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      if (old < 5) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
       createStores(d);
     },
     // Another page (panel or background) needs a newer version: let go, reopen on next use.
@@ -186,6 +197,7 @@ export function db() {
 
 function createStores(d: IDBPDatabase<PinpointDB>) {
   d.createObjectStore('boards', { keyPath: 'id' });
+  d.createObjectStore('users', { keyPath: 'id' }).createIndex('board_id', 'board_id');
   d.createObjectStore('configurations', { keyPath: 'id' }).createIndex('board_id', 'board_id');
   d.createObjectStore('configuration_settings', { keyPath: 'id' }).createIndex(
     'configuration_id',
@@ -432,7 +444,13 @@ export async function listComments(sessionId: string): Promise<CommentView[]> {
 export type NewComment = Omit<Comment, 'id' | 'sequence_number' | 'created_at' | 'issue_id'>;
 
 /** Saves a comment and its element screenshot in one transaction: both or neither. */
-export async function addComment(data: NewComment, screenshot?: Blob, pageShot?: Blob) {
+export async function addComment(
+  data: NewComment,
+  screenshot?: Blob,
+  pageShot?: Blob,
+  /** UC-49: images the reviewer pasted or dropped, in their order. */
+  images: Blob[] = [],
+) {
   const session = await (await db()).get('sessions', data.session_id);
   if (session?.status === SESSION_STATUS.ended)
     throw new Error('This session is ended: it takes no new comments.');
@@ -468,9 +486,42 @@ export async function addComment(data: NewComment, screenshot?: Blob, pageShot?:
       file: pageShot,
       type: MEDIA_TYPE.page_screenshot,
     });
+  for (const [i, file] of images.entries())
+    await tx.objectStore('media').add({
+      // Ids in their order: the index lists them by id, so "Reference image 1" stays first.
+      id: `${comment.id}-image-${String(i).padStart(3, '0')}`,
+      comment_id: comment.id,
+      file,
+      type: MEDIA_TYPE.image,
+    });
   await tx.done;
   changed();
   return comment;
+}
+
+/**
+ * UC-49, UC-105 while editing: the comment's images become these, in this order. Done in one
+ * transaction, so a failure leaves the old ones.
+ */
+export async function setCommentImages(commentId: string, images: Blob[]) {
+  const tx = (await db()).transaction('media', 'readwrite');
+  for (const m of await tx.store.index('comment_id').getAll(commentId))
+    if (m.type === MEDIA_TYPE.image) await tx.store.delete(m.id);
+  for (const [i, file] of images.entries())
+    await tx.store.add({
+      id: `${commentId}-image-${String(i).padStart(3, '0')}`,
+      comment_id: commentId,
+      file,
+      type: MEDIA_TYPE.image,
+    });
+  await tx.done;
+  changed();
+}
+
+/** A comment's pasted images, in the order they were added. */
+export async function listCommentImages(commentId: string) {
+  const all = await (await db()).getAllFromIndex('media', 'comment_id', commentId);
+  return all.filter((m) => m.type === MEDIA_TYPE.image);
 }
 
 export async function updateComment(id: string, patch: Partial<Omit<Comment, 'id'>>) {
@@ -777,6 +828,41 @@ export async function saveBoard(patch: Partial<Omit<Board, 'id' | 'name'>>) {
   const tx = d.transaction('boards', 'readwrite');
   const board = (await tx.store.get(BOARD_ID)) ?? { id: BOARD_ID, name: 'Linear' };
   await tx.store.put({ ...board, ...patch });
+  await tx.done;
+  changed();
+}
+
+// Users
+
+/** The person connected to the board, if any. */
+export async function getUser() {
+  return (await (await db()).getAllFromIndex('users', 'board_id', BOARD_ID))[0];
+}
+
+/** Saves the connected person, in place of any other on this board (one account at a time). */
+export async function saveUser(user: Pick<User, 'id' | 'name' | 'avatar_url'>) {
+  const tx = (await db()).transaction(['users', 'boards'], 'readwrite');
+  // Disconnected while their name was on its way: the person went with the connection.
+  if (!(await tx.objectStore('boards').get(BOARD_ID))?.connected_at) return tx.done;
+  const store = tx.objectStore('users');
+  const others = await store.index('board_id').getAll(BOARD_ID);
+  const kept = others.find((u) => u.id === user.id);
+  for (const u of others) if (u.id !== user.id) await store.delete(u.id);
+  await store.put({
+    ...user,
+    board_id: BOARD_ID,
+    is_agent: false,
+    created_at: kept?.created_at ?? now(),
+  });
+  await tx.done;
+  changed();
+}
+
+/** On Disconnect: the person goes with the connection. */
+export async function deleteUsers() {
+  const tx = (await db()).transaction('users', 'readwrite');
+  for (const key of await tx.store.index('board_id').getAllKeys(BOARD_ID))
+    await tx.store.delete(key);
   await tx.done;
   changed();
 }

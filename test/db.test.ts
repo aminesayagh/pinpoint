@@ -195,3 +195,38 @@ test('a session ends once every comment is sent, and then takes nothing new', as
   await assert.rejects(db.addComment({ ...page, ...text('Three'), session_id: s.id }), /ended/);
   await assert.rejects(db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress), /ended/);
 });
+
+test('the connected person is kept once per board, and forgotten on disconnect', async () => {
+  await db.saveBoard({ connected_at: '2026-01-01T00:00:00Z' });
+  await db.saveUser({ id: 'u1', name: 'Amine', avatar_url: 'https://x/a.png' });
+  const first = await db.getUser();
+  assert.equal(first?.name, 'Amine');
+  assert.equal(first?.is_agent, false);
+  await db.saveUser({ id: 'u1', name: 'Amine S.' });
+  assert.equal(
+    (await db.getUser())?.created_at,
+    first?.created_at,
+    'the same person keeps their date',
+  );
+  await db.saveUser({ id: 'u2', name: 'Sara' });
+  assert.equal((await db.getUser())?.id, 'u2', 'another account replaces the first');
+  await db.deleteUsers();
+  assert.equal(await db.getUser(), undefined);
+  // Its name arriving after the disconnect: not saved again.
+  await db.saveBoard({ connected_at: undefined });
+  await db.saveUser({ id: 'u1', name: 'Amine' });
+  assert.equal(await db.getUser(), undefined);
+});
+
+test('editing a comment replaces its images, in the new order', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment(
+    { ...page, ...text('With images'), session_id: s.id },
+    undefined,
+    undefined,
+    [new Blob(['a']), new Blob(['b'])],
+  );
+  await db.setCommentImages(c.id, [new Blob(['b']), new Blob(['c'])]);
+  const files = await Promise.all((await db.listCommentImages(c.id)).map((m) => m.file.text()));
+  assert.deepEqual(files, ['b', 'c']);
+});
