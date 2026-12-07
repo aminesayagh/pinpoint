@@ -22,16 +22,22 @@ import {
   LOG_LEVEL,
   SESSION_STATUS,
 } from '@/lib/db';
-import type { FromPage, RecorderState, ToRecorder } from '@/lib/messages';
+import type { FromPage, FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
+import { startRecording } from '@/lib/recorder';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) =>
   session ? 'Comment with Pinpoint' : 'Start a review session with Pinpoint';
 const inProgress = async () =>
   (await listSessions()).some((s) => s.status === SESSION_STATUS.in_progress);
+// MAS-229: Chrome records a tab only once the reviewer invoked Pinpoint on it, and a right-click
+// counts: this item always can, where the record button of the panel may not.
+const MENU_RECORD = 'pinpoint-record';
 const syncMenu = async () => {
-  const title = menuTitle(await inProgress().catch(() => false));
-  await browser.contextMenus.update(MENU, { title }).catch(() => {}); // not created yet
+  const session = await inProgress().catch(() => false);
+  // Not created yet, on the first run: onInstalled creates them, then syncs.
+  await browser.contextMenus.update(MENU, { title: menuTitle(session) }).catch(() => {});
+  await browser.contextMenus.update(MENU_RECORD, { visible: session }).catch(() => {});
 };
 
 export default defineBackground(() => {
@@ -87,6 +93,14 @@ export default defineBackground(() => {
       .then(() =>
         browser.contextMenus.create({ id: MENU, title: menuTitle(false), contexts: ['all'] }),
       )
+      .then(() =>
+        browser.contextMenus.create({
+          id: MENU_RECORD,
+          title: 'Record this tab with Pinpoint',
+          contexts: ['all'],
+          visible: false,
+        }),
+      )
       .then(syncMenu);
   });
   // The menu says what it will do: comment while a session is in progress, start one otherwise.
@@ -101,6 +115,29 @@ export default defineBackground(() => {
   // The site is allowed in the same click: without it, neither a session nor a comment can work
   // there. Chrome asks only once for all sites; then it's just added to Pinpoint's list.
   browser.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === MENU_RECORD && tab?.id && tab.windowId) {
+      const { id, windowId } = tab;
+      void browser.sidePanel.open({ windowId }).catch(() => {});
+      void (async () => {
+        const session = (await listSessions()).find((s) => s.status === SESSION_STATUS.in_progress);
+        if (!session) return;
+        try {
+          await startRecording(session.id, id);
+          await browser.runtime
+            .sendMessage({ type: 'pinpoint:recording-started' } satisfies FromRecorder)
+            .catch(() => {});
+        } catch (e) {
+          // The panel shows it, as for a recording that ended on an error.
+          const ended: FromRecorder = {
+            type: 'pinpoint:recording-ended',
+            sessionId: session.id,
+            error: `Could not record: ${(e as Error).message}`,
+          };
+          await browser.runtime.sendMessage(ended).catch(() => {});
+        }
+      })();
+      return;
+    }
     if (info.menuItemId !== MENU || !tab?.windowId) return;
     void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
     const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;

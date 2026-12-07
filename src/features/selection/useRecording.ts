@@ -4,63 +4,11 @@
 // shown, and while the tab shows a site the reviewer hasn't allowed. One button starts it, pauses
 // it and resumes it (MAS-229); sending the session stops it.
 import { useEffect, useState } from 'react';
-import type { FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
+import type { FromRecorder, RecorderState } from '@/lib/messages';
+import { recordingState, startRecording, toRecorder } from '@/lib/recorder';
 import { hasSiteAccess } from '@/lib/sites';
 
-const toRecorder = (m: ToRecorder) =>
-  browser.runtime.sendMessage(m).catch(() => undefined) as Promise<unknown>;
-
-/** The recording in progress, if any: no recorder open, no recording. */
-export const recordingState = async () =>
-  ((await toRecorder({ type: 'pinpoint:rec-state' })) as RecorderState | undefined) ?? undefined;
-
-/** Stops the recording of this session, if one runs, and waits until its video is saved. */
-export async function stopRecording(sessionId: string) {
-  if ((await recordingState())?.sessionId !== sessionId) return;
-  const r = (await toRecorder({ type: 'pinpoint:rec-stop' })) as { error: string } | undefined;
-  if (r?.error) throw new Error(r.error);
-}
-
-/**
- * The session is no longer shown (back to the list): its recording waits, as on a site that isn't
- * allowed. Opening the session again resumes it, unless the reviewer paused it.
- */
-export async function holdRecording(sessionId: string) {
-  if ((await recordingState())?.sessionId === sessionId)
-    await toRecorder({ type: 'pinpoint:rec-pause' });
-}
-
-async function startRecording(sessionId: string) {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) throw new Error('Open the page to record first.');
-  // First, while the click still counts as the reviewer's gesture. The id lasts a few seconds.
-  const streamId = await browser.tabCapture
-    .getMediaStreamId({ targetTabId: tab.id })
-    .catch((e: Error) => {
-      // Chrome may want the extension opened on this very tab first (untested from the panel).
-      throw /invoked/i.test(e.message)
-        ? new Error('click the Pinpoint icon in the toolbar on this tab, then Record again.')
-        : e;
-    });
-  // One tab at a time: another session's recording stops and keeps its video for that session.
-  const other = await recordingState();
-  if (other && other.sessionId !== sessionId) await stopRecording(other.sessionId);
-  const contexts = await browser.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
-  if (!contexts.length)
-    await browser.offscreen.createDocument({
-      url: '/offscreen.html',
-      reasons: ['USER_MEDIA'],
-      justification: 'Records the reviewed tab while the reviewer asks for it.',
-    });
-  const r = (await toRecorder({
-    type: 'pinpoint:rec-start',
-    streamId,
-    sessionId,
-    tabId: tab.id,
-  })) as RecorderState | { error: string } | undefined;
-  if (!r || 'error' in r) throw new Error(r?.error ?? 'The recorder did not answer.');
-  return r;
-}
+export { holdRecording, recordingState, stopRecording } from '@/lib/recorder';
 
 /** A recording waits while its session isn't shown, or its tab shows a site that isn't allowed. */
 async function mustHold(tabId: number, sessionPaused: boolean) {
@@ -86,6 +34,8 @@ export function useRecording(sessionId: string, paused: boolean) {
   // It may end by itself: the tab closed, or Chrome's own "Stop sharing".
   useEffect(() => {
     const onEnded = (m: FromRecorder) => {
+      // Started from the right-click menu: show it here too.
+      if (m?.type === 'pinpoint:recording-started') return void recordingState().then(setRec);
       if (m?.type !== 'pinpoint:recording-ended') return;
       setRec(undefined);
       if (m.sessionId === sessionId && m.error) setError(m.error);
@@ -130,9 +80,13 @@ export function useRecording(sessionId: string, paused: boolean) {
     busy: false,
     start: () => {
       setError(undefined);
-      startRecording(sessionId).then(setRec, (e: Error) =>
-        setError(`Could not record: ${e.message}`),
-      );
+      void browser.tabs
+        .query({ active: true, currentWindow: true })
+        .then(([tab]) => {
+          if (!tab?.id) throw new Error('Open the page to record first.');
+          return startRecording(sessionId, tab.id);
+        })
+        .then(setRec, (e: Error) => setError(`Could not record: ${e.message}`));
     },
     pause: () => byReviewer('pinpoint:rec-pause'),
     // On a site that isn't allowed, it lets go of the pause without recording that site.
