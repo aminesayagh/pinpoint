@@ -81,7 +81,8 @@ function Group({
   counts?: Map<string, { total: number; sent: number; firstPage?: string }>;
   onOpen: (id: string) => void;
 }) {
-  const [deleting, setDeleting] = useState<string>();
+  // Delete asks in the menu itself: "Are you sure?", then deletes; closing the menu cancels.
+  const [sure, setSure] = useState<string>();
   const [error, setError] = useState<string>();
   if (!sessions.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
@@ -105,7 +106,7 @@ function Group({
                       : plural(c?.total ?? 0, 'comment')}
                   </span>
                 </button>
-                <Dropdown>
+                <Dropdown onOpenChange={(open) => open || setSure(undefined)}>
                   <Button
                     isIconOnly
                     size="sm"
@@ -115,30 +116,31 @@ function Group({
                     <Ellipsis size={16} />
                   </Button>
                   <Dropdown.Popover>
-                    <Dropdown.Menu onAction={() => setDeleting(s.id)}>
-                      <Dropdown.Item id="delete" textValue="Delete" variant="danger">
-                        <Label>Delete</Label>
+                    <Dropdown.Menu
+                      onAction={() =>
+                        sure !== s.id
+                          ? setSure(s.id)
+                          : // A recording of it stops first; its video is then dropped with it.
+                            void stopRecording(s.id)
+                              .then(() => deleteSession(s.id))
+                              .then(
+                                () => setError(undefined),
+                                (e: Error) => setError(`Could not delete: ${e.message}`),
+                              )
+                      }
+                    >
+                      <Dropdown.Item
+                        id="delete"
+                        textValue="Delete"
+                        variant="danger"
+                        shouldCloseOnSelect={sure === s.id}
+                      >
+                        <Label>{sure === s.id ? 'Are you sure?' : 'Delete'}</Label>
                       </Dropdown.Item>
                     </Dropdown.Menu>
                   </Dropdown.Popover>
                 </Dropdown>
               </div>
-              {deleting === s.id && (
-                <DeleteSession
-                  session={s}
-                  unsent={counts && (c ? c.total - c.sent : 0)}
-                  onCancel={() => setDeleting(undefined)}
-                  onDelete={() =>
-                    // A recording of it stops first; its video is then dropped with it.
-                    void stopRecording(s.id)
-                      .then(() => deleteSession(s.id))
-                      .then(
-                        () => (setDeleting(undefined), setError(undefined)),
-                        (e: Error) => setError(`Could not delete: ${e.message}`),
-                      )
-                  }
-                />
-              )}
             </li>
           );
         })}
@@ -153,45 +155,3 @@ function Group({
 }
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-
-/** UC-48: deleting asks first, and says what is lost. */
-function DeleteSession({
-  session,
-  unsent,
-  onCancel,
-  onDelete,
-}: {
-  session: SessionView;
-  /** Undefined while the counts load: nothing to tell yet, and Delete waits. */
-  unsent?: number;
-  onCancel: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div
-      role="alertdialog"
-      aria-labelledby={`delete-${session.id}`}
-      className="flex flex-col gap-2 border-t border-default p-3"
-    >
-      <p id={`delete-${session.id}`} className="text-sm font-semibold">
-        Delete {session.name || 'this session'}?
-      </p>
-      <p className="text-sm text-muted">
-        {unsent === undefined
-          ? 'Counting its comments…'
-          : unsent
-            ? `Its ${unsent === 1 ? 'unsent comment' : `${unsent} unsent comments`} will never be sent.`
-            : 'All its comments were sent.'}{' '}
-        Issues already in Linear stay.
-      </p>
-      <div className="flex gap-2">
-        <Button size="sm" variant="secondary" onPress={onCancel}>
-          Cancel
-        </Button>
-        <Button size="sm" variant="danger" isDisabled={unsent === undefined} onPress={onDelete}>
-          Delete
-        </Button>
-      </div>
-    </div>
-  );
-}

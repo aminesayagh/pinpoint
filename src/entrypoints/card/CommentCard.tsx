@@ -46,7 +46,7 @@ function focusFirst() {
 }
 
 /** What the card shows; `of` is the comment's id or one of its answers'. */
-type State = { kind: 'view' } | { kind: 'editing' | 'deleting'; of: string };
+type State = { kind: 'view' } | { kind: 'editing'; of: string };
 
 export function CommentCard({ id }: { id: string }) {
   const comment = useLive(() => getComment(id), id);
@@ -58,6 +58,8 @@ export function CommentCard({ id }: { id: string }) {
   const [replyText, setReplyText] = useState('');
   // Room under the card while a menu is open, so it opens below without being squeezed.
   const [menuOpen, setMenuOpen] = useState(false);
+  // Delete asks in the menu itself: "Are you sure?", then deletes; closing the menu cancels.
+  const [sure, setSure] = useState<string>();
 
   const go = (next: State) => (setState(next), setError(''));
   /** Runs a change; resolves true once saved, false after showing why it wasn't. */
@@ -82,7 +84,7 @@ export function CommentCard({ id }: { id: string }) {
       window.removeEventListener('focus', focusFirst);
     };
   }, []);
-  // Esc leaves editing or deleting, then closes the card.
+  // Esc leaves editing, then closes the card.
   const viewing = state.kind === 'view';
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -100,8 +102,6 @@ export function CommentCard({ id }: { id: string }) {
   }, [loaded]);
 
   const c = comment.value;
-  // Each state of the card (viewing, deleting) comes in smoothly; its height follows (layout).
-  const stateKey = state.kind === 'deleting' ? `deleting-${state.of}` : 'view';
   const card = (children: ReactNode) => (
     <motion.div
       layout
@@ -125,7 +125,7 @@ export function CommentCard({ id }: { id: string }) {
       </div>
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
-          key={stateKey}
+          key="view"
           className="flex flex-col gap-2.5"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -152,55 +152,32 @@ export function CommentCard({ id }: { id: string }) {
   // Sent or waiting for a check: what is in Linear is no longer changed from here.
   const draft = c.status === 'draft';
 
-  if (state.kind === 'deleting') {
-    const answer = state.of !== c.id;
-    const n = c.answers.length;
-    const of = state.of;
-    return card(
-      <>
-        <p className="text-base font-semibold">
-          {answer ? 'Delete this answer?' : 'Delete this comment?'}
-        </p>
-        <p>
-          {!answer && n
-            ? `It won't be sent, nor its ${n === 1 ? 'answer' : `${n} answers`}.`
-            : "It won't be sent."}
-        </p>
-        {errorLine}
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onPress={() => go({ kind: 'view' })}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            variant="danger"
-            autoFocus
-            onPress={() =>
-              run(
-                () => deleteComment(of),
-                () => (answer ? go({ kind: 'view' }) : toPage('close')),
-              )
-            }
-          >
-            Delete
-          </Button>
-        </div>
-      </>,
-    );
-  }
-
   const menu = (of: string) => (
-    <Dropdown onOpenChange={setMenuOpen}>
+    <Dropdown onOpenChange={(open) => (setMenuOpen(open), open || setSure(undefined))}>
       <Button isIconOnly size="sm" variant="ghost" aria-label="More actions">
         <Ellipsis size={16} />
       </Button>
       <Dropdown.Popover placement="bottom end" shouldFlip={false}>
-        <Dropdown.Menu onAction={(k) => go({ kind: k === 'edit' ? 'editing' : 'deleting', of })}>
+        <Dropdown.Menu
+          onAction={(k) => {
+            if (k === 'edit') return go({ kind: 'editing', of });
+            if (sure !== of) return setSure(of);
+            void run(
+              () => deleteComment(of),
+              () => (of === c?.id ? toPage('close') : go({ kind: 'view' })),
+            );
+          }}
+        >
           <Dropdown.Item id="edit" textValue="Edit">
             <Label>Edit</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="delete" textValue="Delete" variant="danger">
-            <Label>Delete</Label>
+          <Dropdown.Item
+            id="delete"
+            textValue="Delete"
+            variant="danger"
+            shouldCloseOnSelect={sure === of}
+          >
+            <Label>{sure === of ? 'Are you sure?' : 'Delete'}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
