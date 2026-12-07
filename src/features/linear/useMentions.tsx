@@ -1,0 +1,111 @@
+import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
+import { listSessions, SESSION_STATUS } from '@/lib/db';
+import { useBoard, useConfiguration } from '@/lib/useConfiguration';
+import { useLive } from '@/lib/useLive';
+import { getMembers } from './api';
+import { linearToken } from './oauth';
+import { insertMention, matching, mentionAt, type Member } from './mentions';
+
+/** The members of the team that the session in progress sends to (UC-80). Empty until known. */
+export function useTeamMembers() {
+  const connected = !!useBoard()?.connected;
+  const session = useLive(listSessions).value?.find((s) => s.status === SESSION_STATUS.in_progress);
+  const teamId = useConfiguration(session?.configuration_id)?.teamId;
+  const [members, setMembers] = useState<Member[]>([]);
+  useEffect(() => {
+    if (!connected || !teamId) return;
+    let live = true;
+    linearToken()
+      .then((t) => getMembers(t, teamId))
+      // ponytail: no list when Linear can't be reached; "@username" typed by hand still works.
+      .then(
+        (m) => live && setMembers(m),
+        () => {},
+      );
+    return () => void (live = false);
+  }, [connected, teamId]);
+  return members;
+}
+
+/**
+ * "@" in a text box lists the matching members; ↑ ↓ choose, Enter or Tab picks, Esc closes the
+ * list. Spread `textarea` on the text box and show `list` under it. `onKeyDown` returns true when
+ * the list used the key, so the box's own keys (Enter sends, Esc cancels) wait.
+ */
+export function useMentions(
+  members: Member[],
+  text: string,
+  setText: (t: string) => void,
+  ref: RefObject<HTMLTextAreaElement | null>,
+) {
+  const id = useId();
+  const [caret, setCaret] = useState(0);
+  const [index, setIndex] = useState(0);
+  const [closedAt, setClosedAt] = useState<number>(); // Esc: closed for this "@"
+  const at = mentionAt(text, caret);
+  const found = at && at.start !== closedAt ? matching(members, at.query) : [];
+  const open = found.length > 0;
+  const active = Math.min(index, found.length - 1);
+
+  const track = () => ref.current && setCaret(ref.current.selectionStart);
+  function pick(m: Member) {
+    if (!at) return;
+    const next = insertMention(text, at, caret, m);
+    setText(next.text);
+    setCaret(next.caret);
+    setIndex(0);
+    requestAnimationFrame(() => ref.current?.setSelectionRange(next.caret, next.caret));
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (!open || e.nativeEvent.isComposing) return false;
+    const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (move) setIndex((active + move + found.length) % found.length);
+    else if (e.key === 'Enter' || e.key === 'Tab') pick(found[active]!);
+    else if (e.key === 'Escape') setClosedAt(at!.start);
+    else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  }
+
+  return {
+    onKeyDown,
+    textarea: {
+      ref,
+      onSelect: track,
+      onKeyUp: track,
+      onClick: track,
+      role: 'combobox',
+      'aria-autocomplete': 'list' as const,
+      'aria-expanded': open,
+      'aria-controls': open ? id : undefined,
+      'aria-activedescendant': open ? `${id}-${active}` : undefined,
+    },
+    list: open && (
+      <ul
+        id={id}
+        role="listbox"
+        aria-label="Team members"
+        className="flex flex-col gap-0.5 rounded-xl border border-default bg-surface p-1 text-sm shadow-lg"
+      >
+        {found.map((m, i) => (
+          <li
+            key={m.id}
+            id={`${id}-${i}`}
+            role="option"
+            aria-selected={i === active}
+            className={`flex cursor-pointer items-baseline gap-2 rounded-lg px-2 py-1.5 ${i === active ? 'bg-default/60' : ''}`}
+            // Keep the focus in the text box.
+            onMouseDown={(e) => e.preventDefault()}
+            onMouseEnter={() => setIndex(i)}
+            onClick={() => pick(m)}
+          >
+            <span className="truncate text-foreground">{m.name}</span>
+            <span className="truncate text-xs text-muted">@{m.displayName}</span>
+          </li>
+        ))}
+      </ul>
+    ),
+  };
+}

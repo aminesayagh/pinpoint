@@ -1,4 +1,5 @@
 import { Button, Label, TextArea, TextField } from '@heroui/react';
+import { useMentions, useTeamMembers } from '@/features/linear/useMentions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
@@ -253,6 +254,8 @@ function CommentForm({
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const mentions = useMentions(useTeamMembers(), text, setText, box);
 
   async function save() {
     try {
@@ -279,8 +282,14 @@ function CommentForm({
       )}
       <TextField value={text} onChange={setText} autoFocus>
         <Label>Comment</Label>
-        <TextArea placeholder="What is wrong, and what did you expect?" rows={4} />
+        <TextArea
+          {...mentions.textarea}
+          onKeyDown={mentions.onKeyDown}
+          placeholder="What is wrong, and what did you expect?"
+          rows={4}
+        />
       </TextField>
+      {mentions.list}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
