@@ -3,7 +3,7 @@
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Pin } from '@/lib/messages';
 
-const SIZE = 22;
+const SIZE = 28;
 const CARD = 300;
 const GAP = 8;
 const PAD = 12; // room for the card's shadow inside the frame
@@ -35,9 +35,10 @@ export function createPins() {
   style.textContent = `
       button { position: fixed; width: ${SIZE}px; height: ${SIZE}px; margin: 0; padding: 0;
                display: grid; place-items: center; border: 2px solid white; border-radius: 50%;
-               background: #1e293b; color: white; font: 600 11px/1 system-ui, sans-serif;
+               background: #2563eb; color: white; font: 600 13px/1 system-ui, sans-serif;
                box-shadow: 0 2px 6px rgb(15 23 42 / 0.3); cursor: pointer; }
-      button[aria-expanded='true'] { background: #2563eb; }
+      /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
+      button[aria-expanded='true'] { background: #1d4ed8; outline: 3px solid rgb(37 99 235 / 0.35); }
       iframe { position: fixed; width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
     `;
@@ -51,12 +52,15 @@ export function createPins() {
       const r = el.getBoundingClientRect();
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
       button.hidden = hidden || off;
-      // On the top-right corner of the element, inside the window.
+      // On the top-right corner of the element, inside the window: its width without the
+      // scrollbar (innerWidth counts it, and a pin there was cut in half).
       // Side by side, leftward; rightward instead when the window's left edge is in the way.
-      const start = Math.min(r.right - SIZE / 2, innerWidth - SIZE);
+      const width = document.documentElement.clientWidth;
+      const height = document.documentElement.clientHeight;
+      const start = Math.max(0, Math.min(r.right - SIZE / 2, width - SIZE));
       const left = start - k * (SIZE + 2) >= 0 ? start - k * (SIZE + 2) : start + k * (SIZE + 2);
       button.style.left = `${left}px`;
-      button.style.top = `${Math.max(r.top - SIZE / 2, 0)}px`;
+      button.style.top = `${Math.max(0, Math.min(r.top - SIZE / 2, height - SIZE))}px`;
     }
     if (open) {
       const button = pins.find((p) => p.pin.id === open!.id)?.button;
@@ -66,7 +70,10 @@ export function createPins() {
         const h = open.frame.offsetHeight - 2 * PAD;
         // Right of the pin, left of it when there is no room, always inside the window.
         const right = r.right + GAP;
-        const left = right + CARD <= innerWidth ? right : Math.max(GAP, r.left - GAP - CARD);
+        const left =
+          right + CARD <= document.documentElement.clientWidth
+            ? right
+            : Math.max(GAP, r.left - GAP - CARD);
         const top = Math.max(GAP, Math.min(r.top, innerHeight - h - GAP));
         Object.assign(open.frame.style, { left: `${left - PAD}px`, top: `${top - PAD}px` });
       }

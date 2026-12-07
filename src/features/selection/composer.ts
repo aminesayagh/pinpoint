@@ -77,7 +77,7 @@ export function createComposer() {
       const p = point?.();
       // The cursor, kept inside the window: the element may reach past it.
       const at = p && {
-        x: Math.min(Math.max(p.x, 0), innerWidth),
+        x: Math.min(Math.max(p.x, 0), document.documentElement.clientWidth),
         y: Math.min(Math.max(p.y, 0), innerHeight),
       };
       const below = (at ? at.y : r.bottom) + GAP;
@@ -87,7 +87,10 @@ export function createComposer() {
       box.classList.toggle('above', !fitsBelow && above >= 0);
       // The box's pin (on its left) next to the cursor.
       const x = at ? at.x - 12 : r.left;
-      const left = Math.max(GAP, Math.min(Math.max(GAP, x), innerWidth - WIDTH - GAP));
+      const left = Math.max(
+        GAP,
+        Math.min(Math.max(GAP, x), document.documentElement.clientWidth - WIDTH - GAP),
+      );
       Object.assign(box.style, { top: `${top - PAD}px`, left: `${left - PAD}px` });
       frame = requestAnimationFrame(place); // follows scrolling and layout changes
     };
