@@ -1,42 +1,35 @@
 // The comment card, opened from a pin on the reviewed page (MAS-202: UC-75 open, UC-81 time,
-// UC-32 edit, UC-33 delete; MAS-203: UC-15 answer, UC-76 make an answer its own issue). An
-// extension frame: it reads and writes the comment itself, and the side panel follows through the
-// database's change notification. It tells the page script (pins.ts) its height and when to close.
-import { Ellipsis, Split } from 'lucide-react';
-import { Button, Dropdown, Label, TextArea, TextField, Tooltip } from '@heroui/react';
-import {
-  useEffect,
-  useLayoutEffect,
-  useState,
-  type KeyboardEvent as KeyEvent,
-  type ReactNode,
-} from 'react';
+// UC-32 edit, UC-33 delete; MAS-203: UC-15 answer, UC-76 make an answer its own issue), drawn as
+// comment-card on the board (MAS-222): a header, then each comment and answer with the person's
+// picture, name and time, then the reply row. An extension frame: it reads and writes the comment
+// itself, and the side panel follows through the database's change notification. It tells the page
+// script (pins.ts) its height and when to close.
+import { ArrowUp, Ellipsis, Split, X } from 'lucide-react';
+import { Button, Dropdown, Label, Tooltip } from '@heroui/react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { Avatar } from '@/components/Avatar';
+import { CommentField, frameHeight } from '@/features/feedback/CommentField';
 import {
   addComment,
   deleteComment,
   getComment,
+  getUser,
   splitAnswer,
   updateComment,
   type Comment,
+  type User,
 } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
 const toPage = (m: { size: number } | 'close') => parent.postMessage({ pinpoint: m }, '*');
-
-/** The frame's height: the card, or an open menu that floats past its bottom. */
-function report() {
-  const popovers = [...document.querySelectorAll('[data-slot="dropdown-popover"]')].map(
-    (p) => p.getBoundingClientRect().bottom + PAD,
-  );
-  toPage({ size: Math.ceil(Math.max(document.body.offsetHeight, ...popovers)) });
-}
+const report = () => toPage({ size: frameHeight(PAD) });
 
 /** The page focuses the frame: hand it on to the first field or button, unless one has it. */
 function focusFirst() {
   if (document.activeElement === document.body)
-    // The answer box first: on the "⋯" button, the focus ring showed as a big blue circle.
+    // The reply box first: on the "⋯" button, the focus ring showed as a big blue circle.
     (document.querySelector<HTMLElement>('textarea') ?? document.querySelector('button'))?.focus();
 }
 
@@ -45,10 +38,12 @@ type State = { kind: 'view' } | { kind: 'editing' | 'deleting'; of: string };
 
 export function CommentCard({ id }: { id: string }) {
   const comment = useLive(() => getComment(id), id);
+  // MAS-221: comments have no author of their own; the connected person wrote them.
+  const user = useLive(getUser).value;
   const [state, setState] = useState<State>({ kind: 'view' });
   const [error, setError] = useState('');
-  // Kept here, not in the answer box: the box is hidden while editing or deleting.
-  const [answerText, setAnswerText] = useState('');
+  // Kept here, not in the reply box: the box is hidden while editing or deleting.
+  const [replyText, setReplyText] = useState('');
   // Room under the card while a menu is open, so it opens below without being squeezed.
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -92,9 +87,21 @@ export function CommentCard({ id }: { id: string }) {
     <div
       role="dialog"
       aria-label="Comment"
-      className="flex flex-col gap-2 rounded-xl border border-default bg-surface p-3 text-sm shadow-lg"
+      className="flex flex-col gap-3 rounded-2xl border border-default bg-surface p-4 text-sm shadow-lg"
       style={{ marginBottom: menuOpen ? 96 : 0 }}
     >
+      <div className="flex items-center justify-between">
+        <h1 className="text-[15px] font-medium">Comment</h1>
+        <Button
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          aria-label="Close"
+          onPress={() => toPage('close')}
+        >
+          <X size={16} />
+        </Button>
+      </div>
       {children}
     </div>
   );
@@ -119,7 +126,9 @@ export function CommentCard({ id }: { id: string }) {
     const of = state.of;
     return card(
       <>
-        <p className="font-semibold">{answer ? 'Delete this answer?' : 'Delete this comment?'}</p>
+        <p className="text-base font-semibold">
+          {answer ? 'Delete this answer?' : 'Delete this comment?'}
+        </p>
         <p>
           {!answer && n
             ? `It won't be sent, nor its ${n === 1 ? 'answer' : `${n} answers`}.`
@@ -166,27 +175,54 @@ export function CommentCard({ id }: { id: string }) {
     </Dropdown>
   );
 
-  const body = (x: Comment) =>
+  /** A comment or an answer: picture, name, time and its tools, then its text. */
+  const entry = (x: Comment, answer: boolean) =>
     state.kind === 'editing' && state.of === x.id ? (
-      <Editor
-        value={x.content.text}
-        error={errorLine}
-        onSave={(text) => run(() => updateComment(x.id, { content: { text } }))}
-        onCancel={() => go({ kind: 'view' })}
-      />
+      // While editing: only the picture beside the field (board: comment-card.editing).
+      <div key={x.id} className="flex items-start gap-3">
+        <span className="mt-1">
+          <Avatar name={user?.name} url={user?.avatar_url} />
+        </span>
+        <Editor
+          value={x.content.text}
+          onSave={(text) => run(() => updateComment(x.id, { content: { text } }))}
+          onCancel={() => go({ kind: 'view' })}
+        />
+      </div>
     ) : (
-      <p className="whitespace-pre-wrap break-words">{x.content.text}</p>
+      <div key={x.id} className="flex flex-col gap-1">
+        <div className="flex min-h-7 items-center gap-3">
+          <Avatar name={user?.name} url={user?.avatar_url} />
+          <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+          <span className="flex-none text-xs text-muted">{ago(x.created_at)}</span>
+          {draft && (
+            <span className="ml-auto flex flex-none gap-0.5">
+              {answer && (
+                <Tooltip delay={300}>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Make it its own issue"
+                    onPress={() => run(() => splitAnswer(x.id))}
+                  >
+                    <Split size={16} />
+                  </Button>
+                  <Tooltip.Content>Make it its own issue</Tooltip.Content>
+                </Tooltip>
+              )}
+              {menu(x.id)}
+            </span>
+          )}
+        </div>
+        <p className="pl-10 break-words whitespace-pre-wrap">{x.content.text}</p>
+      </div>
     );
 
   return card(
     <>
-      <div className="flex min-h-7 items-center justify-between text-xs text-muted">
-        <span>
-          {c.sequence_number} · {ago(c.created_at)}
-        </span>
-        {draft && menu(c.id)}
-      </div>
-      {body(c)}
+      {entry(c, false)}
+      {c.answers.map((a) => entry(a, true))}
       {c.status === 'unconfirmed' && (
         <p className="text-xs text-muted">Not confirmed: the issue may exist in Linear.</p>
       )}
@@ -198,41 +234,13 @@ export function CommentCard({ id }: { id: string }) {
           </a>
         </p>
       )}
-      {c.answers.length > 0 && (
-        <ul className="flex flex-col gap-2 border-t border-default pt-2">
-          {c.answers.map((a) => (
-            <li key={a.id} className="flex flex-col gap-0.5">
-              <div className="flex min-h-7 items-center justify-between text-xs text-muted">
-                <span>{ago(a.created_at)}</span>
-                {draft && (
-                  <span className="flex gap-0.5">
-                    <Tooltip delay={300}>
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        variant="ghost"
-                        aria-label="Make it its own issue"
-                        onPress={() => run(() => splitAnswer(a.id))}
-                      >
-                        <Split size={16} />
-                      </Button>
-                      <Tooltip.Content>Make it its own issue</Tooltip.Content>
-                    </Tooltip>
-                    {menu(a.id)}
-                  </span>
-                )}
-              </div>
-              {body(a)}
-            </li>
-          ))}
-        </ul>
-      )}
+      {errorLine}
       {/* UC-15: an answer completes the comment, in the same issue. */}
       {draft && state.kind === 'view' && (
-        <Answer
-          text={answerText}
-          onChange={setAnswerText}
-          error={errorLine}
+        <Reply
+          user={user}
+          text={replyText}
+          onChange={setReplyText}
           onSave={(text) =>
             run(
               () =>
@@ -242,7 +250,7 @@ export function CommentCard({ id }: { id: string }) {
                   content: { text },
                   metadata: c.metadata,
                 }),
-              () => (setAnswerText(''), setError('')),
+              () => (setReplyText(''), setError('')),
             )
           }
         />
@@ -251,25 +259,13 @@ export function CommentCard({ id }: { id: string }) {
   );
 }
 
-/** Enter saves, Shift+Enter adds a line; once, until the text changes again. */
-function onEnter(save: () => void) {
-  return (e: KeyEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      save();
-    }
-  };
-}
-
-/** Editing a comment or an answer, in place. */
+/** Editing a comment or an answer, in place: the comment field, with × and ✓. */
 function Editor({
   value,
-  error,
   onSave,
   onCancel,
 }: {
   value: string;
-  error: ReactNode;
   onSave: (text: string) => Promise<unknown>;
   onCancel: () => void;
 }) {
@@ -281,38 +277,27 @@ function Editor({
     void onSave(text.trim()).finally(() => setSaving(false));
   };
   return (
-    <>
-      <TextField value={text} onChange={setText} aria-label="Edit" autoFocus>
-        <TextArea
-          rows={3}
-          onKeyDown={onEnter(save)}
-          // Opens with the cursor after the text, to go on writing.
-          onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
-        />
-      </TextField>
-      {error}
-      <div className="flex gap-2">
-        <Button size="sm" variant="secondary" onPress={onCancel}>
-          Cancel
-        </Button>
-        <Button size="sm" isDisabled={!text.trim()} onPress={save}>
-          Save
-        </Button>
-      </div>
-    </>
+    <CommentField
+      variant="edit"
+      text={text}
+      setText={setText}
+      onSubmit={save}
+      onEscape={onCancel}
+      onCancel={onCancel}
+    />
   );
 }
 
-/** The answer box, under the comment. */
-function Answer({
+/** The reply row, under the comment: the picture, a rounded field, a round send button. */
+function Reply({
+  user,
   text,
   onChange,
-  error,
   onSave,
 }: {
+  user?: User;
   text: string;
   onChange: (text: string) => void;
-  error: ReactNode;
   onSave: (text: string) => Promise<unknown>;
 }) {
   const [saving, setSaving] = useState(false);
@@ -322,11 +307,34 @@ function Answer({
     void onSave(text.trim()).finally(() => setSaving(false));
   };
   return (
-    <>
-      <TextField value={text} onChange={onChange} aria-label="Answer">
-        <TextArea rows={1} placeholder="Answer…" onKeyDown={onEnter(save)} />
-      </TextField>
-      {error}
-    </>
+    <div className="flex items-center gap-3">
+      <Avatar name={user?.name} url={user?.avatar_url} />
+      <div className="flex min-w-0 flex-1 items-end gap-1.5 rounded-[18px] border border-slate-200 bg-slate-100 py-[5px] pr-[5px] pl-3.5 focus-within:border-[#2563eb] focus-within:bg-white">
+        <textarea
+          rows={1}
+          aria-label="Reply"
+          placeholder="Reply"
+          value={text}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter replies, Shift+Enter adds a line.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              save();
+            }
+          }}
+          className="my-[3px] h-5 max-h-24 min-w-0 flex-1 resize-none border-0 bg-transparent p-0 leading-5 outline-none [field-sizing:content] placeholder:text-slate-400"
+        />
+        <button
+          type="button"
+          aria-label="Send the reply"
+          disabled={!text.trim()}
+          onClick={save}
+          className="grid size-[26px] flex-none place-items-center rounded-full bg-[#2563eb] text-white disabled:bg-slate-200 disabled:text-slate-400"
+        >
+          <ArrowUp size={14} strokeWidth={2.5} />
+        </button>
+      </div>
+    </div>
   );
 }
