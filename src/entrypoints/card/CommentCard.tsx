@@ -378,7 +378,7 @@ function Reply({
       .finally(() => setSaving(false));
   };
   return (
-    <div className="flex items-start gap-2.5">
+    <div className="mt-2 flex items-start gap-2.5">
       <span className="mt-1">
         <Avatar name={user?.name} url={user?.avatar_url} />
       </span>
