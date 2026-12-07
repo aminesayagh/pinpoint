@@ -1,12 +1,6 @@
 import { Plus } from 'lucide-react';
-import { Button, Label, TextArea, TextField } from '@heroui/react';
-import { useMentions, useTeamMembers } from '@/features/linear/useMentions';
-import {
-  DropArea,
-  fromDataUrl,
-  PastedImages,
-  useImageInput,
-} from '@/features/feedback/PastedImages';
+import { Button } from '@heroui/react';
+import { fromDataUrl } from '@/features/feedback/PastedImages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { addComment as saveNewComment } from '@/lib/db';
@@ -19,7 +13,6 @@ import {
   type ToPage,
 } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
-import { Thumbnail } from '@/features/feedback/Thumbnail';
 import { cropScreenshot, type ViewportRect } from './crop';
 import { RecordButton } from './RecordButton';
 import { useRecording } from './useRecording';
@@ -78,13 +71,7 @@ export function Capture({
     [],
   );
 
-  const closeComposer = () => {
-    if (composeTab.current)
-      void toPage(composeTab.current, { type: 'pinpoint:compose-close' }).catch(() => {});
-    composeTab.current = undefined;
-  };
-
-  /** Saves the comment being written, from the panel form or the box on the page. */
+  /** Saves the comment written in the box on the page. */
   const saveComment = useCallback(
     async (description: string, images: Blob[] = []) => {
       const s = stateRef.current;
@@ -186,8 +173,11 @@ export function Capture({
           .catch(failed);
         // 2. Right away, the comment box: it can no longer end up in the screenshot.
         await toPage(id, { type: 'pinpoint:select-stop' }).catch(() => {});
-        if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) === true)
-          composeTab.current = id;
+        if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) !== true) {
+          setError('Could not open the comment box on the page. Reload the page and try again.');
+          return setState({ step: 'idle' });
+        }
+        composeTab.current = id;
         // 3. The crop, while the reviewer starts typing.
         const shot = dataUrl
           ? cropShot(dataUrl, m.rect, m.context.viewport_width).catch(failed)
@@ -225,26 +215,9 @@ export function Capture({
       actions,
     );
 
-  if (state.step === 'commenting') {
-    return (
-      <>
-        {recordButton}
-        <CommentForm
-          shot={state.shot}
-          captureError={error}
-          onSave={async (description, images) => {
-            await saveComment(description, images);
-            closeComposer();
-          }}
-          onCancel={() => {
-            closeComposer();
-            setError(undefined);
-            setState({ step: 'idle' });
-          }}
-        />
-      </>
-    );
-  }
+  // The comment is written in the box floating on the page (MAS-75): the panel only keeps its
+  // actions meanwhile.
+  if (state.step === 'commenting') return <>{recordButton}</>;
 
   return (
     <section className="flex flex-col gap-2">
@@ -271,79 +244,5 @@ export function Capture({
         </p>
       )}
     </section>
-  );
-}
-
-function CommentForm({
-  shot,
-  captureError,
-  onSave,
-  onCancel,
-}: {
-  shot?: Shot;
-  captureError?: string;
-  onSave: (description: string, images: Blob[]) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [text, setText] = useState('');
-  const [error, setError] = useState<string>();
-  const box = useRef<HTMLTextAreaElement>(null);
-  const mentions = useMentions(useTeamMembers(), text, setText, box);
-  const imgs = useImageInput();
-
-  async function save() {
-    try {
-      await onSave(text.trim(), imgs.images);
-    } catch (e) {
-      // The text stays in the box, so nothing is lost.
-      setError(`Could not save the comment: ${(e as Error).message}`);
-    }
-  }
-
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      {shot && <Thumbnail image={shot.image_blob} alt="Screenshot of the selected element" />}
-      {captureError && (
-        <p role="alert" className="text-sm text-warning">
-          {captureError}
-        </p>
-      )}
-      {/* The drop area wraps the text field too: an image can be dropped before there is one. */}
-      <div className="flex flex-col gap-2" {...imgs.drop}>
-        {imgs.dragging && <DropArea />}
-        <PastedImages images={imgs.images} onRemove={imgs.remove} />
-        {imgs.error && <p className="text-sm text-danger">{imgs.error}</p>}
-        <TextField value={text} onChange={setText} autoFocus>
-          <Label>Comment</Label>
-          <TextArea
-            {...mentions.textarea}
-            onKeyDown={mentions.onKeyDown}
-            onPaste={imgs.onPaste}
-            placeholder="What is wrong, and what did you expect?"
-            rows={4}
-          />
-        </TextField>
-        {mentions.list}
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <Button type="submit" isDisabled={!text.trim()}>
-          Save comment
-        </Button>
-        <Button variant="secondary" onPress={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
   );
 }
