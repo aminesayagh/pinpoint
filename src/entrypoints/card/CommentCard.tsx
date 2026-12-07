@@ -7,10 +7,10 @@
 import { Ellipsis, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Button, Dropdown, Label, Tooltip } from '@heroui/react';
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { appear, CommentField, frameHeight } from '@/features/feedback/CommentField';
-import { useImageInput } from '@/features/feedback/PastedImages';
+import { PastedImages, useImageInput } from '@/features/feedback/PastedImages';
 import {
   addComment,
   deleteComment,
@@ -252,6 +252,7 @@ export function CommentCard({ id }: { id: string }) {
           )}
         </div>
         <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
+        <SavedImages commentId={x.id} />
       </motion.div>
     );
 
@@ -394,6 +395,18 @@ function Reply({
         // Esc empties the reply first; on an empty one, the card's Esc closes the card.
         onEscape={() => (text ? onChange('') : toPage('close'))}
       />
+    </div>
+  );
+}
+
+/** The images saved with a comment or an answer, under its text: shown, opened full screen. */
+function SavedImages({ commentId }: { commentId: string }) {
+  const images = useLive(() => listCommentImages(commentId), commentId).value;
+  const files = useMemo(() => images?.map((m) => m.file) ?? [], [images]);
+  if (!files.length) return null;
+  return (
+    <div className="pt-1 pl-[38px]">
+      <PastedImages images={files} onViewer={onViewer} />
     </div>
   );
 }
