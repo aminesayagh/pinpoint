@@ -17,7 +17,7 @@ import {
   type CommentView,
   type SessionView,
 } from '../../lib/db.ts';
-import { linkify, titleOf } from '../feedback/issue.ts';
+import { inProse, linkify, titleOf } from '../feedback/issue.ts';
 import { withMentions, type Member } from './mentions.ts';
 import { sendOrder, sizeLabel } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
@@ -97,7 +97,7 @@ export function issueDescription(
   members: Member[] = [],
 ) {
   const { metadata: m, element: e } = c;
-  const text = (t: string) => withMentions(linkify(t), members);
+  const text = (t: string) => inProse(linkify(t), (prose) => withMentions(prose, members));
   const page = c.page_title ? `[${c.page_title}](${c.page_url})` : c.page_url;
   // A board issue's title, written by anyone: shown as text, never read as Markdown.
   const sessionName = (

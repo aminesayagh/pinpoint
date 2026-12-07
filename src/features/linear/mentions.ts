@@ -32,14 +32,21 @@ export function matching(members: Member[], query: string, limit = 6) {
 /** Replaces the "@letters" typed with the member's "@username ", and gives the caret after it. */
 export function insertMention(text: string, at: { start: number }, caret: number, m: Member) {
   const before = `${text.slice(0, at.start)}@${m.displayName} `;
-  return { text: before + text.slice(caret).replace(/^ /, ''), caret: before.length };
+  // The rest of a word the caret was in belongs to the name being replaced.
+  const after = text
+    .slice(caret)
+    .replace(new RegExp(`^${WORD}*`, 'u'), '')
+    .replace(/^ /, '');
+  return { text: before + after, caret: before.length };
 }
 
 /** At sending: "@username" of a member becomes its profile link. Others stay as written. */
 export function withMentions(text: string, members: Member[]) {
   if (!members.length) return text;
   const urls = new Map(members.map((m) => [m.displayName.toLowerCase(), m.url]));
-  return text.replace(new RegExp(String.raw`(^|\s)@(${WORD}+)`, 'gu'), (all, pre, word) => {
+  // Only before a space, the end or sentence punctuation: Linear would read on into "'s" or "/".
+  const mention = new RegExp(String.raw`(^|\s)@(${WORD}+)(?=$|[\s,;:!?)])`, 'gu');
+  return text.replace(mention, (all, pre, word) => {
     // Sentence punctuation after the name isn't part of it.
     const name = (word as string).replace(/[._-]+$/, '');
     const url = urls.get(name.toLowerCase());

@@ -275,3 +275,25 @@ test("the parent issue is a folder: it takes neither the comments' priority nor 
   const body = linear.calls.find((c) => c.body?.includes('issueCreate'))!.body!;
   assert.doesNotMatch(body, /"priority"|"labelIds"/);
 });
+
+test('mentions become links in the prose only, never in code or in a link', async () => {
+  const { issueDescription } = await import('../src/features/linear/submit.ts');
+  const s = await db.createSession({ name: 'Mentions' });
+  await db.addComment({
+    session_id: s.id,
+    content: { text: 'Ask @sara. `npm i @sara` [ping @sara](https://x.io)' },
+    page_url: 'https://shop.test/a',
+    metadata: { viewport_width: 1280, viewport_height: 800 },
+  });
+  const [c] = await db.listComments(s.id);
+  const sara = {
+    id: '1',
+    name: 'Sara',
+    displayName: 'sara',
+    url: 'https://linear.app/w/profiles/sara',
+  };
+  assert.equal(
+    issueDescription(c!, s, undefined, undefined, [sara]).split('\n\n')[0],
+    'Ask https://linear.app/w/profiles/sara. `npm i @sara` [ping @sara](https://x.io)',
+  );
+});

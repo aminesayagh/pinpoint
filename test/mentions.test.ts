@@ -52,3 +52,12 @@ test('at sending, a member\'s "@username" becomes their profile link; others sta
     'https://linear.app/w/profiles/sara and https://linear.app/w/profiles/samir.h. Not @nobody, not me@sara.',
   );
 });
+
+test('a name followed by an apostrophe or a slash stays text; picking replaces the whole word', () => {
+  assert.equal(withMentions('@sara’s team, @sara/@omar', team), '@sara’s team, @sara/@omar');
+  assert.equal(withMentions("@sara's team", team), "@sara's team");
+  assert.deepEqual(insertMention('Ask @sara about', { start: 4 }, 7, samir), {
+    text: 'Ask @samir.h about',
+    caret: 13,
+  });
+});
