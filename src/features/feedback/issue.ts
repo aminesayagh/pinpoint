@@ -30,7 +30,8 @@ export function generatedTitle(
 export const linkify = (text: string) =>
   // Code (fenced or inline) is left as written: a link there would show its brackets.
   text
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    // Fenced code (``` or ~~~, closed or not), inline code and existing Markdown links.
+    .split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\n]*\))/)
     .map((part, i) =>
       i % 2
         ? part

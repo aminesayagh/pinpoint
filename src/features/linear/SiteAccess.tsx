@@ -26,8 +26,13 @@ export function SiteAccess({ children }: { children?: (allowed: boolean) => Reac
 
   useEffect(() => {
     let live = true;
-    const check = () =>
-      void hasSiteAccess(tab?.url).then((a) => live && setAccess({ url: tab?.url, allowed: a }));
+    let latest = 0; // only the last check counts: an older answer may come back later
+    const check = () => {
+      const n = ++latest;
+      void hasSiteAccess(tab?.url).then(
+        (a) => live && n === latest && setAccess({ url: tab?.url, allowed: a }),
+      );
+    };
     check();
     browser.permissions.onAdded.addListener(check);
     browser.permissions.onRemoved.addListener(check);

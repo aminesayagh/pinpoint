@@ -49,3 +49,13 @@ test('links: punctuation after them, a parenthesis before them, and code', () =>
   assert.equal(linkify('Run `open acme.test/help` now'), 'Run `open acme.test/help` now');
   assert.equal(linkify('```\nacme.test/help\n```'), '```\nacme.test/help\n```');
 });
+
+test('links already written in Markdown, and other code fences, are left alone', () => {
+  for (const t of [
+    'See [docs](acme.test/help)',
+    'See [acme.test/help](https://acme.test/help)',
+    '~~~\nacme.test/help\n~~~',
+    '```\nacme.test/help',
+  ])
+    assert.equal(linkify(t), t);
+});

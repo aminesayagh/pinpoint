@@ -52,8 +52,10 @@ export function createPins() {
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
       button.hidden = hidden || off;
       // On the top-right corner of the element, inside the window.
-      const left = Math.min(r.right - SIZE / 2, innerWidth - SIZE) - k * (SIZE + 2);
-      button.style.left = `${Math.max(left, 0)}px`;
+      // Side by side, leftward; rightward instead when the window's left edge is in the way.
+      const start = Math.min(r.right - SIZE / 2, innerWidth - SIZE);
+      const left = start - k * (SIZE + 2) >= 0 ? start - k * (SIZE + 2) : start + k * (SIZE + 2);
+      button.style.left = `${left}px`;
       button.style.top = `${Math.max(r.top - SIZE / 2, 0)}px`;
     }
     if (open) {

@@ -145,6 +145,14 @@ test('answers sit under their comment, and one can be made its own issue', async
   assert.ok(split.element?.selector, 'the parent had an element');
   const shot = await db.getMedia(a.id, db.MEDIA_TYPE.element_screenshot);
   assert.equal(await shot?.file.text(), 'png', 'and of the screenshot');
+  const kept = await db.getComment(c.id);
+  assert.deepEqual(
+    kept?.element,
+    split.element,
+    'copied, not moved: the comment keeps its element',
+  );
+  const own = await db.getMedia(c.id, db.MEDIA_TYPE.element_screenshot);
+  assert.equal(await own?.file.text(), 'png', 'and its screenshot');
   list = await db.listComments(s.id);
   assert.deepEqual(
     list.map((x) => [x.sequence_number, x.answers.length]),
