@@ -251,8 +251,9 @@ export function CommentCard({ id }: { id: string }) {
             </span>
           )}
         </div>
-        <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
+        {/* Above the text, as in the comment field: the images don't move when editing. */}
         <SavedImages commentId={x.id} />
+        <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
       </motion.div>
     );
 
@@ -405,7 +406,7 @@ function SavedImages({ commentId }: { commentId: string }) {
   const files = useMemo(() => images?.map((m) => m.file) ?? [], [images]);
   if (!files.length) return null;
   return (
-    <div className="pt-1 pl-[38px]">
+    <div className="pb-1 pl-[38px]">
       <PastedImages images={files} onViewer={onViewer} />
     </div>
   );
