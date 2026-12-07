@@ -5,6 +5,7 @@ import {
   confirmIssue,
   deleteCommentMedia,
   deleteInteractions,
+  deleteMedia,
   deleteSessionVideos,
   listSessionVideos,
   endIfAllSent,
@@ -225,11 +226,17 @@ export async function ensureParent(
  * ends. A failed attachment keeps the session open, to try again. No parent issue on the board
  * (sessions sent before MAS-206): the trail is forgotten. True if it ended.
  */
-export async function finishSession(token: string, sessionId: string) {
+export async function finishSession(
+  token: string,
+  sessionId: string,
+  /** Run first, only when the session does end: a recording still running stops (UC-51). */
+  stopRecording: () => Promise<unknown> = async () => {},
+) {
   const s = await getSession(sessionId);
   if (!s) return false;
   const parentId = s.parent?.external_id ? s.parent.id : undefined;
   return endIfAllSent(sessionId, async () => {
+    await stopRecording();
     if (!parentId) {
       await deleteSessionVideos(sessionId);
       return deleteInteractions(sessionId);
@@ -262,8 +269,9 @@ export async function sendVideos(
       },
       fetchImpl,
     );
+    // Each one as soon as it is attached: a retry after a failure never attaches it twice.
+    await deleteMedia(v.id);
   }
-  await deleteSessionVideos(session.id);
 }
 
 /**

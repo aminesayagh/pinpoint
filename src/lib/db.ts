@@ -613,9 +613,12 @@ export async function deleteInteractions(sessionId: string) {
 
 /** UC-51: a recording of the session's tab, kept here until the session is sent. */
 export async function addSessionVideo(sessionId: string, file: Blob) {
-  await (
-    await db()
-  ).put('media', {
+  const d = await db();
+  // A recording that ends after its session was deleted or sent has nowhere to go: dropped,
+  // rather than kept here for good.
+  const session = await d.get('sessions', sessionId);
+  if (!session || session.status === SESSION_STATUS.ended) return;
+  await d.put('media', {
     id: crypto.randomUUID(),
     session_id: sessionId,
     file,
@@ -627,6 +630,11 @@ export async function addSessionVideo(sessionId: string, file: Blob) {
 export async function listSessionVideos(sessionId: string) {
   const all = await (await db()).getAllFromIndex('media', 'session_id', sessionId);
   return all.filter((m) => m.type === MEDIA_TYPE.video);
+}
+
+export async function deleteMedia(id: string) {
+  await (await db()).delete('media', id);
+  changed();
 }
 
 export async function deleteSessionVideos(sessionId: string) {

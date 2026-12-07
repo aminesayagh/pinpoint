@@ -51,7 +51,7 @@ export function SendBar({
     if (!items.length || session.status === SESSION_STATUS.ended || !connected) return null;
     const retry = () =>
       void linearToken()
-        .then((t) => finishSession(t, session.id))
+        .then((t) => finishSession(t, session.id, () => stopRecording(session.id)))
         .then(
           () => setError(undefined),
           (e: Error) => setError(e.message),
@@ -137,12 +137,14 @@ export function SendScreen({
     }
   }
 
-  /** Once all is in Linear, the trail goes to the parent issue and the session ends (UC-10). */
-  // A recording still running stops first: its video goes with the session (UC-51).
+  /**
+   * Once all is in Linear, a recording still running stops, the trail and the videos go to the
+   * parent issue and the session ends (UC-10, UC-51). Not yet all sent: nothing stops.
+   */
   const finish = (token: string) =>
-    stopRecording(session.id)
-      .then(() => finishSession(token, session.id))
-      .catch((e: Error) => setError(e.message));
+    finishSession(token, session.id, () => stopRecording(session.id)).catch((e: Error) =>
+      setError(e.message),
+    );
 
   async function send() {
     if (!teamId) return;

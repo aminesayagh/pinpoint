@@ -3,7 +3,7 @@
 // (entrypoints/offscreen) and keeps it in step with the session: paused with it, and paused while
 // the tab shows a site the reviewer hasn't allowed.
 import { useEffect, useState } from 'react';
-import type { RecorderState, ToRecorder } from '@/lib/messages';
+import type { FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
 import { hasSiteAccess } from '@/lib/sites';
 
 const toRecorder = (m: ToRecorder) =>
@@ -15,15 +15,23 @@ export const recordingState = async () =>
 
 /** Stops the recording of this session, if one runs, and waits until its video is saved. */
 export async function stopRecording(sessionId: string) {
-  if ((await recordingState())?.sessionId === sessionId)
-    await toRecorder({ type: 'pinpoint:rec-stop' });
+  if ((await recordingState())?.sessionId !== sessionId) return;
+  const r = (await toRecorder({ type: 'pinpoint:rec-stop' })) as { error: string } | undefined;
+  if (r?.error) throw new Error(r.error);
 }
 
 async function startRecording(sessionId: string) {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) throw new Error('Open the page to record first.');
   // First, while the click still counts as the reviewer's gesture. The id lasts a few seconds.
-  const streamId = await browser.tabCapture.getMediaStreamId({ targetTabId: tab.id });
+  const streamId = await browser.tabCapture
+    .getMediaStreamId({ targetTabId: tab.id })
+    .catch((e: Error) => {
+      // Chrome may want the extension opened on this very tab first (untested from the panel).
+      throw /invoked/i.test(e.message)
+        ? new Error('click the Pinpoint icon in the toolbar on this tab, then Record again.')
+        : e;
+    });
   const contexts = await browser.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (!contexts.length)
     await browser.offscreen.createDocument({
@@ -57,6 +65,16 @@ export function useRecording(sessionId: string, paused: boolean) {
   useEffect(() => {
     void recordingState().then(setRec);
   }, []);
+  // It may end by itself: the tab closed, or Chrome's own "Stop sharing".
+  useEffect(() => {
+    const onEnded = (m: FromRecorder) => {
+      if (m?.type !== 'pinpoint:recording-ended') return;
+      setRec(undefined);
+      if (m.sessionId === sessionId && m.error) setError(m.error);
+    };
+    browser.runtime.onMessage.addListener(onEnded);
+    return () => browser.runtime.onMessage.removeListener(onEnded);
+  }, [sessionId]);
   useEffect(() => {
     if (!mine || mine.paused) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -80,7 +98,8 @@ export function useRecording(sessionId: string, paused: boolean) {
     return () => browser.tabs.onUpdated.removeListener(onUpdated);
   }, [mine, paused]);
 
-  const elapsed = mine ? mine.elapsed + (mine.paused ? 0 : now - mine.at) : 0;
+  // `now` ticks once a second: right after a start or a resume it can still be older than `at`.
+  const elapsed = mine ? mine.elapsed + (mine.paused ? 0 : Math.max(0, now - mine.at)) : 0;
   return {
     recording: !!mine,
     paused: !!mine?.paused,
@@ -99,7 +118,10 @@ export function useRecording(sessionId: string, paused: boolean) {
     },
     stop: () => {
       const ms = elapsed;
-      void stopRecording(sessionId).then(() => (setRec(undefined), setSavedMs(ms)));
+      stopRecording(sessionId).then(
+        () => (setRec(undefined), setSavedMs(ms)),
+        (e: Error) => (setRec(undefined), setError(e.message)),
+      );
     },
   };
 }

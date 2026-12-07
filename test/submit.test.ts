@@ -312,3 +312,25 @@ test('the tab recordings go to the parent issue, then are forgotten', async () =
   assert.match(attach!.body!, /"issueId":"parent-2".*"title":"Screen recording"/);
   assert.deepEqual(await db.listSessionVideos(s.id), []);
 });
+
+test('a failed upload keeps only the videos not yet attached, so none is attached twice', async () => {
+  const { sendVideos } = await import('../src/features/linear/submit.ts');
+  const s = await db.createSession({ name: 'Two recordings' });
+  await db.addSessionVideo(s.id, new Blob(['one']));
+  await db.addSessionVideo(s.id, new Blob(['two']));
+  let puts = 0;
+  const linear = fakeLinear(ok);
+  const secondFails = (async (url: string, init?: RequestInit) =>
+    url.startsWith('https://storage.test/') && ++puts === 2
+      ? new Response(null, { status: 500 })
+      : linear.fetchImpl(url, init)) as typeof fetch;
+  await assert.rejects(sendVideos('key', s, 'parent-3', secondFails));
+  assert.equal((await db.listSessionVideos(s.id)).length, 1, 'the first is attached and gone');
+});
+
+test('a recording that ends after its session was sent or deleted is not kept', async () => {
+  const s = await db.createSession({});
+  await db.deleteSession(s.id);
+  await db.addSessionVideo(s.id, new Blob(['late']));
+  assert.deepEqual(await db.listSessionVideos(s.id), []);
+});

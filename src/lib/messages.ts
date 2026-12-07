@@ -65,6 +65,9 @@ export type ToRecorder =
   | { type: 'pinpoint:rec-stop' } // answers once the video is saved
   | { type: 'pinpoint:rec-state' }; // answers with a RecorderState
 
+/** Recorder → side panel: the recording ended and its video is saved, or `error` says why not. */
+export type FromRecorder = { type: 'pinpoint:recording-ended'; sessionId: string; error?: string };
+
 export interface RecorderState {
   sessionId: string;
   tabId: number;

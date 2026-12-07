@@ -3,14 +3,36 @@ import {
   type ContextCommentRequest,
   type FromBackground,
 } from '@/lib/messages';
-import { syncContentScript } from '@/lib/sites';
-import { addInteraction } from '@/lib/db';
-import type { FromPage } from '@/lib/messages';
+import { hasSiteAccess, syncContentScript } from '@/lib/sites';
+import { addInteraction, getSession, SESSION_STATUS } from '@/lib/db';
+import type { FromPage, RecorderState, ToRecorder } from '@/lib/messages';
 
 export default defineBackground(() => {
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   browser.runtime.onMessage.addListener((m: FromPage) => {
     if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
+  });
+
+  // UC-51: a recording never covers a site the reviewer hasn't allowed, nor a session that isn't
+  // in progress, whether the side panel is open or not. Here, since only the background sees the
+  // tab change with the panel closed; the recorder pauses or resumes on its word.
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    if (!change.url) return;
+    void (async () => {
+      const rec = (await browser.runtime
+        .sendMessage({ type: 'pinpoint:rec-state' } satisfies ToRecorder)
+        .catch(() => undefined)) as RecorderState | undefined;
+      if (rec?.tabId !== tabId) return;
+      const session = await getSession(rec.sessionId);
+      const hold =
+        session?.status !== SESSION_STATUS.in_progress || !(await hasSiteAccess(change.url));
+      if (hold !== rec.paused)
+        await browser.runtime
+          .sendMessage({
+            type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume',
+          } satisfies ToRecorder)
+          .catch(() => {});
+    })();
   });
 
   // Clicking the toolbar icon opens the side panel.

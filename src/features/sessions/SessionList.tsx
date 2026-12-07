@@ -14,6 +14,7 @@ import {
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
+import { stopRecording } from '@/features/selection/useRecording';
 import { useDestination } from '@/features/linear/useDestination';
 import { ago } from '@/lib/time';
 import { getIssues, issueFilter, type BoardIssue } from '@/features/linear/api';
@@ -141,10 +142,13 @@ function Group({
                   unsent={counts && (c ? c.total - c.sent : 0)}
                   onCancel={() => setDeleting(undefined)}
                   onDelete={() =>
-                    void deleteSession(s.id).then(
-                      () => (setDeleting(undefined), setError(undefined)),
-                      (e: Error) => setError(`Could not delete: ${e.message}`),
-                    )
+                    // A recording of it stops first; its video is then dropped with it.
+                    void stopRecording(s.id)
+                      .then(() => deleteSession(s.id))
+                      .then(
+                        () => (setDeleting(undefined), setError(undefined)),
+                        (e: Error) => setError(`Could not delete: ${e.message}`),
+                      )
                   }
                 />
               )}
