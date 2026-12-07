@@ -21,6 +21,9 @@ export default defineConfig({
       'tabs',
       'contextMenus',
       'identity',
+      // Recording the session's tab (MAS-76): its stream, recorded in an offscreen document.
+      'tabCapture',
+      'offscreen',
     ],
     // Linear API, and the storage host Linear signs screenshot uploads for.
     host_permissions: ['https://api.linear.app/*', 'https://storage.googleapis.com/*'],

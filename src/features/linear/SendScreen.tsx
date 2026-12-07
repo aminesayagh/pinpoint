@@ -17,6 +17,7 @@ import { sendOrder } from '@/features/feedback/organize';
 import { getMembers, getTeams, type LinearError, type Team } from './api';
 import { connectLinear, linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
+import { stopRecording } from '@/features/selection/useRecording';
 import { ensureParent, finishSession, reconcile, sendBatch, type BatchResult } from './submit';
 
 type Step =
@@ -50,7 +51,7 @@ export function SendBar({
     if (!items.length || session.status === SESSION_STATUS.ended || !connected) return null;
     const retry = () =>
       void linearToken()
-        .then((t) => finishSession(t, session.id))
+        .then((t) => finishSession(t, session.id, () => stopRecording(session.id)))
         .then(
           () => setError(undefined),
           (e: Error) => setError(e.message),
@@ -136,9 +137,14 @@ export function SendScreen({
     }
   }
 
-  /** Once all is in Linear, the trail goes to the parent issue and the session ends (UC-10). */
+  /**
+   * Once all is in Linear, a recording still running stops, the trail and the videos go to the
+   * parent issue and the session ends (UC-10, UC-51). Not yet all sent: nothing stops.
+   */
   const finish = (token: string) =>
-    finishSession(token, session.id).catch((e: Error) => setError(e.message));
+    finishSession(token, session.id, () => stopRecording(session.id)).catch((e: Error) =>
+      setError(e.message),
+    );
 
   async function send() {
     if (!teamId) return;

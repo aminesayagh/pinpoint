@@ -13,6 +13,7 @@ import {
 import { reachPage } from '@/lib/sites';
 import { Thumbnail } from '@/features/feedback/Thumbnail';
 import { cropScreenshot, type ViewportRect } from './crop';
+import { useRecording } from './useRecording';
 
 // One action in a session: Add comment = select an element (click, or drag a box), then write.
 type State =
@@ -45,6 +46,7 @@ export function Capture({
   }, [paused]);
   const [state, setState] = useState<State>({ step: 'idle' });
   const [error, setError] = useState<string>();
+  const recording = useRecording(sessionId, paused);
   const selectingTab = useRef<number>(undefined);
   // The tab showing the floating comment box, and the capture it belongs to.
   const composeTab = useRef<number>(undefined);
@@ -217,15 +219,41 @@ export function Capture({
           </Button>
         </div>
       ) : (
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button isDisabled={!allowed || paused} onPress={() => void addComment()}>
             Add comment
           </Button>
-          {/* ponytail: recording comes with MAS-76; the button holds its place on the card. */}
-          <Button variant="secondary" isDisabled>
-            Record
-          </Button>
+          {recording.recording ? (
+            <>
+              <span role="status" className="flex items-center gap-1.5 text-sm">
+                <span
+                  className={`size-2 rounded-full ${recording.paused ? 'bg-default' : 'bg-danger'}`}
+                />
+                {recording.label}
+                {recording.paused && ' (paused)'}
+              </span>
+              <Button size="sm" variant="secondary" onPress={recording.stop}>
+                Stop
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="secondary"
+              isDisabled={!allowed || paused || recording.busy}
+              onPress={recording.start}
+            >
+              Record
+            </Button>
+          )}
         </div>
+      )}
+      {!recording.recording && recording.saved && (
+        <p className="text-sm text-success">{recording.saved}</p>
+      )}
+      {recording.error && (
+        <p role="alert" className="text-sm text-danger">
+          {recording.error}
+        </p>
       )}
       {state.step === 'idle' && state.saved && (
         <p className="text-sm text-success">Comment saved as draft.</p>

@@ -94,3 +94,23 @@ export interface ContextCommentRequest {
 
 /** Background → side panel, for the keyboard shortcut. */
 export type FromBackground = { type: 'pinpoint:shortcut-select' };
+
+/** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
+export type ToRecorder =
+  | { type: 'pinpoint:rec-start'; streamId: string; sessionId: string; tabId: number }
+  | { type: 'pinpoint:rec-pause' }
+  | { type: 'pinpoint:rec-resume' }
+  | { type: 'pinpoint:rec-stop' } // answers once the video is saved
+  | { type: 'pinpoint:rec-state' }; // answers with a RecorderState
+
+/** Recorder → side panel: the recording ended and its video is saved, or `error` says why not. */
+export type FromRecorder = { type: 'pinpoint:recording-ended'; sessionId: string; error?: string };
+
+export interface RecorderState {
+  sessionId: string;
+  tabId: number;
+  paused: boolean;
+  /** Recorded time, in ms, not counting pauses, at `at`. */
+  elapsed: number;
+  at: number;
+}
