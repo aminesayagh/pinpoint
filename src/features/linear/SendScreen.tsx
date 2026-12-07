@@ -17,6 +17,7 @@ import { sendOrder } from '@/features/feedback/organize';
 import { getMembers, getTeams, type LinearError, type Team } from './api';
 import { connectLinear, linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
+import { stopRecording } from '@/features/selection/useRecording';
 import { ensureParent, finishSession, reconcile, sendBatch, type BatchResult } from './submit';
 
 type Step =
@@ -137,8 +138,11 @@ export function SendScreen({
   }
 
   /** Once all is in Linear, the trail goes to the parent issue and the session ends (UC-10). */
+  // A recording still running stops first: its video goes with the session (UC-51).
   const finish = (token: string) =>
-    finishSession(token, session.id).catch((e: Error) => setError(e.message));
+    stopRecording(session.id)
+      .then(() => finishSession(token, session.id))
+      .catch((e: Error) => setError(e.message));
 
   async function send() {
     if (!teamId) return;

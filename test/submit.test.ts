@@ -297,3 +297,18 @@ test('mentions become links in the prose only, never in code or in a link', asyn
     'Ask https://linear.app/w/profiles/sara. `npm i @sara` [ping @sara](https://x.io)',
   );
 });
+
+test('the tab recordings go to the parent issue, then are forgotten', async () => {
+  const { sendVideos } = await import('../src/features/linear/submit.ts');
+  const s = await db.createSession({ name: 'Recorded' });
+  await db.addSessionVideo(s.id, new Blob(['webm'], { type: 'video/webm' }));
+  const linear = fakeLinear(ok);
+  await sendVideos('key', s, 'parent-2', linear.fetchImpl);
+  assert.ok(
+    linear.calls.some((c) => c.url.startsWith('https://storage.test/')),
+    'uploaded',
+  );
+  const attach = linear.calls.find((c) => c.body?.includes('attachmentCreate'));
+  assert.match(attach!.body!, /"issueId":"parent-2".*"title":"Screen recording"/);
+  assert.deepEqual(await db.listSessionVideos(s.id), []);
+});

@@ -5,6 +5,8 @@ import {
   confirmIssue,
   deleteCommentMedia,
   deleteInteractions,
+  deleteSessionVideos,
+  listSessionVideos,
   endIfAllSent,
   getSession,
   listInteractions,
@@ -228,11 +230,40 @@ export async function finishSession(token: string, sessionId: string) {
   if (!s) return false;
   const parentId = s.parent?.external_id ? s.parent.id : undefined;
   return endIfAllSent(sessionId, async () => {
-    if (!parentId) return deleteInteractions(sessionId);
+    if (!parentId) {
+      await deleteSessionVideos(sessionId);
+      return deleteInteractions(sessionId);
+    }
     await sendTrail(token, s, parentId).catch((e: Error) => {
       throw new Error(`The interaction trail couldn't be attached: ${e.message}`);
     });
+    await sendVideos(token, s, parentId).catch((e: Error) => {
+      throw new Error(`The recording couldn't be attached: ${e.message}`);
+    });
   });
+}
+
+/** UC-51: the session's tab recordings go to its parent issue, then are forgotten here. */
+export async function sendVideos(
+  token: string,
+  session: Pick<SessionView, 'id'>,
+  issueId: string,
+  fetchImpl: typeof fetch = fetch,
+) {
+  const videos = await listSessionVideos(session.id);
+  for (const [i, v] of videos.entries()) {
+    const n = videos.length > 1 ? ` ${i + 1}` : '';
+    const url = await uploadFile(token, v.file, `pinpoint-recording${n}.webm`, fetchImpl);
+    await gql(
+      token,
+      `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
+      {
+        input: { issueId, url, title: `Screen recording${n}`, subtitle: 'The review tab, as seen' },
+      },
+      fetchImpl,
+    );
+  }
+  await deleteSessionVideos(session.id);
 }
 
 /**
