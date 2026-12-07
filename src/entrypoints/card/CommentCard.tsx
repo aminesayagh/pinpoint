@@ -66,8 +66,13 @@ export function CommentCard({ id }: { id: string }) {
     const resize = new ResizeObserver(report);
     resize.observe(document.body);
     // The menu is drawn outside the card (a portal), so its arrival doesn't resize the body.
-    const added = new MutationObserver(() => requestAnimationFrame(report));
-    added.observe(document.body, { childList: true });
+    // Floating parts (menus, the emoji picker) don't resize the body: measure when they come, and
+    // again once their opening animation has ended.
+    const added = new MutationObserver(() => {
+      requestAnimationFrame(report);
+      setTimeout(report, 250);
+    });
+    added.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('focus', focusFirst);
     return () => {
       resize.disconnect();

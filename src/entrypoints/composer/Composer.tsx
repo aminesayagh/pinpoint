@@ -34,12 +34,19 @@ export function Composer() {
   useEffect(() => {
     const resize = new ResizeObserver(report);
     resize.observe(document.body);
+    // The emoji picker floats past the body: measure when it comes, and once it has opened.
+    const added = new MutationObserver(() => {
+      requestAnimationFrame(report);
+      setTimeout(report, 250);
+    });
+    added.observe(document.body, { childList: true, subtree: true });
     // The page focuses the frame once it loads: hand it on to the text.
     const focus = () => document.querySelector('textarea')?.focus();
     focus();
     window.addEventListener('focus', focus);
     return () => {
       resize.disconnect();
+      added.disconnect();
       window.removeEventListener('focus', focus);
     };
   }, [confirming]);

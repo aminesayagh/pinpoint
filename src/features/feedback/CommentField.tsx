@@ -70,11 +70,15 @@ export function CommentField({
   const open = variant === 'edit' || !!text || !!images?.images.length;
   const shadow = inCard ? '' : 'shadow-lg';
 
-  // Opening into the card draws the text field anew: keep the focus and the caret at the end.
+  // Opening into the card, or back to one line once emptied, draws the text field anew: keep the
+  // focus and the caret at the end. Not on the first drawing: an empty field keeps its place.
+  const drawn = useRef(false);
   useLayoutEffect(() => {
+    const first = !drawn.current;
+    drawn.current = true;
     const t = box.current;
     if (!t || document.activeElement === t) return;
-    if (variant === 'new' && !open) return; // an empty field keeps its place in the order
+    if (first && variant === 'new') return;
     t.focus();
     t.setSelectionRange(t.value.length, t.value.length);
   }, [open, variant]);
@@ -232,6 +236,14 @@ export function CommentField({
                   key="emoji"
                   data-slot={FLOATING}
                   className="absolute top-full left-0 z-20 mt-1 origin-top-left"
+                  // Esc in the picker (its search) closes the picker only, back to the text.
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Escape') return;
+                    e.stopPropagation();
+                    e.nativeEvent.stopImmediatePropagation();
+                    setEmoji(false);
+                    box.current?.focus();
+                  }}
                   {...appear}
                 >
                   <Emoji
@@ -296,7 +308,7 @@ function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
       columns={8}
       onEmojiSelect={({ emoji }) => onPick(emoji)}
       // Keep the caret in the text: the picker's own search takes the focus only when clicked.
-      className="isolate flex h-[300px] w-[296px] flex-col rounded-xl border border-slate-200 bg-white shadow-lg"
+      className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-slate-200 bg-white shadow-lg"
     >
       <EmojiPicker.Search
         placeholder="Search emoji"

@@ -3,7 +3,7 @@
 // frame (entrypoints/composer): keys typed in it never reach the page, so sites that grab typing
 // for their own field (ChatGPT does) cannot take it. This script draws the ring and places the frame.
 
-const WIDTH = 300;
+const WIDTH = 360; // room for the emoji picker under the field
 const GAP = 8;
 const PAD = 12; // room for the box's shadow inside the frame
 
