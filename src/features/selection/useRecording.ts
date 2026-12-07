@@ -1,7 +1,8 @@
 // The side panel's side of recording the session's tab (MAS-76, UC-51): it asks Chrome for the
 // tab's stream id (a click on Record is the user gesture Chrome requires), opens the recorder
-// (entrypoints/offscreen) and keeps it in step with the session: paused with it, and paused while
-// the tab shows a site the reviewer hasn't allowed.
+// (entrypoints/offscreen) and keeps it in step with the session: paused while it isn't the one
+// shown, and while the tab shows a site the reviewer hasn't allowed. One button starts it, pauses
+// it and resumes it (MAS-229); sending the session stops it.
 import { useEffect, useState } from 'react';
 import type { FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
 import { hasSiteAccess } from '@/lib/sites';
@@ -56,7 +57,6 @@ const minutes = (ms: number) => {
 
 export function useRecording(sessionId: string, paused: boolean) {
   const [rec, setRec] = useState<RecorderState>();
-  const [savedMs, setSavedMs] = useState<number>();
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string>();
   const mine = rec?.sessionId === sessionId ? rec : undefined;
@@ -87,7 +87,7 @@ export function useRecording(sessionId: string, paused: boolean) {
     const sync = async () => {
       const tab = await browser.tabs.get(mine.tabId).catch(() => undefined);
       const hold = paused || !tab?.url || !(await hasSiteAccess(tab.url));
-      if (hold === mine.paused) return;
+      if (mine.held || hold === mine.paused) return; // the reviewer's own pause stays
       const next = await toRecorder({ type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume' });
       setRec(next as RecorderState | undefined);
     };
@@ -100,28 +100,24 @@ export function useRecording(sessionId: string, paused: boolean) {
 
   // `now` ticks once a second: right after a start or a resume it can still be older than `at`.
   const elapsed = mine ? mine.elapsed + (mine.paused ? 0 : Math.max(0, now - mine.at)) : 0;
+  const byReviewer = (type: 'pinpoint:rec-pause' | 'pinpoint:rec-resume') =>
+    void toRecorder({ type, byReviewer: true }).then((r) => setRec(r as RecorderState | undefined));
   return {
     recording: !!mine,
     paused: !!mine?.paused,
-    label: mine && `Recording · ${minutes(elapsed)}`,
-    saved:
-      savedMs !== undefined && `Recording saved · ${Math.max(1, Math.round(savedMs / 60000))} min`,
+    /** Paused from the button: the button resumes it. */
+    held: !!mine?.held,
+    time: minutes(elapsed),
     error,
     // Someone else's recording (another session) blocks a new one: one tab at a time.
     busy: !!rec && !mine,
     start: () => {
       setError(undefined);
-      setSavedMs(undefined);
       startRecording(sessionId).then(setRec, (e: Error) =>
         setError(`Could not record: ${e.message}`),
       );
     },
-    stop: () => {
-      const ms = elapsed;
-      stopRecording(sessionId).then(
-        () => (setRec(undefined), setSavedMs(ms)),
-        (e: Error) => (setRec(undefined), setError(e.message)),
-      );
-    },
+    pause: () => byReviewer('pinpoint:rec-pause'),
+    resume: () => byReviewer('pinpoint:rec-resume'),
   };
 }

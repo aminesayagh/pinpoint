@@ -15,6 +15,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const s = session.value;
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
+  // The header's right side, where the session's actions show (header.session).
+  const [actions, setActions] = useState<HTMLElement | null>(null);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.error && session.value === undefined && items.value !== undefined;
@@ -56,6 +58,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           `Ended · ${sent ? 'sent ' : ''}${ago(s.ended_at)}`
         }
         onBack={onBack}
+        action={<div ref={setActions} className="flex items-center gap-1" />}
       />
       {error && (
         <p role="alert" className="text-sm text-danger">
@@ -69,6 +72,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
               sessionId={id}
               allowed={allowed}
               paused={s.status !== SESSION_STATUS.in_progress}
+              actions={actions}
             />
           )}
         </SiteAccess>

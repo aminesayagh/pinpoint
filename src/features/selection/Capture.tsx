@@ -7,6 +7,7 @@ import {
   useImageInput,
 } from '@/features/feedback/PastedImages';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
@@ -19,6 +20,7 @@ import {
 import { reachPage } from '@/lib/sites';
 import { Thumbnail } from '@/features/feedback/Thumbnail';
 import { cropScreenshot, type ViewportRect } from './crop';
+import { RecordButton } from './RecordButton';
 import { useRecording } from './useRecording';
 
 // One action in a session: Add comment = select an element (click, or drag a box), then write.
@@ -41,10 +43,13 @@ export function Capture({
   sessionId,
   allowed,
   paused = false,
+  actions,
 }: {
   sessionId: string;
   allowed: boolean;
   paused?: boolean;
+  /** Where the header keeps the session's actions: the record button goes there. */
+  actions?: HTMLElement | null;
 }) {
   const pausedRef = useRef(paused);
   useEffect(() => {
@@ -198,21 +203,29 @@ export function Capture({
     return () => browser.runtime.onMessage.removeListener(onMessage);
   }, [addComment, saveComment]);
 
+  // In the header whatever the step: a recording goes on while a comment is written.
+  const recordButton =
+    actions &&
+    createPortal(<RecordButton recording={recording} isDisabled={!allowed || paused} />, actions);
+
   if (state.step === 'commenting') {
     return (
-      <CommentForm
-        shot={state.shot}
-        captureError={error}
-        onSave={async (description, images) => {
-          await saveComment(description, images);
-          closeComposer();
-        }}
-        onCancel={() => {
-          closeComposer();
-          setError(undefined);
-          setState({ step: 'idle' });
-        }}
-      />
+      <>
+        {recordButton}
+        <CommentForm
+          shot={state.shot}
+          captureError={error}
+          onSave={async (description, images) => {
+            await saveComment(description, images);
+            closeComposer();
+          }}
+          onCancel={() => {
+            closeComposer();
+            setError(undefined);
+            setState({ step: 'idle' });
+          }}
+        />
+      </>
     );
   }
 
@@ -230,33 +243,9 @@ export function Capture({
           <Button isDisabled={!allowed || paused} onPress={() => void addComment()}>
             Add comment
           </Button>
-          {recording.recording ? (
-            <>
-              <span role="status" className="flex items-center gap-1.5 text-sm">
-                <span
-                  className={`size-2 rounded-full ${recording.paused ? 'bg-default' : 'bg-danger'}`}
-                />
-                {recording.label}
-                {recording.paused && ' (paused)'}
-              </span>
-              <Button size="sm" variant="secondary" onPress={recording.stop}>
-                Stop
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="secondary"
-              isDisabled={!allowed || paused || recording.busy}
-              onPress={recording.start}
-            >
-              Record
-            </Button>
-          )}
         </div>
       )}
-      {!recording.recording && recording.saved && (
-        <p className="text-sm text-success">{recording.saved}</p>
-      )}
+      {recordButton}
       {recording.error && (
         <p role="alert" className="text-sm text-danger">
           {recording.error}

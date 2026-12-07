@@ -62,7 +62,8 @@ export default defineBackground(() => {
       const session = await getSession(rec.sessionId);
       const hold =
         session?.status !== SESSION_STATUS.in_progress || !(await hasSiteAccess(change.url));
-      if (hold !== rec.paused)
+      // A pause of the reviewer's own stays: only they resume it.
+      if (!rec.held && hold !== rec.paused)
         await browser.runtime
           .sendMessage({
             type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume',

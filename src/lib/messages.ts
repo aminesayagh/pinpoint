@@ -104,8 +104,9 @@ export type FromBackground = { type: 'pinpoint:shortcut-select' };
 /** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
 export type ToRecorder =
   | { type: 'pinpoint:rec-start'; streamId: string; sessionId: string; tabId: number }
-  | { type: 'pinpoint:rec-pause' }
-  | { type: 'pinpoint:rec-resume' }
+  /** `byReviewer`: their own pause, from the record button; only they resume it (UC-51). */
+  | { type: 'pinpoint:rec-pause'; byReviewer?: boolean }
+  | { type: 'pinpoint:rec-resume'; byReviewer?: boolean }
   | { type: 'pinpoint:rec-stop' } // answers once the video is saved
   | { type: 'pinpoint:rec-state' }; // answers with a RecorderState
 
@@ -116,6 +117,8 @@ export interface RecorderState {
   sessionId: string;
   tabId: number;
   paused: boolean;
+  /** Paused by the reviewer: a site allowed again, or the session shown again, doesn't resume it. */
+  held: boolean;
   /** Recorded time, in ms, not counting pauses, at `at`. */
   elapsed: number;
   at: number;
