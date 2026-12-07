@@ -86,19 +86,15 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       )}
       {s.status !== SESSION_STATUS.ended && (
         <SiteAccess>
-          {(allowed) =>
-            s.status === SESSION_STATUS.in_progress ? (
-              <Capture sessionId={id} allowed={allowed} />
-            ) : (
-              // Paused: the actions wait for Resume, in the header.
-              <div className="flex gap-2">
-                <Button isDisabled>Add comment</Button>
-                <Button variant="secondary" isDisabled>
-                  Record
-                </Button>
-              </div>
-            )
-          }
+          {(allowed) => (
+            // Mounted while paused too: a selection or a comment box open on the page keeps
+            // working. New ones wait for Resume, in the header.
+            <Capture
+              sessionId={id}
+              allowed={allowed}
+              paused={s.status !== SESSION_STATUS.in_progress}
+            />
+          )}
         </SiteAccess>
       )}
       {items.value && <SendToLinear session={s} items={items.value} />}
