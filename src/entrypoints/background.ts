@@ -4,8 +4,26 @@ import {
   type FromBackground,
 } from '@/lib/messages';
 import { hasSiteAccess, syncContentScript } from '@/lib/sites';
-import { addInteraction, addSessionLog, getSession, LOG_LEVEL, SESSION_STATUS } from '@/lib/db';
+import {
+  addInteraction,
+  addSessionLog,
+  DB_CHANGED,
+  getSession,
+  listSessions,
+  LOG_LEVEL,
+  SESSION_STATUS,
+} from '@/lib/db';
 import type { FromPage, RecorderState, ToRecorder } from '@/lib/messages';
+
+const MENU = 'pinpoint-comment';
+const menuTitle = (session: boolean) =>
+  session ? 'Comment with Pinpoint' : 'Start a review session with Pinpoint';
+const inProgress = async () =>
+  (await listSessions()).some((s) => s.status === SESSION_STATUS.in_progress);
+const syncMenu = async () => {
+  const title = menuTitle(await inProgress().catch(() => false));
+  await browser.contextMenus.update(MENU, { title }).catch(() => {}); // not created yet
+};
 
 export default defineBackground(() => {
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
@@ -54,22 +72,30 @@ export default defineBackground(() => {
   });
   browser.runtime.onInstalled.addListener(() => {
     void syncContentScript();
-    void browser.contextMenus.removeAll().then(() =>
-      browser.contextMenus.create({
-        id: 'pinpoint-comment',
-        title: 'Comment with Pinpoint',
-        contexts: ['all'],
-      }),
-    );
+    void browser.contextMenus
+      .removeAll()
+      .then(() =>
+        browser.contextMenus.create({ id: MENU, title: menuTitle(false), contexts: ['all'] }),
+      )
+      .then(syncMenu);
+  });
+  // The menu says what it will do: comment while a session is in progress, start one otherwise.
+  void syncMenu();
+  browser.storage.session.onChanged.addListener((changes) => {
+    if (changes[DB_CHANGED]) void syncMenu();
   });
 
-  // Right-click › Comment with Pinpoint: open the panel (only allowed right now, in the click),
-  // then ask it to start selecting. A comment always starts with the reviewer's own selection.
+  // Right-click › Pinpoint: open the panel (only allowed right now, in the click). With a session
+  // in progress, it then starts selecting: a comment always starts with the reviewer's own
+  // selection. Without one, the panel opens on its sessions, to start one.
   browser.contextMenus.onClicked.addListener((info, tab) => {
-    if (info.menuItemId !== 'pinpoint-comment' || !tab?.windowId) return;
+    if (info.menuItemId !== MENU || !tab?.windowId) return;
     void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-    const request: ContextCommentRequest = { at: Date.now() };
-    void browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+    void inProgress().then((yes) => {
+      if (!yes) return;
+      const request: ContextCommentRequest = { at: Date.now() };
+      return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+    });
   });
 
   // Alt+Shift+S: open the side panel and ask it to start selecting in the current tab.

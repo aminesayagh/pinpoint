@@ -247,9 +247,19 @@ const channel =
 channel?.addEventListener('message', () => listeners.forEach((l) => l()));
 // Node (tests) would otherwise stay alive on the open channel.
 (channel as { unref?: () => void } | undefined)?.unref?.();
+/**
+ * Also in the session storage, whose change wakes the background (a broadcast doesn't): the
+ * right-click menu follows whether a session is in progress.
+ */
+export const DB_CHANGED = 'pinpoint_db_changed';
 function changed() {
   listeners.forEach((l) => l());
   channel?.postMessage('changed');
+  // Through globalThis: the tests run without a browser.
+  const session = (
+    globalThis as { chrome?: { storage?: { session?: { set(v: object): Promise<void> } } } }
+  ).chrome?.storage?.session;
+  void session?.set({ [DB_CHANGED]: Date.now() }).catch(() => {});
 }
 export function onChange(listener: () => void) {
   listeners.add(listener);
