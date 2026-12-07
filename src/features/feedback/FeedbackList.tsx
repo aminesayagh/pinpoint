@@ -101,7 +101,14 @@ function usePins(items: CommentView[], tab?: Tab) {
 }
 
 /** The comments of a session (UC-26 to UC-30). Read only: a comment is changed from its pin. */
-export function FeedbackList({ items }: { items: CommentView[] }) {
+export function FeedbackList({
+  items,
+  onActions,
+}: {
+  items: CommentView[];
+  /** The place for the session's +, after the filter. */
+  onActions?: (el: HTMLElement | null) => void;
+}) {
   const [group, setGroup] = useState<GroupBy>('page');
   const [sort, setSort] = useState<SortBy>('position');
   const tab = useActivePage();
@@ -138,15 +145,16 @@ export function FeedbackList({ items }: { items: CommentView[] }) {
   return (
     <section className="flex flex-col gap-3 text-sm">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold">Comments</h2>
+        <h2 className="mr-auto font-semibold">Comments</h2>
         {items.length > 0 && (
           <Arrange group={group} sort={sort} onGroup={setGroup} onSort={setSort} />
         )}
+        <div ref={onActions} className="flex items-center" />
       </div>
       {!items.length ? (
-        // Only before the first comment; the + is in the header (MAS-230).
+        // Only before the first comment; + is just above, after "Comments" (MAS-230).
         <p className="text-muted">
-          No comments yet. Press + at the top, then click what needs a change on the page.
+          No comments yet. Press +, then drag over what needs a change on the page.
         </p>
       ) : (
         groupComments(items, group, sort).map((g) => (

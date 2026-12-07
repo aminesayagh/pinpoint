@@ -18,6 +18,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const [sending, setSending] = useState(false);
   // The header's right side, where the session's actions show (header.session).
   const [actions, setActions] = useState<HTMLElement | null>(null);
+  // After the comments' filter, where + shows.
+  const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.error && session.value === undefined && items.value !== undefined;
@@ -83,11 +85,12 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
               allowed={allowed}
               paused={s.status !== SESSION_STATUS.in_progress}
               actions={actions}
+              addSlot={addSlot}
             />
           )}
         </SiteAccess>
       )}
-      {items.value && <FeedbackList items={items.value} />}
+      {items.value && <FeedbackList items={items.value} onActions={setAddSlot} />}
       {items.value && (
         <SessionFooter session={s} items={items.value} onSend={() => setSending(true)} />
       )}

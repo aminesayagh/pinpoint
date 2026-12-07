@@ -38,12 +38,15 @@ export function Capture({
   allowed,
   paused = false,
   actions,
+  addSlot,
 }: {
   sessionId: string;
   allowed: boolean;
   paused?: boolean;
   /** Where the header keeps the session's actions: the record button goes there. */
   actions?: HTMLElement | null;
+  /** Next to the comments' filter: + goes there. */
+  addSlot?: HTMLElement | null;
 }) {
   const [state, setState] = useState<State>({ step: 'idle' });
   const [error, setError] = useState<string>();
@@ -189,28 +192,32 @@ export function Capture({
     return () => browser.runtime.onMessage.removeListener(onMessage);
   }, [addComment, saveComment]);
 
-  // In the header whatever the step: + (UC-11), and a recording that goes on while a comment is
-  // written (MAS-229, MAS-230).
-  const recordButton =
-    actions &&
-    createPortal(
-      <>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          aria-label="Add a comment"
-          isDisabled={!allowed || paused || state.step !== 'idle'}
-          onPress={() => void addComment()}
-        >
-          <Plus size={16} />
-        </Button>
-        {RECORDING_ENABLED && (
-          <RecordButton recording={recording} isDisabled={!allowed || paused} />
+  // Whatever the step: + next to the comments' filter (UC-11), and, in the header, a recording
+  // that goes on while a comment is written (MAS-229).
+  const recordButton = (
+    <>
+      {addSlot &&
+        createPortal(
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label="Add a comment"
+            isDisabled={!allowed || paused || state.step !== 'idle'}
+            onPress={() => void addComment()}
+          >
+            <Plus size={16} />
+          </Button>,
+          addSlot,
         )}
-      </>,
-      actions,
-    );
+      {RECORDING_ENABLED &&
+        actions &&
+        createPortal(
+          <RecordButton recording={recording} isDisabled={!allowed || paused} />,
+          actions,
+        )}
+    </>
+  );
 
   // The comment is written in the box floating on the page (MAS-75): the panel only keeps its
   // actions meanwhile.
