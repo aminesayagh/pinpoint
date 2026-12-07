@@ -48,6 +48,10 @@ export function Capture({
   /** Next to the comments' filter: + goes there. */
   addSlot?: HTMLElement | null;
 }) {
+  const pausedRef = useRef(paused);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
   const [state, setState] = useState<State>({ step: 'idle' });
   const [error, setError] = useState<string>();
   const recording = useRecording(sessionId, paused);
@@ -60,6 +64,22 @@ export function Capture({
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    const gone = (tabId: number) => {
+      if (tabId !== composeTab.current) return;
+      composeTab.current = undefined;
+      setState({ step: 'idle' });
+    };
+    const onUpdated = (tabId: number, change: { url?: string; status?: string }) =>
+      (change.url || change.status === 'loading') && gone(tabId);
+    browser.tabs.onUpdated.addListener(onUpdated);
+    browser.tabs.onRemoved.addListener(gone);
+    return () => {
+      browser.tabs.onUpdated.removeListener(onUpdated);
+      browser.tabs.onRemoved.removeListener(gone);
+    };
+  }, []);
 
   // Unmounted (the session ended or was left): the box on the page would save into nothing.
   useEffect(
@@ -117,7 +137,9 @@ export function Capture({
     const take = async () => {
       const stored = await browser.storage.session.get(CONTEXT_COMMENT_KEY);
       const request = stored[CONTEXT_COMMENT_KEY] as ContextCommentRequest | undefined;
-      if (!request) return;
+      // Not for a session that isn't the one in progress (another window's panel takes it), nor
+      // while a comment is being selected or written: that one would be lost.
+      if (!request || pausedRef.current || stateRef.current.step !== 'idle') return;
       await browser.storage.session.remove(CONTEXT_COMMENT_KEY);
       // Same as Add comment: the reviewer selects first, the comment comes after.
       if (Date.now() - request.at < 15_000) void addComment();
@@ -151,7 +173,10 @@ export function Capture({
         }
         return void Promise.all((m.images ?? []).map(fromDataUrl))
           .then((images) => saveComment(m.text, images))
-          .catch((e: Error) => setError(`Could not save the comment: ${(e as Error).message}`));
+          .catch((e: Error) => {
+            setError(`Could not save the comment: ${(e as Error).message}`);
+            setState({ step: 'idle' });
+          });
       }
       if (!sender.tab?.id || sender.tab.id !== selectingTab.current) return;
       selectingTab.current = undefined;
@@ -221,7 +246,17 @@ export function Capture({
 
   // The comment is written in the box floating on the page (MAS-75): the panel only keeps its
   // actions meanwhile.
-  if (state.step === 'commenting') return <>{recordButton}</>;
+  if (state.step === 'commenting')
+    return (
+      <>
+        {recordButton}
+        {error && (
+          <p role="alert" className="text-sm text-warning">
+            {error}
+          </p>
+        )}
+      </>
+    );
   // Nothing to say: no empty block under the header (its actions are in the header).
   if (state.step !== 'selecting' && !recording.error && !error) return <>{recordButton}</>;
 

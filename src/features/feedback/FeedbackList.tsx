@@ -132,13 +132,28 @@ export function FeedbackList({
   }
 
   useEffect(() => {
-    if (!pending || !tab || pageOf(pending) !== tab.page) return;
-    // The pins are drawn once the page has loaded, then checked again a moment later.
-    const t = setTimeout(() => {
-      if (pending.element) reveal(pending, tab.id);
-      setPending(undefined);
-    }, 1800);
-    return () => clearTimeout(t);
+    if (!pending) return;
+    // Gives up after a while: a page that redirected elsewhere never shows the pin.
+    const giveUp = setTimeout(() => setPending(undefined), 15_000);
+    if (!tab || pageOf(pending) !== tab.page || !pending.element) return () => clearTimeout(giveUp);
+    // Tried until the page has loaded and drawn its pins: a slow page takes a few seconds.
+    let tries = 0;
+    const t = setInterval(() => {
+      void browser.tabs
+        .sendMessage(tab.id, { type: 'pinpoint:reveal', id: pending.id })
+        .then(
+          (found: boolean) => found,
+          () => false,
+        )
+        .then((found) => {
+          if (found || ++tries >= 12) {
+            clearInterval(t);
+            setPending(undefined);
+            if (!found) recheck();
+          }
+        });
+    }, 800);
+    return () => (clearTimeout(giveUp), clearInterval(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once the tab shows its page
   }, [pending, tab]);
 

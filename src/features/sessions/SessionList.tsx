@@ -12,15 +12,15 @@ import { useLive } from '@/lib/useLive';
 import { stopRecording } from '@/features/selection/useRecording';
 import { ago } from '@/lib/time';
 
-/**
- * Until it has a name, a session shows a suggestion, never saved: the page it was first commented
- * on, or when it started. The reviewer names it from its footer.
- */
 /** The title of the page commented first, among a session's comments. */
 export const firstPage = (items: { sequence_number: number; page_title?: string }[]) =>
   [...items].sort((a, b) => a.sequence_number - b.sequence_number)[0]?.page_title?.trim() ||
   undefined;
 
+/**
+ * Until it has a name, a session shows a suggestion: the page it was first commented on, or when
+ * it started. It isn't saved: sending offers it as the name, to keep or change.
+ */
 export function suggestedName(s: SessionView, firstPage?: string) {
   if (firstPage) return `${firstPage} review`;
   const at = new Date(s.created_at);

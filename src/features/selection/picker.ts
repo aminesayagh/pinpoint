@@ -118,6 +118,8 @@ export function createPicker(send: (m: FromPage) => void) {
   let lastSelected: Element | undefined;
   let lastPoint: { dx: number; dy: number } | undefined;
   let lastArea: { dx: number; dy: number; width: number; height: number } | undefined;
+  /** The rectangle as it was on screen when chosen: kept if the page replaces the element. */
+  let lastBox: ViewportRect | undefined;
 
   /** `box`: the dragged rectangle, which is the screenshot; without one, the element is. */
   function select(el: Element, box?: ViewportRect) {
@@ -127,6 +129,7 @@ export function createPicker(send: (m: FromPage) => void) {
     lastArea = box
       ? { dx: box.x - r.left, dy: box.y - r.top, width: box.width, height: box.height }
       : { dx: 0, dy: 0, width: r.width, height: r.height };
+    lastBox = box ?? { x: r.left, y: r.top, width: r.width, height: r.height };
     // Clicked: the screenshot is the element, brought fully on screen when it fits.
     const fits = r.width <= window.innerWidth && r.height <= window.innerHeight;
     const cut =
@@ -138,7 +141,7 @@ export function createPicker(send: (m: FromPage) => void) {
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         setTimeout(() => {
-          send({ type: 'pinpoint:selected', context: pageContext(el), rect: area()! });
+          send({ type: 'pinpoint:selected', context: pageContext(el), rect: area() ?? lastBox! });
         }, 100),
       ),
     );
@@ -169,7 +172,8 @@ export function createPicker(send: (m: FromPage) => void) {
 
   /** The captured rectangle, now: where the ring goes around it. */
   function area(): ViewportRect | undefined {
-    if (!lastSelected?.isConnected || !lastArea) return;
+    // A page that re-renders may replace the element: the rectangle stays where it was drawn.
+    if (!lastSelected?.isConnected || !lastArea) return lastBox;
     const r = lastSelected.getBoundingClientRect();
     const { dx, dy, width, height } = lastArea;
     return { x: r.left + dx, y: r.top + dy, width, height };

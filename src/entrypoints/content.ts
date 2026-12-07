@@ -78,12 +78,12 @@ export default defineContentScript({
       }
       if (m.type === 'pinpoint:compose') {
         pins.hide(false);
-        const el = picker.selected();
-        if (!el?.isConnected) return void reply(false);
-        // The ring goes around the captured rectangle, not the element behind it.
+        // The ring goes around the captured rectangle, not the element behind it; the box opens
+        // even if the page replaced that element meanwhile.
+        if (!picker.area()) return void reply(false);
         composer.open(() => {
-          const a = picker.area();
-          return a ? new DOMRect(a.x, a.y, a.width, a.height) : el.getBoundingClientRect();
+          const a = picker.area()!;
+          return new DOMRect(a.x, a.y, a.width, a.height);
         }, picker.point);
       }
       if (m.type === 'pinpoint:compose-close') {
