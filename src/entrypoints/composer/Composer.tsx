@@ -106,11 +106,13 @@ export function Composer() {
         </div>
       </div>
       {mentions.list && <div className="ml-8">{mentions.list}</div>}
-      {text && !mentions.list && (
-        <p className="ml-[34px] text-xs text-slate-500">
-          Enter saves · Shift+Enter adds a line · Esc cancels
-        </p>
-      )}
+      {/* Its place is kept from the start: showing it once typing starts must not move the box. */}
+      <p
+        aria-hidden={!text}
+        className={`ml-[34px] text-xs text-slate-500 ${text && !mentions.list ? '' : 'invisible'}`}
+      >
+        Enter saves · Shift+Enter adds a line · Esc cancels
+      </p>
     </div>
   );
 }

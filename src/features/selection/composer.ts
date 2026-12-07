@@ -18,7 +18,11 @@ export function createComposer() {
   const hush = (e: Event) => e.stopImmediatePropagation();
   const FOCUS_EVENTS = ['blur', 'focusout'] as const;
 
-  function open(target: () => DOMRect) {
+  /**
+   * `point`: where the cursor was when the element was chosen. The box opens there, so it is on
+   * screen even for a tall element; without it, next to the element.
+   */
+  function open(target: () => DOMRect, point?: () => { x: number; y: number } | undefined) {
     close();
     const layer = document.createElement('pinpoint-composer');
     host = layer;
@@ -59,7 +63,7 @@ export function createComposer() {
     window.addEventListener('message', onMessage);
     for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
 
-    // Below the element, above it when there is no room, always inside the window.
+    // Below the cursor (or the element), above it when there is no room, always inside the window.
     const place = () => {
       const r = target();
       // A ring just outside the element, visible on any element color.
@@ -70,12 +74,20 @@ export function createComposer() {
         height: `${r.height + 6}px`,
       });
       const h = box.offsetHeight - 2 * PAD;
-      const below = r.bottom + GAP;
-      const above = r.top - GAP - h;
+      const p = point?.();
+      // The cursor, kept inside the window: the element may reach past it.
+      const at = p && {
+        x: Math.min(Math.max(p.x, 0), innerWidth),
+        y: Math.min(Math.max(p.y, 0), innerHeight),
+      };
+      const below = (at ? at.y : r.bottom) + GAP;
+      const above = (at ? at.y : r.top) - GAP - h;
       const fitsBelow = below + h <= innerHeight;
       const top = fitsBelow ? below : above >= 0 ? above : Math.max(GAP, innerHeight - h - GAP);
       box.classList.toggle('above', !fitsBelow && above >= 0);
-      const left = Math.max(GAP, Math.min(Math.max(GAP, r.left), innerWidth - WIDTH - GAP));
+      // The box's pin (on its left) next to the cursor.
+      const x = at ? at.x - 12 : r.left;
+      const left = Math.max(GAP, Math.min(Math.max(GAP, x), innerWidth - WIDTH - GAP));
       Object.assign(box.style, { top: `${top - PAD}px`, left: `${left - PAD}px` });
       frame = requestAnimationFrame(place); // follows scrolling and layout changes
     };
