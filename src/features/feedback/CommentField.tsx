@@ -10,6 +10,7 @@ import { EmojiPicker } from 'frimousse';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { highlightMentions, useMentions, useTeamMembers } from '@/features/linear/useMentions';
+import { emoticonAt } from './emoticons';
 import { DropArea, IMAGE_TYPES, PastedImages, useImageInput } from './PastedImages';
 
 /**
@@ -129,7 +130,15 @@ export function CommentField({
         aria-label={variant === 'edit' ? 'Edit the comment' : placeholder}
         placeholder={placeholder}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          const t = e.target;
+          // Only while typing: deleting back to a ":)" leaves it as it is.
+          const typed = t.value.length > text.length;
+          const swap = typed ? emoticonAt(t.value, t.selectionStart) : undefined;
+          if (!swap) return setText(t.value);
+          setText(swap.text);
+          requestAnimationFrame(() => t.setSelectionRange(swap.caret, swap.caret));
+        }}
         onPaste={images?.onPaste}
         onScroll={(e) =>
           backdrop.current && (backdrop.current.scrollTop = e.currentTarget.scrollTop)
