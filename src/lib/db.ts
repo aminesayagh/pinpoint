@@ -11,8 +11,9 @@ export interface Session {
   /** Its own copy of the reviewer's configuration, made at the start (UC-124). */
   configuration_id: string;
   /**
-   * The parent issue, whose title is the session's name (UC-06, MAS-213): recorded when the
-   * session is named, confirmed by the board at sending. Unset while the session has no name.
+   * The parent issue, whose title is the session's name (UC-06, MAS-213). Either a board issue
+   * picked at the start (UC-93, already on the board), or one recorded when the session is named
+   * and confirmed by the board at sending. Unset while the session has no name.
    */
   parent_issue_id?: string;
   status: SessionStatus;
@@ -355,7 +356,14 @@ export async function deleteSession(id: string) {
     for (const key of await tx.objectStore(store).index('session_id').getAllKeys(id))
       await tx.objectStore(store).delete(key);
   const session = await tx.objectStore('sessions').get(id);
-  if (session?.parent_issue_id) await issues.delete(session.parent_issue_id);
+  // A board issue picked for several sessions is shared: it stays while another one uses it.
+  const parentId = session?.parent_issue_id;
+  if (parentId) {
+    const shared = (await tx.objectStore('sessions').getAll()).some(
+      (o) => o.id !== id && o.parent_issue_id === parentId,
+    );
+    if (!shared) await issues.delete(parentId);
+  }
   await tx.objectStore('sessions').delete(id);
   await tx.done;
   if (session) await deleteConfiguration(session.configuration_id);

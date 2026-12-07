@@ -146,7 +146,9 @@ function NewSession({
   const board = useBoard();
   const config = useConfiguration();
   const [issueId, setIssueId] = useState('');
-  const [issues, setIssues] = useState<BoardIssue[]>();
+  // Kept with the filter they were listed for: after a change, the old list is never offered.
+  const [listed, setListed] = useState<{ key: string; issues: BoardIssue[] }>();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const destination = useDestination(config?.teamId, config?.projectId);
   const { ask, dialog } = useSwitch();
@@ -164,7 +166,7 @@ function NewSession({
     linearToken()
       .then((t) => getIssues(t, filter))
       .then(
-        (list) => live && setIssues(list),
+        (list) => live && setListed({ key: filterKey, issues: list }),
         (e: Error) => live && setError(`Could not list the issues: ${e.message}`),
       );
     return () => void (live = false);
@@ -183,8 +185,11 @@ function NewSession({
     );
   }
 
+  const issues = listed?.key === filterKey ? listed.issues : undefined;
   const picked = issues?.find((i) => i.id === issueId);
   async function start() {
+    if (busy) return; // one session per click
+    setBusy(true);
     try {
       const s = await createSession({
         parent: picked && {
@@ -198,6 +203,8 @@ function NewSession({
       onCreated(s.id);
     } catch (e) {
       setError(`Could not save the session: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -222,7 +229,7 @@ function NewSession({
       {dialog}
       {error && <p className="text-sm text-danger">{error}</p>}
       <ButtonGroup className="self-start">
-        <Button type="submit">
+        <Button type="submit" isDisabled={busy}>
           {picked ? `Start reviewing ${picked.identifier}` : 'Start review'}
         </Button>
         <Tooltip delay={300}>
