@@ -611,13 +611,14 @@ export async function deleteInteractions(sessionId: string) {
   await tx.done;
 }
 
-/** At most this many console entries per session, each cut at MAX_LOG_TEXT characters. */
+/** Console entries kept per session; past it, only errors, up to twice as many in all. */
 export const MAX_LOGS = 2000;
 const MAX_LOG_TEXT = 2000;
 
 /**
  * UC-50: a console entry of a reviewed page goes to the session in progress; none in progress
- * (paused, or no session), it's dropped. Past MAX_LOGS, only errors are still kept.
+ * (paused, or no session), it's dropped. Past MAX_LOGS only errors are kept, and past twice that
+ * nothing: a page that throws in a loop can't fill the browser, nor make the file too big to send.
  */
 export async function addSessionLog(
   entry: Pick<SessionLog, 'level' | 'message' | 'page_url' | 'logged_at'>,
@@ -629,7 +630,8 @@ export async function addSessionLog(
   if (!s) return tx.done;
   const store = tx.objectStore('session_logs');
   const count = await store.index('session_id').count(s.id);
-  if (count >= MAX_LOGS && entry.level !== LOG_LEVEL.error) return tx.done;
+  if (count >= 2 * MAX_LOGS || (count >= MAX_LOGS && entry.level !== LOG_LEVEL.error))
+    return tx.done;
   await store.add({
     ...entry,
     message: entry.message.slice(0, MAX_LOG_TEXT),
@@ -643,6 +645,13 @@ export async function addSessionLog(
 export async function listSessionLogs(sessionId: string) {
   const all = await (await db()).getAllFromIndex('session_logs', 'session_id', sessionId);
   return all.sort((a, b) => a.logged_at.localeCompare(b.logged_at));
+}
+
+/** Only these: entries added meanwhile stay. */
+export async function deleteLogs(ids: string[]) {
+  const tx = (await db()).transaction('session_logs', 'readwrite');
+  for (const id of ids) await tx.store.delete(id);
+  await tx.done;
 }
 
 export async function deleteSessionLogs(sessionId: string) {

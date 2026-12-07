@@ -16,8 +16,8 @@ export default defineBackground(() => {
       void addSessionLog({
         level: LOG_LEVEL[m.entry.level],
         message: m.entry.message,
-        page_url: m.page_url,
-        logged_at: m.entry.at,
+        page_url: m.entry.page_url,
+        logged_at: m.at,
       }).catch(() => {});
   });
 

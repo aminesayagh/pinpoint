@@ -44,13 +44,43 @@ export type FromPage =
   | { type: 'pinpoint:compose-cancel' }
   /** One step of the interaction trail (UC-108), kept by the background. */
   | { type: 'pinpoint:step'; page: PageState; step?: Step }
-  | { type: 'pinpoint:log'; entry: ConsoleEntry; page_url: string };
+  /** `at`: set by the content script, never by the page (its clock may be faked). */
+  | { type: 'pinpoint:log'; entry: ConsoleEntry; at: string };
 
 /** A console entry of the reviewed page (entrypoints/console.ts, UC-50). */
 export interface ConsoleEntry {
   level: 'debug' | 'log' | 'info' | 'warn' | 'error';
   message: string;
-  at: string;
+  page_url: string;
+}
+/** The page's world → the content script: an entry as JSON text, on this document event. */
+export const CONSOLE_EVENT = 'pinpoint-console-entry';
+/** The content script → the page's world: it listens, entries held so far can come. */
+export const CONSOLE_READY = 'pinpoint-console-ready';
+export const MAX_LOG_TEXT = 2000;
+const LEVELS = new Set(['debug', 'log', 'info', 'warn', 'error']);
+
+/**
+ * An entry as the page sent it, checked: the page's own scripts can send one too. Anything that
+ * isn't a known level with text and a web address is dropped.
+ */
+export function readConsoleEntry(detail: unknown): ConsoleEntry | undefined {
+  if (typeof detail !== 'string' || detail.length > MAX_LOG_TEXT * 4) return;
+  let e: Partial<Record<keyof ConsoleEntry, unknown>>;
+  try {
+    e = JSON.parse(detail);
+  } catch {
+    return;
+  }
+  const { level, message, page_url } = e ?? {};
+  if (typeof level !== 'string' || !LEVELS.has(level)) return;
+  if (typeof message !== 'string' || typeof page_url !== 'string' || !/^https?:/.test(page_url))
+    return;
+  return {
+    level: level as ConsoleEntry['level'],
+    message: message.slice(0, MAX_LOG_TEXT),
+    page_url,
+  };
 }
 
 /**

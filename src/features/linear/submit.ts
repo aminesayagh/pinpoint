@@ -5,6 +5,7 @@ import {
   confirmIssue,
   deleteCommentMedia,
   deleteInteractions,
+  deleteLogs,
   deleteSessionLogs,
   listSessionLogs,
   LOG_LEVEL,
@@ -129,7 +130,7 @@ export function issueDescription(
           .slice(-MAX_ERRORS)
           .map((x) => x.message.split('\n')[0])
           .join('\n'),
-      )}${errors.length > MAX_ERRORS ? `\n\nThe last ${MAX_ERRORS}; all are in the parent issue's console log.` : ''}`,
+      )}${errors.length > MAX_ERRORS ? `\n\nThe last ${MAX_ERRORS}.` : ''}`,
   ].filter(Boolean);
   return [
     text(c.content.text),
@@ -289,7 +290,8 @@ export async function sendConsole(
     },
     fetchImpl,
   );
-  await deleteSessionLogs(session.id);
+  // Only those sent: entries printed during the upload stay for the next try.
+  await deleteLogs(logs.map((l) => l.id));
 }
 
 /**
