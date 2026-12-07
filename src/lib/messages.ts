@@ -33,6 +33,11 @@ export interface Pin {
   id: string;
   n: number;
   selector: string;
+  /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
+  text?: string;
+  created_at?: string;
+  /** The connected person (MAS-221), the comments' author. */
+  author?: { name: string; avatar_url?: string };
 }
 
 /** Content script → side panel. */

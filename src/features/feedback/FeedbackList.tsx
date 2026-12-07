@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { CommentView } from '@/lib/db';
+import { getUser, type CommentView } from '@/lib/db';
+import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
 import {
   groupComments,
@@ -49,16 +50,21 @@ function useActivePage() {
  * its element may only exist at that size.
  */
 function usePins(items: CommentView[], tab?: Tab) {
+  const user = useLive(getUser).value;
   const [answer, setAnswer] = useState<{ tab: Tab; ids: Set<string> }>();
   const [asked, ask] = useState(0);
   useEffect(() => {
     if (!tab) return;
     const here = items.filter((c) => c.element && pageOf(c) === tab.page);
     let live = true;
+    const author = user && { name: user.name, avatar_url: user.avatar_url };
     const pins = here.map((c) => ({
       id: c.id,
       n: c.sequence_number,
       selector: c.element!.selector,
+      text: c.content.text.split('\n')[0],
+      created_at: c.created_at,
+      author,
     }));
     const check = () =>
       browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins }).then(
@@ -81,7 +87,7 @@ function usePins(items: CommentView[], tab?: Tab) {
       clearTimeout(later);
       void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins: [] }).catch(() => {});
     };
-  }, [items, tab, asked]);
+  }, [items, tab, asked, user]);
   const gone = answer && answer.tab === tab ? answer.ids : new Set<string>();
   return { gone, recheck: () => ask((n) => n + 1) };
 }
