@@ -79,10 +79,7 @@ export function SessionFooter({
           <NameField session={session} connected={connected} onError={setError} />
         )}
         <ButtonGroup className="shrink-0">
-          <Button
-            isDisabled={!connected || (!drafts && !unsure)}
-            onPress={onSend}
-          >
+          <Button isDisabled={!connected || (!drafts && !unsure)} onPress={onSend}>
             {drafts || !unsure ? 'Send' : 'Check'}
           </Button>
           <SettingsMenu onAction={onSettings} />
