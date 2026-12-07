@@ -106,6 +106,34 @@ export function FeedbackList({ items }: { items: CommentView[] }) {
   const [sort, setSort] = useState<SortBy>('position');
   const tab = useActivePage();
   const { gone, recheck } = usePins(items, tab);
+  // A comment of another page: that page opens in the tab, then its pin opens once drawn.
+  const [pending, setPending] = useState<CommentView>();
+
+  const reveal = (c: CommentView, tabId: number) =>
+    void browser.tabs
+      .sendMessage(tabId, { type: 'pinpoint:reveal', id: c.id })
+      .then((found: boolean) => found || recheck(), recheck);
+
+  function open(c: CommentView) {
+    if (tab && pageOf(c) === tab.page) {
+      if (c.element && !gone.has(c.id)) reveal(c, tab.id);
+      return;
+    }
+    if (!c.page_url) return;
+    setPending(c);
+    void browser.tabs.update(tab?.id, { url: c.page_url }).catch(() => setPending(undefined));
+  }
+
+  useEffect(() => {
+    if (!pending || !tab || pageOf(pending) !== tab.page) return;
+    // The pins are drawn once the page has loaded, then checked again a moment later.
+    const t = setTimeout(() => {
+      if (pending.element) reveal(pending, tab.id);
+      setPending(undefined);
+    }, 1800);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the tab shows its page
+  }, [pending, tab]);
 
   return (
     <section className="flex flex-col gap-3 text-sm">
@@ -128,7 +156,6 @@ export function FeedbackList({ items }: { items: CommentView[] }) {
             </h3>
             <ul className="flex flex-col gap-2">
               {g.items.map((c) => {
-                const here = tab && pageOf(c) === tab.page;
                 return (
                   <Row
                     key={c.id}
@@ -137,17 +164,7 @@ export function FeedbackList({ items }: { items: CommentView[] }) {
                     title={c.content.text.split('\n')[0] ?? ''}
                     // Grouped by page, the group says it; by size, the page tells them apart.
                     detail={group === 'page' ? undefined : pageTitle(c)}
-                    onReveal={
-                      here && c.element && !gone.has(c.id)
-                        ? () =>
-                            void browser.tabs
-                              .sendMessage(tab.id, {
-                                type: 'pinpoint:reveal',
-                                id: c.id,
-                              })
-                              .then((found: boolean) => found || recheck(), recheck)
-                        : undefined
-                    }
+                    onOpen={() => open(c)}
                   />
                 );
               })}
@@ -207,46 +224,38 @@ function Arrange({
   );
 }
 
-/** A row on the active page scrolls to its pin and opens it; a row on another page does nothing. */
+/** A row opens its comment: on the page shown, its pin scrolls into view and opens; on another page, that page opens first. */
 function Row({
   comment: c,
   title,
   detail,
-  onReveal,
+  onOpen,
 }: {
   comment: CommentView;
   title: string;
   detail?: string;
-  onReveal?: () => void;
+  onOpen: () => void;
 }) {
-  const body = (
-    <>
-      <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">
-          {c.sequence_number} · {title}
-        </span>
-        <span className="block truncate text-xs text-muted">
-          {detail && `${detail} · `}
-          {ago(c.created_at)}
-        </span>
-      </span>
-    </>
-  );
   return (
-    <li className="flex flex-col gap-1 rounded-lg border border-default p-2">
-      {onReveal ? (
+    <li className="flex flex-col gap-1 rounded-lg border border-default p-2 hover:bg-default/40">
+      <div className="flex items-center gap-3">
+        {/* Its own button: it opens the screenshot full size. */}
+        <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
         <button
           type="button"
-          className="flex items-center gap-3 text-left"
-          aria-label={`Show comment ${c.sequence_number} on the page: ${title}`}
-          onClick={onReveal}
+          className="min-w-0 flex-1 cursor-pointer text-left"
+          aria-label={`Show comment ${c.sequence_number} on its page: ${title}`}
+          onClick={onOpen}
         >
-          {body}
+          <span className="block truncate">
+            {c.sequence_number} · {title}
+          </span>
+          <span className="block truncate text-xs text-muted">
+            {detail && `${detail} · `}
+            {ago(c.created_at)}
+          </span>
         </button>
-      ) : (
-        <div className="flex items-center gap-3">{body}</div>
-      )}
+      </div>
       {(c.status === 'unconfirmed' || c.issue?.url) && (
         <span className="flex flex-wrap gap-2 pl-13 text-xs">
           {c.status === 'unconfirmed' && (
