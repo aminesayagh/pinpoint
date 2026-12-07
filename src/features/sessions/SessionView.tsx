@@ -1,4 +1,5 @@
 import { Header } from '@/components/Header';
+import type { SettingsKey } from '@/components/SettingsMenu';
 import { ago } from '@/lib/time';
 import { useEffect, useState } from 'react';
 import { SESSION_STATUS, getSession, listComments, setSessionStatus } from '@/lib/db';
@@ -9,7 +10,15 @@ import { Capture } from '@/features/selection/Capture';
 import { SiteAccess } from '@/features/linear/SiteAccess';
 import { SessionFooter } from './SessionFooter';
 
-export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
+export function SessionView({
+  id,
+  onBack,
+  onSettings,
+}: {
+  id: string;
+  onBack: () => void;
+  onSettings: (key: SettingsKey) => void;
+}) {
   const session = useLive(() => getSession(id), id);
   const items = useLive(() => listComments(id), id);
   const s = session.value;
@@ -79,7 +88,12 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       )}
       {items.value && <FeedbackList items={items.value} />}
       {items.value && (
-        <SessionFooter session={s} items={items.value} onSend={() => setSending(true)} />
+        <SessionFooter
+          session={s}
+          items={items.value}
+          onSend={() => setSending(true)}
+          onSettings={onSettings}
+        />
       )}
     </div>
   );

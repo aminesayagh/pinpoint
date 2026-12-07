@@ -1,7 +1,7 @@
-import { Settings } from 'lucide-react';
-import { Button, ButtonGroup, Dropdown, Label } from '@heroui/react';
+import { Button, ButtonGroup } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { Header } from '@/components/Header';
+import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { LinearSettings, type FileRequest } from '@/features/linear/LinearSettings';
 import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
@@ -12,7 +12,7 @@ import { useLive } from '@/lib/useLive';
 type SettingsTab = 'issues' | 'account';
 type View =
   | { name: 'sessions' }
-  | { name: 'settings'; tab: SettingsTab; file?: FileRequest }
+  | { name: 'settings'; tab: SettingsTab; file?: FileRequest; from?: string }
   | { name: 'session'; id: string };
 
 const SETTINGS_TITLE: Record<SettingsTab, string> = { issues: 'Issues', account: 'Account' };
@@ -66,21 +66,26 @@ export default function App() {
     }
   }
 
-  const menu = (key: string) =>
-    setView(
-      key === 'account'
-        ? { name: 'settings', tab: 'account' }
-        : key === 'export' || key === 'import'
-          ? { name: 'settings', tab: 'issues', file: { kind: key, at: Date.now() } }
-          : { name: 'settings', tab: 'issues' },
-    );
+  // From the list or from a session: Back returns there.
+  const openSettings = (key: SettingsKey, from?: string) =>
+    setView({
+      name: 'settings',
+      tab: key === 'account' ? 'account' : 'issues',
+      file: key === 'export' || key === 'import' ? { kind: key, at: Date.now() } : undefined,
+      from,
+    });
 
   return (
     // Chrome already titles the panel "Pinpoint": the list has no header of its own (MAS-215).
     <main className="flex min-h-dvh flex-col gap-4 p-1">
       {view?.name === 'settings' && (
         <>
-          <Header title={SETTINGS_TITLE[view.tab]} onBack={() => setView({ name: 'sessions' })} />
+          <Header
+            title={SETTINGS_TITLE[view.tab]}
+            onBack={() =>
+              setView(view.from ? { name: 'session', id: view.from } : { name: 'sessions' })
+            }
+          />
           <LinearSettings tab={view.tab} file={view.file} />
         </>
       )}
@@ -97,34 +102,18 @@ export default function App() {
               <Button isDisabled={starting} onPress={() => void start()}>
                 Start session
               </Button>
-              <Dropdown>
-                <Button isIconOnly aria-label="Settings">
-                  <ButtonGroup.Separator />
-                  <Settings size={16} />
-                </Button>
-                <Dropdown.Popover placement="top start">
-                  <Dropdown.Menu onAction={(k) => menu(String(k))}>
-                    <Dropdown.Item id="issues" textValue="Manage issues">
-                      <Label>Manage issues</Label>
-                    </Dropdown.Item>
-                    <Dropdown.Item id="account" textValue="Manage account">
-                      <Label>Manage account</Label>
-                    </Dropdown.Item>
-                    <Dropdown.Item id="export" textValue="Export settings">
-                      <Label>Export settings</Label>
-                    </Dropdown.Item>
-                    <Dropdown.Item id="import" textValue="Import settings">
-                      <Label>Import settings</Label>
-                    </Dropdown.Item>
-                  </Dropdown.Menu>
-                </Dropdown.Popover>
-              </Dropdown>
+              <SettingsMenu onAction={(k) => openSettings(k)} />
             </ButtonGroup>
           </footer>
         </>
       )}
       {view?.name === 'session' && (
-        <SessionView key={view.id} id={view.id} onBack={() => backFrom(view.id)} />
+        <SessionView
+          key={view.id}
+          id={view.id}
+          onBack={() => backFrom(view.id)}
+          onSettings={(k) => openSettings(k, view.id)}
+        />
       )}
     </main>
   );

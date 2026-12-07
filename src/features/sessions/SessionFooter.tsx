@@ -1,4 +1,5 @@
-import { Button, ComboBox, Input, ListBox } from '@heroui/react';
+import { Button, ButtonGroup, ComboBox, Input, ListBox } from '@heroui/react';
+import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { useEffect, useState } from 'react';
 import {
   renameSession,
@@ -26,10 +27,12 @@ export function SessionFooter({
   session,
   items,
   onSend,
+  onSettings,
 }: {
   session: SessionView;
   items: CommentView[];
   onSend: () => void;
+  onSettings: (key: SettingsKey) => void;
 }) {
   const connected = !!useBoard()?.connected;
   const [error, setError] = useState<string>();
@@ -75,13 +78,15 @@ export function SessionFooter({
         ) : (
           <NameField session={session} connected={connected} onError={setError} />
         )}
-        <Button
-          isDisabled={!connected || (!drafts && !unsure)}
-          variant={drafts ? 'primary' : 'secondary'}
-          onPress={onSend}
-        >
-          {drafts || !unsure ? 'Send' : 'Check'}
-        </Button>
+        <ButtonGroup className="shrink-0">
+          <Button
+            isDisabled={!connected || (!drafts && !unsure)}
+            onPress={onSend}
+          >
+            {drafts || !unsure ? 'Send' : 'Check'}
+          </Button>
+          <SettingsMenu onAction={onSettings} />
+        </ButtonGroup>
       </div>
     </footer>
   );
