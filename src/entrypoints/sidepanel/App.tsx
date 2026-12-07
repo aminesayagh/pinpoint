@@ -1,16 +1,18 @@
 import { Settings } from 'lucide-react';
-import { Button } from '@heroui/react';
+import { Button, Dropdown, Label } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { Header } from '@/components/Header';
-import logo from '@/assets/logo.svg';
 import { LinearSettings } from '@/features/linear/LinearSettings';
-import { SiteAccess } from '@/features/linear/SiteAccess';
 import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
 import { useTabPause } from '@/features/sessions/useTabPause';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
 
-type View = { name: 'sessions' | 'settings' } | { name: 'session'; id: string };
+type SettingsTab = 'issues' | 'account';
+type View =
+  { name: 'sessions' } | { name: 'settings'; tab: SettingsTab } | { name: 'session'; id: string };
+
+const SETTINGS_TITLE: Record<SettingsTab, string> = { issues: 'Issues', account: 'Account' };
 
 export default function App() {
   const [view, setView] = useState<View>();
@@ -27,46 +29,52 @@ export default function App() {
     );
   }, []);
 
+  const openSettings = (tab: SettingsTab = 'issues') => setView({ name: 'settings', tab });
+
   return (
-    <main className="flex flex-col gap-4 p-4">
-      {view?.name === 'sessions' && (
-        <Header
-          title={
-            <>
-              <img src={logo} alt="" className="size-5" />
-              Pinpoint
-            </>
-          }
-          action={
-            <Button
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              aria-label="Settings"
-              onPress={() => setView({ name: 'settings' })}
-            >
-              <Settings size={16} />
-            </Button>
-          }
-        />
-      )}
+    // Chrome already titles the panel "Pinpoint": the list has no header of its own (MAS-215).
+    <main className="flex min-h-dvh flex-col gap-4 p-4">
       {view?.name === 'settings' && (
-        <Header title="Settings" onBack={() => setView({ name: 'sessions' })} />
+        <>
+          <Header title={SETTINGS_TITLE[view.tab]} onBack={() => setView({ name: 'sessions' })} />
+          <LinearSettings tab={view.tab} />
+        </>
       )}
       {view?.name === 'sessions' && (
-        <SessionList
-          onOpen={(id) => setView({ name: 'session', id })}
-          onSettings={() => setView({ name: 'settings' })}
-        />
+        <>
+          <SessionList
+            onOpen={(id) => setView({ name: 'session', id })}
+            onSettings={() => openSettings('issues')}
+          />
+          <footer className="sticky bottom-0 -mx-4 -mb-4 mt-auto border-t border-default bg-surface px-4 py-2">
+            <Dropdown>
+              <Button size="sm" variant="ghost">
+                <Settings size={16} />
+                Settings
+              </Button>
+              <Dropdown.Popover placement="top start">
+                <Dropdown.Menu
+                  disabledKeys={['how']}
+                  onAction={(k) => openSettings(k === 'account' ? 'account' : 'issues')}
+                >
+                  <Dropdown.Item id="issues" textValue="Manage issues">
+                    <Label>Manage issues</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="account" textValue="Manage account">
+                    <Label>Manage account</Label>
+                  </Dropdown.Item>
+                  {/* ponytail: a guided tour comes later; the place is kept. */}
+                  <Dropdown.Item id="how" textValue="Show me how">
+                    <Label>Show me how</Label>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          </footer>
+        </>
       )}
       {view?.name === 'session' && (
         <SessionView id={view.id} onBack={() => setView({ name: 'sessions' })} />
-      )}
-      {view?.name === 'settings' && (
-        <>
-          <LinearSettings />
-          <SiteAccess />
-        </>
       )}
     </main>
   );
