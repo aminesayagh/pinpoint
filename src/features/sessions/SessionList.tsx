@@ -210,7 +210,7 @@ function NewSession({
     );
   }
 
-  const issues = listed?.key === filterKey ? listed.issues : undefined;
+  const issues = listed && listed.key === filterKey ? listed.issues : undefined;
   const picked = issues?.find((i) => i.id === issueId);
   async function start() {
     if (busy) return; // one session per click
