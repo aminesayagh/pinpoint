@@ -84,7 +84,8 @@ export function PastedImages({
   onViewer,
 }: {
   images: Blob[];
-  onRemove: (i: number) => void;
+  /** Unset: the images are only shown (a saved comment), with no ×. */
+  onRemove?: (i: number) => void;
   /** The viewer opened or closed: a small frame needs the whole window while it shows. */
   onViewer?: (open: boolean) => void;
 }) {
@@ -133,14 +134,16 @@ export function PastedImages({
               >
                 <img src={url} alt="" className="size-full object-cover" />
               </button>
-              <button
-                type="button"
-                aria-label={`Remove image ${i + 1}`}
-                className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
-                onClick={() => onRemove(i)}
-              >
-                <X size={12} />
-              </button>
+              {onRemove && (
+                <button
+                  type="button"
+                  aria-label={`Remove image ${i + 1}`}
+                  className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
+                  onClick={() => onRemove(i)}
+                >
+                  <X size={12} />
+                </button>
+              )}
             </li>
           );
         })}

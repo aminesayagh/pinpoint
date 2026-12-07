@@ -3,7 +3,7 @@
 // frame (entrypoints/composer): keys typed in it never reach the page, so sites that grab typing
 // for their own field (ChatGPT does) cannot take it. This script draws the ring and places the frame.
 
-const WIDTH = 300;
+const WIDTH = 360; // room for the emoji picker under the field
 const GAP = 8;
 const PAD = 12; // room for the box's shadow inside the frame
 
@@ -59,8 +59,16 @@ export function createComposer() {
       const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
       if (m === 'close') return close();
       // The image viewer: the frame takes the whole window while it shows, then goes back.
-      if (m === 'full' || m === 'fit') full = m === 'full';
-      else if (m?.size) size = m.size;
+      if (m === 'full' || m === 'fit') {
+        // Where the box stood, for it to stay there inside the full-window frame.
+        const r = box.getBoundingClientRect();
+        const at =
+          m === 'full' && !full
+            ? { x: r.left, y: r.top, width: r.width }
+            : { x: 0, y: 0, width: 0 };
+        box.contentWindow?.postMessage({ pinpointOffset: at }, '*');
+        full = m === 'full';
+      } else if (m?.size && !full) size = m.size; // measured while full, it counts the offset
       box.style.height = full ? '100vh' : `${size}px`;
     };
     window.addEventListener('message', onMessage);

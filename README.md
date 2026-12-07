@@ -23,6 +23,17 @@ Developer mode, click **Load unpacked** and choose `.output/chrome-mv3`.
 | `pnpm typecheck` / `pnpm lint` / `pnpm format` | TypeScript, ESLint, Prettier               |
 | `pnpm check`                                   | Type check, lint, tests and build together |
 
+## Performance
+
+- **React Scan** runs in `pnpm dev` only: each React component is outlined as it renders, in the
+  side panel, the comment box and the comment card. Gray outlines are renders that changed
+  nothing. Its toolbar shows why a component rendered. The built extension doesn't include it.
+- **React DevTools Profiler** (the React Developer Tools Chrome extension) records how long each
+  render takes. Open DevTools on the side panel (right-click › Inspect), or on a card or comment
+  box frame, then the Profiler tab.
+- **Chrome's Performance tab** on the reviewed page shows the cost of Pinpoint's pins and comment
+  box there, which aren't React.
+
 ## Stack
 
 pnpm, TypeScript, [WXT](https://wxt.dev) (Manifest V3), React, HeroUI v3, Tailwind CSS v4.

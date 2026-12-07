@@ -5,7 +5,12 @@
 import { Button } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FromPage } from '@/lib/messages';
-import { CommentField, frameHeight } from '@/features/feedback/CommentField';
+import {
+  CommentField,
+  frameHeight,
+  viewerFrame,
+  watchFloating,
+} from '@/features/feedback/CommentField';
 import { toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
 
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
@@ -34,12 +39,15 @@ export function Composer() {
   useEffect(() => {
     const resize = new ResizeObserver(report);
     resize.observe(document.body);
+    // The emoji picker floats past the body: measure when it comes, and once it has opened.
+    const stopFloating = watchFloating(report);
     // The page focuses the frame once it loads: hand it on to the text.
     const focus = () => document.querySelector('textarea')?.focus();
     focus();
     window.addEventListener('focus', focus);
     return () => {
       resize.disconnect();
+      stopFloating();
       window.removeEventListener('focus', focus);
     };
   }, [confirming]);
@@ -99,7 +107,7 @@ export function Composer() {
           images={imgs}
           onSubmit={submit}
           onEscape={cancel}
-          onViewer={(open) => toPage(open ? 'full' : 'fit')}
+          onViewer={viewerFrame}
         />
       </div>
       {error && (

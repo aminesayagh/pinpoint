@@ -1,10 +1,18 @@
 import tailwindcss from '@tailwindcss/vite';
+import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
 
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
-  vite: () => ({ plugins: [tailwindcss()] }),
+  vite: (env) => ({
+    plugins: [tailwindcss()],
+    // React Scan is a development tool (src/lib/scan.ts): the built extension gets a stand-in.
+    resolve:
+      env.mode === 'production'
+        ? { alias: { 'react-scan': resolve('src/lib/scan-off.ts') } }
+        : undefined,
+  }),
   manifest: {
     name: 'Pinpoint',
     description: 'Review a website visually and send the feedback to Linear as a batch of issues.',
