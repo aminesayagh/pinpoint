@@ -4,6 +4,8 @@
 import {
   confirmIssue,
   deleteCommentMedia,
+  deleteInteractions,
+  listInteractions,
   dropIssue,
   getComment,
   getMedia,
@@ -14,7 +16,7 @@ import {
   type SessionView,
 } from '../../lib/db.ts';
 import { linkify, titleOf } from '../feedback/issue.ts';
-import { sizeLabel } from '../feedback/organize.ts';
+import { sendOrder, sizeLabel } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
 import { gql, LinearError } from './api.ts';
 
@@ -35,8 +37,8 @@ export interface CreatedIssue {
   url: string;
 }
 
-/** Puts the screenshot in Linear's storage; returns its URL for the issue description. */
-export async function uploadScreenshot(
+/** Puts a file (a screenshot, the trail) in Linear's storage; returns its URL. */
+export async function uploadFile(
   token: string,
   file: Blob,
   name: string,
@@ -73,9 +75,9 @@ export async function uploadScreenshot(
   try {
     res = await fetchImpl(upload.uploadUrl, { method: 'PUT', headers, body: file });
   } catch (e) {
-    throw new LinearError(`Could not upload the screenshot: ${(e as Error).message}`, 'network');
+    throw new LinearError(`Could not upload the file: ${(e as Error).message}`, 'network');
   }
-  if (!res.ok) throw new LinearError(`Screenshot upload failed (HTTP ${res.status}).`, 'rejected');
+  if (!res.ok) throw new LinearError(`Upload failed (HTTP ${res.status}).`, 'rejected');
   return upload.assetUrl;
 }
 
@@ -86,6 +88,7 @@ export function issueDescription(
   c: CommentView,
   session: Pick<SessionView, 'name' | 'created_at' | 'metadata'>,
   screenshotUrl?: string,
+  pageShotUrl?: string,
 ) {
   const { metadata: m, element: e } = c;
   const page = c.page_title ? `[${c.page_title}](${c.page_url})` : c.page_url;
@@ -109,6 +112,7 @@ export function issueDescription(
     linkify(c.content.text),
     ...c.answers.map((a) => `**Answer:** ${linkify(a.content.text)}`),
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
+    pageShotUrl && `![Screenshot of the page](${pageShotUrl})`,
     c.page_url && `**Page:** ${page}`,
     `+++ Technical context\n\n${details.join('\n\n')}\n\n+++`,
   ]
@@ -160,6 +164,41 @@ export interface BatchResult {
 }
 
 /**
+ * UC-108: attaches the session's interaction trail to its parent issue, as a Chrome DevTools
+ * Recorder file, then forgets it here. Nothing recorded: nothing attached.
+ */
+export async function sendTrail(
+  token: string,
+  session: Pick<SessionView, 'id' | 'name'>,
+  issueId: string,
+  fetchImpl: typeof fetch = fetch,
+) {
+  const steps = (await listInteractions(session.id)).map((i) => i.step);
+  if (!steps.length) return;
+  const file = new Blob(
+    [JSON.stringify({ title: session.name || 'Pinpoint review', steps }, null, 2)],
+    {
+      type: 'application/json',
+    },
+  );
+  const url = await uploadFile(token, file, 'pinpoint-trail.json', fetchImpl);
+  await gql(
+    token,
+    `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
+    {
+      input: {
+        issueId,
+        url,
+        title: 'Interaction trail',
+        subtitle: 'Replay it in Chrome DevTools › Recorder › Import',
+      },
+    },
+    fetchImpl,
+  );
+  await deleteInteractions(session.id);
+}
+
+/**
  * Sends comments one by one, in the given (reading) order. Each issue is recorded before the
  * board is asked for it, so a closed panel or a crash loses nothing:
  * - sent: the board confirmed the issue (its key and link are kept);
@@ -176,31 +215,36 @@ export async function sendBatch(
   fetchImpl: typeof fetch = fetch,
 ): Promise<BatchResult> {
   const result: BatchResult = { created: 0, failed: 0, unknown: 0 };
+  comments = [...comments].sort(sendOrder); // UC-109: sub-issues come in this order
   for (const [n, c] of comments.entries()) {
     onProgress?.(n, comments.length);
-    let screenshotUrl: string | undefined;
-    try {
-      const shot = await getMedia(c.id, MEDIA_TYPE.element_screenshot);
-      if (shot) {
-        screenshotUrl =
+    const urls: string[] = [];
+    for (const [type, name] of [
+      [MEDIA_TYPE.element_screenshot, 'element'],
+      [MEDIA_TYPE.page_screenshot, 'page'],
+    ] as const) {
+      try {
+        const shot = await getMedia(c.id, type);
+        if (!shot) continue;
+        const url =
           shot.url ??
-          (await uploadScreenshot(
+          (await uploadFile(
             token,
             shot.file,
-            `pinpoint-${c.sequence_number}.png`,
+            `pinpoint-${c.sequence_number}-${name}.png`,
             fetchImpl,
           ));
-        if (!shot.url) await saveMedia({ ...shot, url: screenshotUrl });
+        if (!shot.url) await saveMedia({ ...shot, url });
+        urls[type] = url;
+      } catch (e) {
+        // The connection ended: nothing was requested yet, the comment stays a draft.
+        if ((e as LinearError).kind === 'auth') {
+          result.failed++;
+          return { ...result, stoppedBy: (e as Error).message };
+        }
+        // UC-87: any other failure costs the screenshot, not the issue.
+        result.mediaFailed = (result.mediaFailed ?? 0) + 1;
       }
-    } catch (e) {
-      // The connection ended: nothing was requested yet, the comment stays a draft.
-      if ((e as LinearError).kind === 'auth') {
-        result.failed++;
-        return { ...result, stoppedBy: (e as Error).message };
-      }
-      // UC-87: any other failure costs the screenshot, not the issue.
-      result.mediaFailed = (result.mediaFailed ?? 0) + 1;
-      screenshotUrl = undefined;
     }
     // Read again: an edit, or an answer added, changed or split since the batch started counts,
     // in the title and the text alike.
@@ -211,7 +255,12 @@ export async function sendBatch(
       created = await createIssue(
         token,
         issue,
-        issueDescription(fresh, session, screenshotUrl),
+        issueDescription(
+          fresh,
+          session,
+          urls[MEDIA_TYPE.element_screenshot],
+          urls[MEDIA_TYPE.page_screenshot],
+        ),
         to,
         fetchImpl,
       );

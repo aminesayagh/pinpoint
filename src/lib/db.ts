@@ -426,7 +426,7 @@ export async function listComments(sessionId: string): Promise<CommentView[]> {
 export type NewComment = Omit<Comment, 'id' | 'sequence_number' | 'created_at' | 'issue_id'>;
 
 /** Saves a comment and its element screenshot in one transaction: both or neither. */
-export async function addComment(data: NewComment, screenshot?: Blob) {
+export async function addComment(data: NewComment, screenshot?: Blob, pageShot?: Blob) {
   const session = await (await db()).get('sessions', data.session_id);
   if (session?.status === SESSION_STATUS.ended)
     throw new Error('This session is ended: it takes no new comments.');
@@ -453,6 +453,14 @@ export async function addComment(data: NewComment, screenshot?: Blob) {
       comment_id: comment.id,
       file: screenshot,
       type: MEDIA_TYPE.element_screenshot,
+    });
+  // UC-107: the visible part of the page, besides the element.
+  if (pageShot)
+    await tx.objectStore('media').add({
+      id: crypto.randomUUID(),
+      comment_id: comment.id,
+      file: pageShot,
+      type: MEDIA_TYPE.page_screenshot,
     });
   await tx.done;
   changed();
@@ -502,7 +510,7 @@ export async function splitAnswer(id: string) {
   delete next.parent_comment_id;
   await comments.put(next);
   for (const m of await media.index('comment_id').getAll(parent.id))
-    if (m.type === MEDIA_TYPE.element_screenshot)
+    if (m.type === MEDIA_TYPE.element_screenshot || m.type === MEDIA_TYPE.page_screenshot)
       await media.add({ ...m, id: crypto.randomUUID(), comment_id: id, url: undefined });
   await tx.done;
   changed();
@@ -535,6 +543,33 @@ export async function deleteComment(id: string) {
 export async function getMedia(commentId: string, type: MediaType) {
   const all = await (await db()).getAllFromIndex('media', 'comment_id', commentId);
   return all.find((m) => m.type === type);
+}
+
+/** UC-108: a step of the trail goes to the session in progress; none in progress, it's dropped. */
+export async function addInteraction(step: unknown) {
+  const sessions = await (await db()).getAll('sessions');
+  const s = sessions.find((x) => x.status === SESSION_STATUS.in_progress);
+  if (!s) return;
+  await (
+    await db()
+  ).add('session_interactions', {
+    id: crypto.randomUUID(),
+    session_id: s.id,
+    step,
+    created_at: now(),
+  });
+}
+
+export async function listInteractions(sessionId: string) {
+  const all = await (await db()).getAllFromIndex('session_interactions', 'session_id', sessionId);
+  return all.sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+export async function deleteInteractions(sessionId: string) {
+  const tx = (await db()).transaction('session_interactions', 'readwrite');
+  for (const key of await tx.store.index('session_id').getAllKeys(sessionId))
+    await tx.store.delete(key);
+  await tx.done;
 }
 
 /** UC-64: once its issue is in Linear, the comment's media live there; nothing stays here. */

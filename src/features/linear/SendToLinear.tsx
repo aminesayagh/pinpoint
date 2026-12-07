@@ -14,7 +14,7 @@ import { groupComments } from '@/features/feedback/organize';
 import { getTeamOptions, getTeams, PRIORITIES, type Team } from './api';
 import { linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
-import { reconcile, sendBatch, type BatchResult } from './submit';
+import { reconcile, sendBatch, sendTrail, type BatchResult } from './submit';
 import { useDestination } from './useDestination';
 
 type Step =
@@ -82,13 +82,22 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
     }
   }
 
+  /** Once all is in Linear, the session ends and its trail goes to the parent issue (UC-108). */
+  async function finish(token: string) {
+    if (!(await endIfAllSent(session.id)) || !session.parent?.external_id) return;
+    await sendTrail(token, session, session.parent.id).catch((e: Error) =>
+      setError(`The interaction trail couldn't be attached: ${e.message}`),
+    );
+  }
+
   async function send() {
     if (!connected || !teamId) return;
     setError(undefined);
     setStep({ name: 'sending', done: 0, total: batch.length });
     try {
+      const token = await linearToken();
       const result = await sendBatch(
-        await linearToken(),
+        token,
         session,
         batch,
         {
@@ -103,7 +112,7 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
         (done, total) => setStep({ name: 'sending', done, total }),
       );
       setStep({ name: 'idle', result });
-      await endIfAllSent(session.id);
+      await finish(token);
     } catch (e) {
       setError(`Sending stopped: ${(e as Error).message}`);
       setStep({ name: 'idle' });
@@ -125,7 +134,7 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
     }
     const found = { created: 0, missing: 0, unclear: 0 };
     for (const item of unsure) found[await reconcile(token, item)]++;
-    await endIfAllSent(session.id).catch(() => {});
+    await finish(token).catch(() => {});
     setStep({
       name: 'idle',
       checked: [

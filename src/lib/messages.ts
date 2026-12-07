@@ -1,3 +1,4 @@
+import type { Step } from '@/features/selection/trail';
 import type { ViewportRect } from '@/features/selection/crop';
 import type { CommentElement } from '@/lib/db';
 
@@ -40,7 +41,9 @@ export type FromPage =
   | { type: 'pinpoint:selected'; context: PageContext; rect: ViewportRect }
   | { type: 'pinpoint:select-cancelled' }
   | { type: 'pinpoint:compose-save'; text: string }
-  | { type: 'pinpoint:compose-cancel' };
+  | { type: 'pinpoint:compose-cancel' }
+  /** One step of the interaction trail (UC-108), kept by the background. */
+  | { type: 'pinpoint:step'; step: Step };
 
 /**
  * Background → side panel, through chrome.storage.session: the panel may still be opening when
