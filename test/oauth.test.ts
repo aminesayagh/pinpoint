@@ -76,3 +76,19 @@ test('a rate limit on the token endpoint is not a lost connection', async () => 
   globalThis.fetch = (async () => new Response('{}', { status: 429 })) as typeof fetch;
   await assert.rejects(linearToken(), (e: { kind: string }) => e.kind === 'server');
 });
+
+test('a disconnect during a refresh waits for it, then stays disconnected', async () => {
+  const { disconnectLinear } = await import('../src/features/linear/oauth.ts');
+  await setAuth({ access_token: 'old', refresh_token: 'r8', expires_at: 0 });
+  let disconnected: Promise<void> | undefined;
+  globalThis.fetch = (async (url: string) => {
+    if (String(url).includes('revoke')) return new Response('{}');
+    disconnected ??= disconnectLinear(); // clicked while the refresh is in flight
+    return new Response(
+      JSON.stringify({ access_token: 'new', refresh_token: 'r9', expires_in: 86399 }),
+    );
+  }) as typeof fetch;
+  assert.equal(await linearToken(), 'new', 'the refresh finishes first');
+  await disconnected;
+  assert.equal(await refreshToken(), undefined, 'and the disconnect wins');
+});

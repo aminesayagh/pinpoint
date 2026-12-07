@@ -30,6 +30,19 @@ async function readAuth(): Promise<LinearAuth | undefined> {
     : undefined;
 }
 
+/**
+ * Every change of the tokens takes its turn (MAS-208): a refresh, a sign-in, a disconnect. Web
+ * Locks are shared by all of the extension's pages and its background, so two side panels never
+ * spend the same single-use refresh token, and a disconnect never lands mid-refresh.
+ */
+let chain: Promise<unknown> = Promise.resolve(); // where Web Locks are missing (tests)
+function withAuthLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (globalThis.navigator?.locks) return navigator.locks.request('pinpoint-linear-auth', fn);
+  const run = chain.then(fn);
+  chain = run.catch(() => undefined);
+  return run;
+}
+
 async function writeAuth(auth: LinearAuth | undefined, connected?: boolean) {
   await saveBoard({
     access_token: auth?.access_token,
@@ -87,7 +100,7 @@ export async function connectLinear() {
     client_id: LINEAR_CLIENT_ID,
     code_verifier: verifier,
   });
-  await writeAuth(auth, true);
+  await withAuthLock(() => writeAuth(auth, true));
 }
 
 async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
@@ -119,16 +132,19 @@ async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
   };
 }
 
-let refreshing: Promise<string> | undefined;
-
 /** A valid access token, refreshed when it is about to expire. Throws `auth` when disconnected. */
 export async function linearToken(): Promise<string> {
   const auth = await readAuth();
   if (!auth) throw new LinearError('Connect Linear first.', 'auth');
   if (auth.expires_at - 60_000 > Date.now()) return auth.access_token;
-  // One refresh at a time: a refresh token is single-use.
-  refreshing ??= refresh(auth.refresh_token).finally(() => (refreshing = undefined));
-  return refreshing;
+  // One refresh at a time, across panels: a refresh token is single-use.
+  return withAuthLock(async () => {
+    const now = await readAuth();
+    if (!now) throw new LinearError('Connect Linear first.', 'auth');
+    // Another panel (or call) refreshed while this one waited: use its token.
+    if (now.expires_at - 60_000 > Date.now()) return now.access_token;
+    return refresh(now.refresh_token);
+  });
 }
 
 async function refresh(used: string) {
@@ -153,8 +169,11 @@ async function refresh(used: string) {
 
 /** Revokes the authorization (best effort) and forgets the tokens. Sessions and comments stay. */
 export async function disconnectLinear() {
-  const auth = await readAuth();
-  await writeAuth(undefined, false);
+  const auth = await withAuthLock(async () => {
+    const a = await readAuth();
+    await writeAuth(undefined, false);
+    return a;
+  });
   if (auth)
     await fetch(REVOKE, {
       method: 'POST',
@@ -164,5 +183,5 @@ export async function disconnectLinear() {
         token_type_hint: 'refresh_token',
         client_id: LINEAR_CLIENT_ID,
       }),
-    }).catch(() => undefined); // ponytail: offline disconnect still forgets locally
+    }).catch(() => undefined); // ponytail: not retried; revoking from Linear's settings works too
 }
