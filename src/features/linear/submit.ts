@@ -23,6 +23,8 @@ export interface Destination {
   labelIds?: string[];
   /** UC-90; the default template when unset. */
   titleTemplate?: string;
+  /** The session's parent issue on the board: the comments become its sub-issues. */
+  parentId?: string;
 }
 
 export interface CreatedIssue {
@@ -131,6 +133,7 @@ export async function createIssue(
         description,
         priority: to.priority || undefined,
         labelIds: to.labelIds?.length ? to.labelIds : undefined,
+        parentId: to.parentId,
       },
     },
     fetchImpl,

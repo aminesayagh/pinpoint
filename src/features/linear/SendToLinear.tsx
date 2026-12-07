@@ -96,6 +96,8 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
           priority: chosenPriority,
           labelIds,
           titleTemplate: config?.titleTemplate,
+          // Picked at the start: the comments become its sub-issues (UC-93).
+          parentId: session.parent?.external_id ? session.parent.id : undefined,
         },
         (done, total) => setStep({ name: 'sending', done, total }),
       );

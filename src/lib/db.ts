@@ -25,6 +25,8 @@ export interface Session {
 /** A session with its name, read from its parent issue, as the screens read it. */
 export interface SessionView extends Session {
   name?: string;
+  /** Its parent issue; `external_id` set when it is on the board (picked at the start, UC-93). */
+  parent?: Issue;
 }
 
 export interface CommentElement {
@@ -254,15 +256,18 @@ export async function getSession(id: string): Promise<SessionView | undefined> {
 
 async function withName(d: IDBPDatabase<PinpointDB>, s: Session): Promise<SessionView> {
   const issue = s.parent_issue_id ? await d.get('issues', s.parent_issue_id) : undefined;
-  return { ...s, name: issue?.title };
+  return { ...s, name: issue?.title, parent: issue };
 }
 
 /** Starts a session in progress, with its own copy of the reviewer's configuration. */
 export async function createSession({
   name,
+  parent,
   metadata = {},
 }: {
   name?: string;
+  /** An issue of the board (UC-93): the session's parent issue, and its name. */
+  parent?: Required<Issue>;
   metadata?: Session['metadata'];
 }): Promise<SessionView> {
   const session: Session = {
@@ -272,13 +277,14 @@ export async function createSession({
     metadata,
     created_at: now(),
   };
-  if (name) {
-    const issue: Issue = { id: crypto.randomUUID(), title: name };
+  const issue: Issue | undefined =
+    parent ?? (name ? { id: crypto.randomUUID(), title: name } : undefined);
+  if (issue) {
     await (await db()).put('issues', issue);
     session.parent_issue_id = issue.id;
   }
   await activate(session);
-  return { ...session, name };
+  return { ...session, name: issue?.title, parent: issue };
 }
 
 /** Saves the session in progress and pauses any other: one review mode at a time. */
