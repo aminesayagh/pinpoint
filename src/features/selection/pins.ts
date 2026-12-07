@@ -1,5 +1,5 @@
-// Pins on the reviewed page (MAS-202, UC-74, UC-75): one numbered pin on the corner of each saved
-// comment's element, and the comment card next to a pin once it is clicked. The card is an
+// Pins on the reviewed page (MAS-202, UC-74, UC-75): one numbered pin at the center of each saved
+// comment's element (on its top-right corner while its card is open, the element outlined), and the comment card next to a pin once it is clicked. The card is an
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
@@ -8,6 +8,7 @@ const SIZE = 32;
 const CARD = 360; // wide enough for a name and a time on one row
 const GAP = 8;
 const PAD = 12; // room for the card's shadow inside the frame
+const EDGE = 8; // a pin never touches the window's edges
 
 /** A saved selector may no longer be valid CSS on this page: then it is not found. */
 export function find(selector: string) {
@@ -70,10 +71,18 @@ export function createPins() {
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .who span { flex: none; color: #64748b; }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* The commented part while its card is open; the rest of the page dims, as when writing. */
+      .area { position: fixed; border: 2px solid rgb(37 99 235 / 0.6); border-radius: 5px;
+              box-sizing: border-box; pointer-events: none;
+              box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
     `;
   root.append(style);
+  const area = document.createElement('div');
+  area.className = 'area';
+  area.hidden = true;
+  root.append(area);
 
   // One pill for all pins, filled for the one under the cursor.
   const pill = document.createElement('div');
@@ -155,22 +164,35 @@ export function createPins() {
 
   const place = () => {
     const onEl = new Map<Element, number>(); // an answer made its own issue shares its element
-    for (const { el, button } of pins) {
+    for (const { pin, el, button } of pins) {
       const k = onEl.get(el) ?? 0;
       onEl.set(el, k + 1);
       const r = el.getBoundingClientRect();
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
       button.hidden = hidden || off;
-      // On the top-right corner of the element, inside the window: its width without the
-      // scrollbar (innerWidth counts it, and a pin there was cut in half).
+      // At the center of the element; on its top-right corner once its card is open, the element
+      // outlined. Inside the window, EDGE away from its sides: its width without the scrollbar
+      // (innerWidth counts it, and a pin there was cut in half).
       // Side by side, leftward; rightward instead when the window's left edge is in the way.
       const width = document.documentElement.clientWidth;
       const height = document.documentElement.clientHeight;
-      const start = Math.max(0, Math.min(r.right - SIZE / 2, width - SIZE));
-      const left = start - k * (SIZE + 2) >= 0 ? start - k * (SIZE + 2) : start + k * (SIZE + 2);
+      const isOpen = open?.id === pin.id && !button.hidden;
+      const x = isOpen ? r.right : r.left + r.width / 2;
+      const y = isOpen ? r.top : r.top + r.height / 2;
+      const start = Math.max(EDGE, Math.min(x - SIZE / 2, width - SIZE - EDGE));
+      const step = k * (SIZE + 2);
+      const left = start - step >= EDGE ? start - step : start + step;
       button.style.left = `${left}px`;
-      button.style.top = `${Math.max(0, Math.min(r.top - SIZE / 2, height - SIZE))}px`;
+      button.style.top = `${Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE))}px`;
+      if (isOpen)
+        Object.assign(area.style, {
+          left: `${r.left}px`,
+          top: `${r.top}px`,
+          width: `${r.width}px`,
+          height: `${r.height}px`,
+        });
     }
+    area.hidden = !open || !pins.some((p) => p.pin.id === open!.id && !p.button.hidden);
     if (over) placePill();
     if (open) {
       const button = pins.find((p) => p.pin.id === open!.id)?.button;
@@ -199,6 +221,7 @@ export function createPins() {
     if (open)
       pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'false');
     open = undefined;
+    area.hidden = true;
   }
 
   function openCard(id: string) {
