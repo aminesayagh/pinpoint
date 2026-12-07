@@ -13,6 +13,7 @@ import {
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
 import { useDestination } from '@/features/linear/useDestination';
+import { useSwitch } from './Switch';
 
 export const STATUS_LABEL: Record<SessionStatus, string> = {
   [SESSION_STATUS.in_progress]: 'In progress',
@@ -100,6 +101,7 @@ function NewSession({
   const [name, setName] = useState('');
   const [error, setError] = useState<string>();
   const destination = useDestination(config?.teamId, config?.projectId);
+  const { ask, dialog } = useSwitch();
 
   if (!board) return null;
   if (!board.connected) {
@@ -127,13 +129,14 @@ function NewSession({
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void start();
+        ask(() => void start(), 'Pause and start');
       }}
     >
       <TextField value={name} onChange={setName}>
         <Label>New review session</Label>
         <Input placeholder="Name (optional), e.g. Checkout on mobile" />
       </TextField>
+      {dialog}
       {error && <p className="text-sm text-danger">{error}</p>}
       <ButtonGroup className="self-start">
         <Button type="submit">Start session</Button>

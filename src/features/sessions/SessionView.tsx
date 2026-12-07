@@ -20,6 +20,7 @@ import { SendToLinear } from '@/features/linear/SendToLinear';
 import { Capture } from '@/features/selection/Capture';
 import { SiteAccess } from '@/features/linear/SiteAccess';
 import { sessionName, STATUS_LABEL } from './SessionList';
+import { useSwitch } from './Switch';
 
 const STATUS_HELP: Record<SessionStatus, string> = {
   [SESSION_STATUS.in_progress]:
@@ -36,6 +37,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const destination = useDestination(config?.teamId, config?.projectId);
   const [error, setError] = useState<string>();
   const [name, setName] = useState<string>();
+  const { ask, dialog } = useSwitch(id);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.error && session.value === undefined && items.value !== undefined;
@@ -91,7 +93,12 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                 size="sm"
                 variant="ghost"
                 aria-label="Resume the session"
-                onPress={run(() => setSessionStatus(id, SESSION_STATUS.in_progress))}
+                onPress={() =>
+                  ask(
+                    run(() => setSessionStatus(id, SESSION_STATUS.in_progress)),
+                    'Pause and resume',
+                  )
+                }
               >
                 <Play size={16} />
               </Button>
@@ -121,7 +128,15 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
             End session
           </Button>
         ) : (
-          <Button size="sm" onPress={run(() => setSessionStatus(id, SESSION_STATUS.in_progress))}>
+          <Button
+            size="sm"
+            onPress={() =>
+              ask(
+                run(() => setSessionStatus(id, SESSION_STATUS.in_progress)),
+                'Pause and reopen',
+              )
+            }
+          >
             Reopen
           </Button>
         )}
@@ -129,6 +144,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           Delete session
         </Button>
       </div>
+      {dialog}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
