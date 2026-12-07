@@ -792,11 +792,19 @@ export async function saveMedia(media: Media) {
 /** Per session: how many comments it holds and how many reached the board. */
 export async function commentCounts() {
   const d = await db();
-  const counts = new Map<string, { total: number; sent: number }>();
+  // `firstPage`: the title of the page commented first, to suggest a name (MAS-228).
+  const counts = new Map<
+    string,
+    { total: number; sent: number; firstPage?: string; firstSeq?: number }
+  >();
   for (const c of await d.getAll('comments')) {
     if (c.parent_comment_id) continue; // an answer is part of its comment
     const n = counts.get(c.session_id) ?? { total: 0, sent: 0 };
     n.total++;
+    if (n.firstSeq === undefined || c.sequence_number < n.firstSeq) {
+      n.firstSeq = c.sequence_number;
+      n.firstPage = c.page_title?.trim() || undefined;
+    }
     if (c.issue_id && (await d.get('issues', c.issue_id))?.external_id) n.sent++;
     counts.set(c.session_id, n);
   }

@@ -12,9 +12,19 @@ import { useLive } from '@/lib/useLive';
 import { stopRecording } from '@/features/selection/useRecording';
 import { ago } from '@/lib/time';
 
-/** A session shows no name until it gets one (UC-05), as a commit with no message yet. */
-export function sessionName(s: SessionView) {
-  return s.name ?? '';
+/**
+ * Until it has a name, a session shows a suggestion, never saved: the page it was first commented
+ * on, or when it started. The reviewer names it from its footer.
+ */
+/** The title of the page commented first, among a session's comments. */
+export const firstPage = (items: { sequence_number: number; page_title?: string }[]) =>
+  [...items].sort((a, b) => a.sequence_number - b.sequence_number)[0]?.page_title?.trim() ||
+  undefined;
+
+export function suggestedName(s: SessionView, firstPage?: string) {
+  if (firstPage) return `${firstPage} review`;
+  const at = new Date(s.created_at);
+  return `Review of ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
@@ -68,7 +78,7 @@ function Group({
 }: {
   sessions: SessionView[];
   empty: string;
-  counts?: Map<string, { total: number; sent: number }>;
+  counts?: Map<string, { total: number; sent: number; firstPage?: string }>;
   onOpen: (id: string) => void;
 }) {
   const [deleting, setDeleting] = useState<string>();
@@ -86,8 +96,10 @@ function Group({
                   className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-default/40"
                   onClick={() => onOpen(s.id)}
                 >
-                  {s.name && <span className="text-sm font-medium">{s.name}</span>}
-                  <span className={s.name ? 'text-xs text-muted' : 'text-sm'}>
+                  <span className={`text-sm ${s.name ? 'font-medium' : 'text-muted italic'}`}>
+                    {s.name || suggestedName(s, c?.firstPage)}
+                  </span>
+                  <span className="text-xs text-muted">
                     {s.status === SESSION_STATUS.ended && s.ended_at
                       ? `Ended · sent ${ago(s.ended_at)}`
                       : plural(c?.total ?? 0, 'comment')}

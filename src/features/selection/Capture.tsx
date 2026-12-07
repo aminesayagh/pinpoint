@@ -218,6 +218,8 @@ export function Capture({
   // The comment is written in the box floating on the page (MAS-75): the panel only keeps its
   // actions meanwhile.
   if (state.step === 'commenting') return <>{recordButton}</>;
+  // Nothing to say: no empty block under the header (its actions are in the header).
+  if (state.step !== 'selecting' && !recording.error && !error) return <>{recordButton}</>;
 
   return (
     <section className="flex flex-col gap-2">

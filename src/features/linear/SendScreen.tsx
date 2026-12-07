@@ -17,6 +17,7 @@ import { sendOrder } from '@/features/feedback/organize';
 import { getMembers, getTeams, type LinearError, type Team } from './api';
 import { connectLinear, linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
+import { firstPage, suggestedName } from '@/features/sessions/SessionList';
 import { stopRecording } from '@/features/selection/useRecording';
 import { ensureParent, finishSession, reconcile, sendBatch, type BatchResult } from './submit';
 
@@ -106,7 +107,10 @@ export function SendScreen({
   // The comments sent from this screen, across rounds, to list in the result.
   const [shown, setShown] = useState<string[]>(unsureIds);
   const onBoard = session.parent?.external_id ? session.parent : undefined;
-  const [name, setName] = useState(onBoard ? '' : (session.name ?? ''));
+  // No name yet: the suggestion is offered, to keep or change (MAS-228).
+  const [name, setName] = useState(
+    onBoard ? '' : (session.name ?? suggestedName(session, firstPage(items))),
+  );
   const [teams, setTeams] = useState<Team[]>([]);
   const [error, setError] = useState<string>();
 
