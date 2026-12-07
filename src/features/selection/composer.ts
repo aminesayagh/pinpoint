@@ -56,15 +56,26 @@ export function createComposer() {
     // From the frame only: its height, and "close" after it sent or cancelled the comment.
     onMessage = (e: MessageEvent) => {
       if (e.source !== box.contentWindow) return;
-      const m = (e.data as { pinpoint?: { size: number } | 'close' })?.pinpoint;
+      const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
       if (m === 'close') close();
-      else if (m?.size) box.style.height = `${m.size}px`;
+      // The image viewer: the frame takes the whole window while it shows, then goes back.
+      else if (m === 'full' || m === 'fit') full = m === 'full';
+      else if (m?.size) size = m.size;
+      box.style.height = full ? '100vh' : `${size}px`;
     };
     window.addEventListener('message', onMessage);
     for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
 
     // Below the cursor (or the element), above it when there is no room, always inside the window.
+    let full = false;
+    let size = 44 + 2 * PAD;
     const place = () => {
+      if (full) {
+        Object.assign(box.style, { top: '0px', left: '0px', width: '100vw' });
+        frame = requestAnimationFrame(place);
+        return;
+      }
+      box.style.width = `${WIDTH + 2 * PAD}px`;
       const r = target();
       // A ring just outside the element, visible on any element color.
       Object.assign(outline.style, {

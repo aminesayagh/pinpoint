@@ -212,3 +212,16 @@ test('the connected person is kept once per board, and forgotten on disconnect',
   await db.deleteUsers();
   assert.equal(await db.getUser(), undefined);
 });
+
+test('editing a comment replaces its images, in the new order', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment(
+    { ...page, ...text('With images'), session_id: s.id },
+    undefined,
+    undefined,
+    [new Blob(['a']), new Blob(['b'])],
+  );
+  await db.setCommentImages(c.id, [new Blob(['b']), new Blob(['c'])]);
+  const files = await Promise.all((await db.listCommentImages(c.id)).map((m) => m.file.text()));
+  assert.deepEqual(files, ['b', 'c']);
+});

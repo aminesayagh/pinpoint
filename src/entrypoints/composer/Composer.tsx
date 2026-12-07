@@ -9,7 +9,8 @@ import { CommentField, frameHeight } from '@/features/feedback/CommentField';
 import { toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
 
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
-const toPage = (m: { size: number } | 'close') => parent.postMessage({ pinpoint: m }, '*');
+const toPage = (m: { size: number } | 'close' | 'full' | 'fit') =>
+  parent.postMessage({ pinpoint: m }, '*');
 const report = () => toPage({ size: frameHeight(PAD) });
 const send = async (m: FromPage) => {
   await browser.runtime.sendMessage(m).catch(() => {});
@@ -82,6 +83,7 @@ export function Composer() {
         images={imgs}
         onSubmit={submit}
         onEscape={cancel}
+        onViewer={(open) => toPage(open ? 'full' : 'fit')}
       />
     </div>
   );

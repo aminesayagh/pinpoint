@@ -85,9 +85,15 @@ function usePins(items: CommentView[], tab?: Tab) {
     return () => {
       live = false;
       clearTimeout(later);
-      void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins: [] }).catch(() => {});
     };
   }, [items, tab, asked, user]);
+  // The pins go only when the list closes or the tab changes. Clearing them on each change of
+  // the comments closed the open card (a reply sent from it, for one).
+  useEffect(() => {
+    if (!tab) return;
+    return () =>
+      void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins: [] }).catch(() => {});
+  }, [tab]);
   const gone = answer && answer.tab === tab ? answer.ids : new Set<string>();
   return { gone, recheck: () => ask((n) => n + 1) };
 }

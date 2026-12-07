@@ -1,44 +1,20 @@
 // The comment field (board: comment-field, MAS-222): one field for a new comment, in the comment
-// box on the page, and for editing a comment, in the comment card. A new comment starts as one
-// line and opens into a card once something is written: the text, then a bar with emoji, mention
-// and image, and the send button. Editing is the same card with × and ✓ instead. Emoji open in a
-// dropdown of their own, under the bar, over what is below.
+// box on the page and as the reply field of the comment card, and for editing a comment. A new
+// comment starts as one line and opens into a card once something is written: the text, then a
+// bar with emoji, mention and image, and the send button. Editing is the same card with × and ✓
+// instead. Emoji open in a picker of their own, under the bar, over what is below. What appears
+// after a change of state comes in smoothly (Motion), unless the reviewer's system asks for less
+// motion (MotionConfig in each frame).
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
+import { EmojiPicker } from 'frimousse';
+import { AnimatePresence, motion } from 'motion/react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { highlightMentions, useMentions, useTeamMembers } from '@/features/linear/useMentions';
 import { DropArea, IMAGE_TYPES, PastedImages, useImageInput } from './PastedImages';
 
-// ponytail: a short set for reviews, no search; a full picker if reviewers ask for more.
-const EMOJI = [
-  '👍',
-  '👎',
-  '✅',
-  '❌',
-  '⚠️',
-  '🐛',
-  '💡',
-  '❓',
-  '👀',
-  '🎨',
-  '✏️',
-  '🔍',
-  '📱',
-  '💻',
-  '⏱️',
-  '🚀',
-  '🙂',
-  '😕',
-  '😍',
-  '🔥',
-  '🙏',
-  '⭐',
-  '➕',
-  '➖',
-];
-
 /**
- * Marks a floating part of a frame (here the emoji dropdown, the card's menus): the frame's
- * height takes it in (see `frameHeight`).
+ * Marks a floating part of a frame (here the emoji picker, the card's menus): the frame's height
+ * takes it in (see `frameHeight`).
  */
 export const FLOATING = 'dropdown-popover';
 
@@ -50,24 +26,40 @@ export function frameHeight(pad: number) {
   return Math.ceil(Math.max(document.body.offsetHeight, ...floating));
 }
 
+/** How things come in and go: a short fade and rise, the same everywhere. */
+export const appear = {
+  initial: { opacity: 0, y: -4, scale: 0.98 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: -4, scale: 0.98 },
+  transition: { duration: 0.16, ease: [0.2, 0.8, 0.2, 1] as const },
+};
+
 export function CommentField({
   text,
   setText,
   variant,
   images,
+  inCard = false,
+  placeholder = 'Add a comment',
   onSubmit,
   onEscape,
   onCancel,
+  onViewer,
 }: {
   text: string;
   setText: (t: string) => void;
   /** new: one line until something is written, then send. edit: the card from the start, × ✓. */
   variant: 'new' | 'edit';
-  /** Pasted, dropped and picked images (new comments only). */
+  /** Pasted, dropped and picked images (new comments and replies). */
   images?: ReturnType<typeof useImageInput>;
+  /** Inside the comment card: flat, no shadow of its own. */
+  inCard?: boolean;
+  placeholder?: string;
   onSubmit: () => void;
   onEscape: () => void;
   onCancel?: () => void;
+  /** The full-screen image viewer opened or closed: the frame may need the whole window. */
+  onViewer?: (open: boolean) => void;
 }) {
   const [emoji, setEmoji] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -76,14 +68,16 @@ export function CommentField({
   const members = useTeamMembers();
   const mentions = useMentions(members, text, setText, box);
   const open = variant === 'edit' || !!text || !!images?.images.length;
+  const shadow = inCard ? '' : 'shadow-lg';
 
   // Opening into the card draws the text field anew: keep the focus and the caret at the end.
   useLayoutEffect(() => {
     const t = box.current;
     if (!t || document.activeElement === t) return;
+    if (variant === 'new' && !open) return; // an empty field keeps its place in the order
     t.focus();
     t.setSelectionRange(t.value.length, t.value.length);
-  }, [open]);
+  }, [open, variant]);
   // One line to start, growing with the text.
   useLayoutEffect(() => {
     const t = box.current;
@@ -118,9 +112,10 @@ export function CommentField({
       </div>
       <textarea
         {...mentions.textarea}
+        ref={box}
         rows={1}
-        aria-label={variant === 'edit' ? 'Edit the comment' : 'Comment'}
-        placeholder="Add a comment"
+        aria-label={variant === 'edit' ? 'Edit the comment' : placeholder}
+        placeholder={placeholder}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onPaste={images?.onPaste}
@@ -150,7 +145,7 @@ export function CommentField({
       aria-label="Save comment"
       disabled={!text.trim()}
       onClick={onSubmit}
-      className="grid size-[26px] flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400"
+      className="grid size-[26px] flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400"
     >
       <ArrowUp size={14} strokeWidth={2.5} />
     </button>
@@ -158,84 +153,104 @@ export function CommentField({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm" {...images?.drop}>
-      {open ? (
-        <div className="relative flex min-w-0 flex-col rounded-2xl border-[1.5px] border-[#2563eb] bg-white shadow-lg">
-          {!!images?.images.length && (
-            <div className="px-3.5 pt-3">
-              <PastedImages images={images.images} onRemove={images.remove} />
-            </div>
-          )}
-          <div className="flex px-3.5 pt-3 pb-4">{textarea}</div>
-          <div className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5">
-            <Tool label="Emoji" active={emoji} onPress={() => setEmoji(!emoji)}>
-              <Smile size={16} />
-            </Tool>
-            <Tool
-              label="Mention someone"
-              onPress={() => insert(text && !/\s$/.test(text) ? ' @' : '@')}
+      {/* The one-line field opens into the card: Motion carries the change of size. */}
+      <motion.div
+        layout
+        transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+        className={
+          open
+            ? `relative flex min-w-0 flex-col rounded-2xl border-[1.5px] border-[#2563eb] bg-white ${shadow}`
+            : `flex min-w-0 items-end gap-1.5 rounded-[18px] border-[1.5px] ${inCard ? 'border-slate-200 bg-slate-100' : `border-[#2563eb] bg-white ${shadow}`} py-[5px] pr-[5px] pl-3.5`
+        }
+        style={{ borderRadius: open ? 16 : 18 }}
+      >
+        {open ? (
+          <>
+            <AnimatePresence initial={false}>
+              {!!images?.images.length && (
+                <motion.div key="images" className="px-3.5 pt-3" {...appear}>
+                  <PastedImages
+                    images={images.images}
+                    onRemove={images.remove}
+                    onViewer={onViewer}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <motion.div layout="position" className="flex px-3.5 pt-3 pb-4">
+              {textarea}
+            </motion.div>
+            <motion.div
+              className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.18, delay: 0.05 }}
             >
-              <AtSign size={16} />
-            </Tool>
-            {images && (
-              <Tool label="Add an image" onPress={() => picker.current?.click()}>
-                <ImagePlus size={16} />
+              <Tool label="Emoji" active={emoji} onPress={() => setEmoji(!emoji)}>
+                <Smile size={16} />
               </Tool>
-            )}
-            {variant === 'edit' ? (
-              <span className="ml-auto flex gap-1.5">
-                <button
-                  type="button"
-                  aria-label="Cancel"
-                  title="Cancel"
-                  onClick={onCancel}
-                  className="grid size-[26px] place-items-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100"
+              <Tool
+                label="Mention someone"
+                onPress={() => insert(text && !/\s$/.test(text) ? ' @' : '@')}
+              >
+                <AtSign size={16} />
+              </Tool>
+              {images && (
+                <Tool label="Add an image" onPress={() => picker.current?.click()}>
+                  <ImagePlus size={16} />
+                </Tool>
+              )}
+              {variant === 'edit' ? (
+                <span className="ml-auto flex gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Cancel"
+                    title="Cancel"
+                    onClick={onCancel}
+                    className="grid size-[26px] place-items-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100"
+                  >
+                    <X size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Save"
+                    title="Save"
+                    disabled={!text.trim()}
+                    onClick={onSubmit}
+                    className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400"
+                  >
+                    <Check size={14} strokeWidth={2.5} />
+                  </button>
+                </span>
+              ) : (
+                <span className="ml-auto">{sendButton}</span>
+              )}
+            </motion.div>
+            <AnimatePresence>
+              {emoji && (
+                <motion.div
+                  key="emoji"
+                  data-slot={FLOATING}
+                  className="absolute top-full left-0 z-20 mt-1 origin-top-left"
+                  {...appear}
                 >
-                  <X size={14} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Save"
-                  title="Save"
-                  disabled={!text.trim()}
-                  onClick={onSubmit}
-                  className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white disabled:bg-slate-200 disabled:text-slate-400"
-                >
-                  <Check size={14} strokeWidth={2.5} />
-                </button>
-              </span>
-            ) : (
-              <span className="ml-auto">{sendButton}</span>
-            )}
-          </div>
-          {emoji && (
-            <div
-              role="listbox"
-              aria-label="Emoji"
-              data-slot={FLOATING}
-              className="absolute top-full left-0 z-20 mt-1 grid w-72 grid-cols-8 gap-0.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
-            >
-              {EMOJI.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  className="grid h-8 place-items-center rounded-md text-base hover:bg-slate-100"
-                  onMouseDown={(ev) => ev.preventDefault()}
-                  onClick={() => (insert(e), setEmoji(false))}
-                >
-                  {e}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="flex min-w-0 items-end gap-1.5 rounded-[18px] border-[1.5px] border-[#2563eb] bg-white py-[5px] pr-[5px] pl-3.5 shadow-lg">
-          <div className="my-[3px] flex min-w-0 flex-1">{textarea}</div>
-          {sendButton}
-        </div>
-      )}
+                  <Emoji
+                    onPick={(e) => {
+                      insert(e);
+                      setEmoji(false);
+                    }}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </>
+        ) : (
+          <>
+            <div className="my-[3px] flex min-w-0 flex-1">{textarea}</div>
+            {sendButton}
+          </>
+        )}
+      </motion.div>
       {images && (
         <input
           ref={picker}
@@ -250,14 +265,79 @@ export function CommentField({
           }}
         />
       )}
-      {images?.dragging && <DropArea />}
-      {mentions.list}
-      {images?.error && (
-        <p role="alert" className="text-xs text-danger">
-          {images.error}
-        </p>
-      )}
+      <AnimatePresence initial={false}>
+        {images?.dragging && (
+          <motion.div key="drop" {...appear}>
+            <DropArea />
+          </motion.div>
+        )}
+        {mentions.list && (
+          <motion.div key="mentions" {...appear}>
+            {mentions.list}
+          </motion.div>
+        )}
+        {images?.error && (
+          <motion.p key="error" role="alert" className="text-xs text-danger" {...appear}>
+            {images.error}
+          </motion.p>
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * Every emoji, with a search (Frimousse). Its emoji list comes from a public CDN the first time it
+ * opens; until then it says so.
+ */
+function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
+  return (
+    <EmojiPicker.Root
+      columns={8}
+      onEmojiSelect={({ emoji }) => onPick(emoji)}
+      // Keep the caret in the text: the picker's own search takes the focus only when clicked.
+      className="isolate flex h-[300px] w-[296px] flex-col rounded-xl border border-slate-200 bg-white shadow-lg"
+    >
+      <EmojiPicker.Search
+        placeholder="Search emoji"
+        className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-slate-100 px-2.5 py-1.5 text-sm outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-[#2563eb]/40"
+      />
+      <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
+        <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+          Loading emoji…
+        </EmojiPicker.Loading>
+        <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+          No emoji found.
+        </EmojiPicker.Empty>
+        <EmojiPicker.List
+          className="pb-1.5 select-none"
+          components={{
+            CategoryHeader: ({ category, ...props }) => (
+              <div
+                className="bg-white px-3 pt-3 pb-1.5 text-xs font-medium text-slate-500"
+                {...props}
+              >
+                {category.label}
+              </div>
+            ),
+            Row: ({ children, ...props }) => (
+              <div className="scroll-my-1.5 px-1.5" {...props}>
+                {children}
+              </div>
+            ),
+            Emoji: ({ emoji, ...props }) => (
+              <button
+                className="flex size-8 items-center justify-center rounded-md text-lg data-[active]:bg-slate-100"
+                onMouseDown={(e) => e.preventDefault()}
+                {...props}
+              >
+                {emoji.emoji}
+              </button>
+            ),
+          }}
+        />
+      </EmojiPicker.Viewport>
+    </EmojiPicker.Root>
   );
 }
 
@@ -282,7 +362,7 @@ function Tool({
       // Keep the focus (and the caret) in the text.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPress}
-      className={`grid size-7 place-items-center rounded-md text-slate-600 hover:bg-slate-100 ${active ? 'bg-slate-100' : ''}`}
+      className={`grid size-7 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 ${active ? 'bg-slate-100' : ''}`}
     >
       {children}
     </button>

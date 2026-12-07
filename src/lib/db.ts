@@ -499,6 +499,25 @@ export async function addComment(
   return comment;
 }
 
+/**
+ * UC-49, UC-105 while editing: the comment's images become these, in this order. Done in one
+ * transaction, so a failure leaves the old ones.
+ */
+export async function setCommentImages(commentId: string, images: Blob[]) {
+  const tx = (await db()).transaction('media', 'readwrite');
+  for (const m of await tx.store.index('comment_id').getAll(commentId))
+    if (m.type === MEDIA_TYPE.image) await tx.store.delete(m.id);
+  for (const [i, file] of images.entries())
+    await tx.store.add({
+      id: `${commentId}-image-${String(i).padStart(3, '0')}`,
+      comment_id: commentId,
+      file,
+      type: MEDIA_TYPE.image,
+    });
+  await tx.done;
+  changed();
+}
+
 /** A comment's pasted images, in the order they were added. */
 export async function listCommentImages(commentId: string) {
   const all = await (await db()).getAllFromIndex('media', 'comment_id', commentId);

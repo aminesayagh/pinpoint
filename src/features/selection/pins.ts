@@ -5,7 +5,7 @@ import type { Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
 
 const SIZE = 32;
-const CARD = 300;
+const CARD = 360; // wide enough for a name and a time on one row
 const GAP = 8;
 const PAD = 12; // room for the card's shadow inside the frame
 
@@ -20,7 +20,7 @@ export function find(selector: string) {
 
 export function createPins() {
   let pins: { pin: Pin; el: Element; button: HTMLButtonElement }[] = [];
-  let open: { id: string; frame: HTMLIFrameElement } | undefined;
+  let open: { id: string; frame: HTMLIFrameElement; full?: boolean; size?: number } | undefined;
   let hidden = false;
   let raf = 0;
 
@@ -44,17 +44,27 @@ export function createPins() {
       /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
       button[aria-expanded='true'] { background: #1d4ed8; outline: 3px solid rgb(37 99 235 / 0.35); }
       /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
-      .pill { position: fixed; display: none; align-items: center; gap: 10px; max-width: 300px;
-              padding: 6px 14px 6px 6px; box-sizing: border-box; border-radius: 999px;
-              background: white; color: #0f172a; box-shadow: 0 6px 20px rgb(15 23 42 / 0.18);
-              font: 13px/18px system-ui, sans-serif; cursor: pointer; }
-      .pill.on { display: flex; }
+      .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
+              max-width: 340px; padding: 7px 18px 7px 7px; box-sizing: border-box;
+              border-radius: 999px; background: white; color: #0f172a;
+              box-shadow: 0 6px 20px rgb(15 23 42 / 0.18); font: 13px/18px system-ui, sans-serif;
+              cursor: pointer;
+              /* It grows out of the pin: a short fade and scale, from the pin's side. */
+              opacity: 0; visibility: hidden; transform: scale(0.92); transform-origin: 22px 50%;
+              transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                          visibility 0s linear 180ms; }
+      .pill.right { transform-origin: calc(100% - 22px) 50%; }
+      .pill.on { opacity: 1; visibility: visible; transform: none;
+                 transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+      @media (prefers-reduced-motion: reduce) { .pill, .pill.on { transition: none; } }
       .face { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
               display: grid; place-items: center; background: #e2e8f0; color: #475569;
               font: 600 12px/1 system-ui, sans-serif; }
       .lines { min-width: 0; display: flex; flex-direction: column; }
-      .who { white-space: nowrap; }
-      .who b { font-weight: 600; } .who span { color: #64748b; margin-left: 6px; }
+      /* A long name ends with "…"; the time always shows. */
+      .who { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+      .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .who span { flex: none; color: #64748b; }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       iframe { position: fixed; width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
@@ -122,7 +132,9 @@ export function createPins() {
     const r = p.button.getBoundingClientRect();
     const width = document.documentElement.clientWidth;
     const w = pill.offsetWidth;
-    const left = r.left - 6 + w <= width ? r.left - 6 : Math.max(0, r.right + 6 - w);
+    const right = r.left - 7 + w > width; // no room on the right: the pill runs left
+    pill.classList.toggle('right', right);
+    const left = right ? Math.max(0, r.right + 7 - w) : r.left - 7;
     Object.assign(pill.style, {
       left: `${left}px`,
       top: `${r.top + r.height / 2 - pill.offsetHeight / 2}px`,
@@ -159,6 +171,7 @@ export function createPins() {
     if (open) {
       const button = pins.find((p) => p.pin.id === open!.id)?.button;
       if (!button || button.hidden) close();
+      else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
       else {
         const r = button.getBoundingClientRect();
         const h = open.frame.offsetHeight - 2 * PAD;
@@ -200,9 +213,13 @@ export function createPins() {
   // From the card frame only: its height, and "close" after Esc or a delete.
   window.addEventListener('message', (e) => {
     if (!open || e.source !== open.frame.contentWindow) return;
-    const m = (e.data as { pinpoint?: { size: number } | 'close' })?.pinpoint;
+    const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
     if (m === 'close') close();
-    else if (m?.size) open.frame.style.height = `${m.size}px`;
+    // The image viewer: the card's frame takes the whole window while it shows.
+    else if (m === 'full' || m === 'fit') open.full = m === 'full';
+    else if (m?.size) open.size = m.size;
+    open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
+    open.frame.style.width = open.full ? '100vw' : '';
   });
   // A click elsewhere on the page closes the card; clicks inside the layer don't reach here.
   document.addEventListener('pointerdown', (e) => e.target !== layer && close(), true);

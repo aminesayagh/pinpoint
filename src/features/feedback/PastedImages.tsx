@@ -24,7 +24,7 @@ export function acceptImages(files: File[]) {
  * box (text still pastes as before), and the drop handlers for the area around it.
  */
 export function useImageInput() {
-  const [images, setImages] = useState<File[]>([]);
+  const [images, setImages] = useState<Blob[]>([]);
   const [error, setError] = useState<string>();
   const [dragging, setDragging] = useState(false);
   const add = (files: File[]) => {
@@ -39,6 +39,10 @@ export function useImageInput() {
     dragging,
     /** From a file picker (the image button). */
     add,
+    /** Editing a saved comment: start from its images. */
+    reset: (list: Blob[]) => setImages(list),
+    /** After saving: the next comment starts without images. */
+    clear: () => (setImages([]), setError(undefined)),
     remove: (i: number) => setImages((list) => list.filter((_, j) => j !== i)),
     onPaste: (e: ClipboardEvent) => {
       const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
@@ -77,9 +81,12 @@ export function DropArea() {
 export function PastedImages({
   images,
   onRemove,
+  onViewer,
 }: {
   images: Blob[];
   onRemove: (i: number) => void;
+  /** The viewer opened or closed: a small frame needs the whole window while it shows. */
+  onViewer?: (open: boolean) => void;
 }) {
   const urls = useMemo(() => images.map((i) => URL.createObjectURL(i)), [images]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
@@ -90,7 +97,11 @@ export function PastedImages({
   const start = Math.max(0, Math.min(first, images.length - SHOWN));
   useEffect(() => {
     if (open === undefined) return;
-    if (!viewer.current?.open) viewer.current?.showModal();
+    if (viewer.current?.open) return;
+    onViewer?.(true);
+    // Once the frame has the whole window: the viewer then fills it.
+    requestAnimationFrame(() => viewer.current?.showModal());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- opening only, not the handler
   }, [open]);
   if (!images.length) return null;
 
@@ -149,7 +160,10 @@ export function PastedImages({
       <dialog
         ref={viewer}
         className="m-0 h-dvh max-h-none w-dvw max-w-none items-center justify-center gap-3 bg-transparent p-3 text-white open:flex backdrop:bg-black/90"
-        onClose={() => setOpen(undefined)}
+        onClose={() => {
+          setOpen(undefined);
+          onViewer?.(false);
+        }}
         onClick={(e) => e.target === e.currentTarget && viewer.current?.close()}
         onKeyDown={(e) => {
           if (e.key === 'ArrowLeft') show((open ?? 0) - 1);
