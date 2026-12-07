@@ -1,16 +1,25 @@
-import { Button, ComboBox, Input, ListBox } from '@heroui/react';
+import { SlidersHorizontal } from 'lucide-react';
+import { Button, ButtonGroup, ComboBox, Input, ListBox, Popover } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import {
   renameSession,
   SESSION_STATUS,
   setSessionParent,
   SETTING,
+  updateConfigurationSettings,
   type CommentView,
   type SessionView,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { toSend } from '@/features/feedback/issue';
-import { getIssues, issueFilter, type BoardIssue } from '@/features/linear/api';
+import {
+  getIssues,
+  getTeamOptions,
+  issueFilter,
+  type BoardIssue,
+  type Named,
+} from '@/features/linear/api';
+import { SearchSelect } from '@/features/linear/SearchSelect';
 import { linearToken } from '@/features/linear/oauth';
 import { finishSession } from '@/features/linear/submit';
 import { stopRecording } from '@/features/selection/useRecording';
@@ -74,13 +83,12 @@ export function SessionFooter({
         ) : (
           <NameField session={session} connected={connected} onError={setError} />
         )}
-        <Button
-          className="shrink-0"
-          isDisabled={!connected || (!drafts && !unsure)}
-          onPress={onSend}
-        >
-          {drafts || !unsure ? 'Send' : 'Check'}
-        </Button>
+        <ButtonGroup className="shrink-0">
+          <Button isDisabled={!connected || (!drafts && !unsure)} onPress={onSend}>
+            {drafts || !unsure ? 'Send' : 'Check'}
+          </Button>
+          <SendSettings session={session} connected={connected} onError={setError} />
+        </ButtonGroup>
       </div>
     </footer>
   );
@@ -96,15 +104,25 @@ function NameField({
   connected: boolean;
   onError: (message?: string) => void;
 }) {
-  const [text, setText] = useState('');
+  // The name or issue chosen is the field's own text, not a gray placeholder: it reads as chosen.
+  const current = session.parent?.external_id
+    ? `${session.parent.external_id} · ${session.parent.title}`
+    : (session.name ?? '');
+  const [text, setText] = useState(current);
+  const [shown, setShown] = useState(current);
+  if (shown !== current) {
+    setShown(current);
+    setText(current);
+  }
   const issues = useBoardIssues(session.configuration_id, connected, onError);
   const typed = text.trim();
+  const changed = typed && typed !== current;
   const save = (action: Promise<unknown>) =>
     void action.then(
-      () => (setText(''), onError(undefined)),
+      () => onError(undefined),
       (e: Error) => onError(`Could not save: ${e.message}`),
     );
-  const name = () => typed && save(renameSession(session.id, typed));
+  const name = () => changed && save(renameSession(session.id, typed));
 
   return (
     <form
@@ -138,27 +156,26 @@ function NameField({
         }}
       >
         <ComboBox.InputGroup>
-          <Input
-            placeholder={
-              session.parent?.external_id
-                ? `${session.parent.external_id} · ${session.parent.title}`
-                : session.name || 'Name, or an issue'
-            }
-          />
+          <Input placeholder="Name, or an issue" onBlur={() => !changed && setText(current)} />
         </ComboBox.InputGroup>
-        {/* About seven lines, then it scrolls: the list never covers the whole panel. */}
-        <ComboBox.Popover className="max-h-64">
+        {/* As wide as the field, about ten lines, then it scrolls: it never spills out of the panel. */}
+        <ComboBox.Popover className="max-h-64 w-(--trigger-width) max-w-(--trigger-width)">
           <ListBox className="max-h-64 overflow-y-auto">
             {[
-              ...(typed ? [{ id: NAME, label: `Name it “${typed}”`, text: typed }] : []),
+              ...(changed ? [{ id: NAME, label: `Name it “${typed}”`, text: typed }] : []),
               ...(issues ?? []).map((i) => ({
                 id: i.id,
                 label: `${i.identifier} · ${i.title}`,
                 text: `${i.identifier} ${i.title}`,
               })),
             ].map((o) => (
-              <ListBox.Item key={o.id} id={o.id} textValue={o.text} className="text-xs">
-                <span className="truncate" title={o.label}>
+              <ListBox.Item
+                key={o.id}
+                id={o.id}
+                textValue={o.text}
+                className="min-h-0 rounded-lg py-1 text-xs"
+              >
+                <span className="min-w-0 truncate" title={o.label}>
                   {o.label}
                 </span>
               </ListBox.Item>
@@ -200,4 +217,70 @@ function useBoardIssues(
   }, [connected, filterKey]);
   // Before the configuration loads, both keys are undefined: no list yet, rather than a match.
   return listed && listed.key === filterKey ? listed.issues : undefined;
+}
+
+/**
+ * This session's own settings, beside Send: a project picked here gets its issues, and filters
+ * the issues offered as its parent. Saved in the session's copy of the configuration (UC-124),
+ * never in the reviewer's settings.
+ */
+function SendSettings({
+  session,
+  connected,
+  onError,
+}: {
+  session: SessionView;
+  connected: boolean;
+  onError: (message?: string) => void;
+}) {
+  const config = useConfiguration(session.configuration_id);
+  const teamId = config?.teamId;
+  const [projects, setProjects] = useState<Named[]>([]);
+  useEffect(() => {
+    if (!connected || !teamId) return;
+    let live = true;
+    linearToken()
+      .then((t) => getTeamOptions(t, teamId))
+      .then(
+        (o) => live && setProjects(o.projects),
+        (e: Error) => live && onError(`Could not list the projects: ${e.message}`),
+      );
+    return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onError changes each render
+  }, [connected, teamId]);
+
+  const pick = (id: string) =>
+    void updateConfigurationSettings(session.configuration_id, (rows) => [
+      ...rows.filter((r) => r.field !== 'project'),
+      { type: SETTING.issue_value, field: 'project', value: id },
+      { type: SETTING.issue_filter, field: 'project', value: id },
+    ]).then(
+      () => onError(undefined),
+      (e: Error) => onError(`Could not save the project: ${e.message}`),
+    );
+
+  return (
+    <Popover>
+      <Button isIconOnly aria-label="This session's settings" isDisabled={!connected || !teamId}>
+        <ButtonGroup.Separator />
+        <SlidersHorizontal size={16} />
+      </Button>
+      <Popover.Content placement="top end" className="w-72 max-w-[calc(100vw-1rem)]">
+        <Popover.Dialog className="flex flex-col gap-2 text-sm">
+          <Popover.Heading className="font-medium">This session only</Popover.Heading>
+          <SearchSelect
+            label="Project"
+            placeholder="Pick a project"
+            items={projects}
+            selected={config?.projectId}
+            onChange={pick}
+          />
+          <p className="text-xs text-muted">
+            Its issues go into this project, and only this project's issues are offered as the
+            parent. Your settings don't change.
+          </p>
+        </Popover.Dialog>
+      </Popover.Content>
+    </Popover>
+  );
 }
