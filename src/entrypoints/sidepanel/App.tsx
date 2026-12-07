@@ -79,7 +79,7 @@ export default function App() {
 
   // The same footer on the list and on the settings screens: Start session, and the settings.
   const footer = (
-    <footer className="sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface px-4 py-3">
+    <footer className="sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1">
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
