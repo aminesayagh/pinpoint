@@ -1,3 +1,5 @@
+import { Check, ListFilter } from 'lucide-react';
+import { Button, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { getUser, type CommentView } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
@@ -6,7 +8,7 @@ import {
   groupComments,
   pageKey,
   pageOf,
-  shortPage,
+  pageTitle,
   sizeLabel,
   type GroupBy,
   type SortBy,
@@ -107,91 +109,101 @@ export function FeedbackList({ items }: { items: CommentView[] }) {
 
   return (
     <section className="flex flex-col gap-3 text-sm">
-      <h2 className="font-semibold">Comments ({items.length})</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Comments</h2>
+        {items.length > 0 && (
+          <Arrange group={group} sort={sort} onGroup={setGroup} onSort={setSort} />
+        )}
+      </div>
       {!items.length ? (
-        <p className="text-muted">No comments yet.</p>
+        // Only before the first comment; the + is in the header (MAS-230).
+        <p className="text-muted">
+          No comments yet. Press + at the top, then click what needs a change on the page.
+        </p>
       ) : (
-        <>
-          <div className="grid grid-cols-2 gap-2">
-            <Choice
-              label="Group"
-              value={group}
-              onChange={setGroup}
-              options={{ page: 'Page', size: 'Screen size' }}
-            />
-            <Choice
-              label="Sort"
-              value={sort}
-              onChange={setSort}
-              options={{ position: 'Position', order: 'Order' }}
-            />
+        groupComments(items, group, sort).map((g) => (
+          <div key={g.key} className="flex flex-col gap-2">
+            <h3 className="truncate text-xs text-muted" title={g.key}>
+              {g.label}
+            </h3>
+            <ul className="flex flex-col gap-2">
+              {g.items.map((c) => {
+                const here = tab && pageOf(c) === tab.page;
+                return (
+                  <Row
+                    key={c.id}
+                    comment={c}
+                    // The reviewer's own words first; the issue title is for Linear.
+                    title={c.content.text.split('\n')[0] ?? ''}
+                    // Grouped by page, the group says it; by size, the page tells them apart.
+                    detail={group === 'page' ? undefined : pageTitle(c)}
+                    onReveal={
+                      here && c.element && !gone.has(c.id)
+                        ? () =>
+                            void browser.tabs
+                              .sendMessage(tab.id, {
+                                type: 'pinpoint:reveal',
+                                id: c.id,
+                              })
+                              .then((found: boolean) => found || recheck(), recheck)
+                        : undefined
+                    }
+                  />
+                );
+              })}
+            </ul>
           </div>
-          {groupComments(items, group, sort).map((g) => (
-            <div key={g.key} className="flex flex-col gap-2">
-              <h3 className="truncate text-xs text-muted" title={g.key}>
-                {g.label} · {g.items.length}
-              </h3>
-              <ul className="flex flex-col gap-2">
-                {g.items.map((c) => {
-                  const here = tab && pageOf(c) === tab.page;
-                  return (
-                    <Row
-                      key={c.id}
-                      comment={c}
-                      // The reviewer's own words first; the issue title is for Linear.
-                      title={c.content.text.split('\n')[0] ?? ''}
-                      // Grouped by page, the group says it; by size, the page tells them apart.
-                      detail={group === 'page' ? undefined : shortPage(pageOf(c))}
-                      gone={!!here && gone.has(c.id)}
-                      onReveal={
-                        here && c.element && !gone.has(c.id)
-                          ? () =>
-                              void browser.tabs
-                                .sendMessage(tab.id, {
-                                  type: 'pinpoint:reveal',
-                                  id: c.id,
-                                })
-                                .then((found: boolean) => found || recheck(), recheck)
-                          : undefined
-                      }
-                    />
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </>
+        ))
       )}
     </section>
   );
 }
 
-function Choice<T extends string>({
-  label,
-  value,
-  onChange,
-  options,
+/** The filter icon: one dropdown to group (UC-27, UC-28) and to sort (UC-29, UC-30). */
+function Arrange({
+  group,
+  sort,
+  onGroup,
+  onSort,
 }: {
-  label: string;
-  value: T;
-  onChange: (v: T) => void;
-  options: Record<T, string>;
+  group: GroupBy;
+  sort: SortBy;
+  onGroup: (g: GroupBy) => void;
+  onSort: (s: SortBy) => void;
 }) {
+  const item = (id: string, label: string, on: boolean) => (
+    <Dropdown.Item id={id} textValue={label}>
+      <Label>{label}</Label>
+      {on && <Check size={16} className="ml-auto" />}
+    </Dropdown.Item>
+  );
   return (
-    <label className="flex flex-col gap-1 text-xs text-muted">
-      {label}
-      <select
-        className="rounded-lg border border-default bg-surface px-2 py-1.5 text-sm text-foreground"
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-      >
-        {(Object.entries(options) as [T, string][]).map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Dropdown>
+      <Button isIconOnly size="sm" variant="ghost" aria-label="Group and sort the comments">
+        <ListFilter size={16} />
+      </Button>
+      <Dropdown.Popover placement="bottom end">
+        <Dropdown.Menu
+          onAction={(k) => {
+            const [kind, value] = String(k).split(':');
+            if (kind === 'group') onGroup(value as GroupBy);
+            else onSort(value as SortBy);
+          }}
+        >
+          <Dropdown.Section>
+            <Header>Group by</Header>
+            {item('group:page', 'Page', group === 'page')}
+            {item('group:size', 'Screen size', group === 'size')}
+          </Dropdown.Section>
+          <Separator />
+          <Dropdown.Section>
+            <Header>Sort by</Header>
+            {item('sort:position', 'Position', sort === 'position')}
+            {item('sort:order', 'Order', sort === 'order')}
+          </Dropdown.Section>
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
   );
 }
 
@@ -200,13 +212,11 @@ function Row({
   comment: c,
   title,
   detail,
-  gone,
   onReveal,
 }: {
   comment: CommentView;
   title: string;
   detail?: string;
-  gone: boolean;
   onReveal?: () => void;
 }) {
   const body = (
@@ -237,9 +247,8 @@ function Row({
       ) : (
         <div className="flex items-center gap-3">{body}</div>
       )}
-      {(gone || c.status === 'unconfirmed' || c.issue?.url) && (
+      {(c.status === 'unconfirmed' || c.issue?.url) && (
         <span className="flex flex-wrap gap-2 pl-13 text-xs">
-          {gone && <Tag>Not on the page anymore</Tag>}
           {c.status === 'unconfirmed' && (
             <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
           )}

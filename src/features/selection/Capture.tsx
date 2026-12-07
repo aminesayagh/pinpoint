@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import { Button, Label, TextArea, TextField } from '@heroui/react';
 import { useMentions, useTeamMembers } from '@/features/linear/useMentions';
 import {
@@ -203,10 +204,26 @@ export function Capture({
     return () => browser.runtime.onMessage.removeListener(onMessage);
   }, [addComment, saveComment]);
 
-  // In the header whatever the step: a recording goes on while a comment is written.
+  // In the header whatever the step: + (UC-11), and a recording that goes on while a comment is
+  // written (MAS-229, MAS-230).
   const recordButton =
     actions &&
-    createPortal(<RecordButton recording={recording} isDisabled={!allowed || paused} />, actions);
+    createPortal(
+      <>
+        <Button
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          aria-label="Add a comment"
+          isDisabled={!allowed || paused || state.step !== 'idle'}
+          onPress={() => void addComment()}
+        >
+          <Plus size={16} />
+        </Button>
+        <RecordButton recording={recording} isDisabled={!allowed || paused} />
+      </>,
+      actions,
+    );
 
   if (state.step === 'commenting') {
     return (
@@ -231,17 +248,11 @@ export function Capture({
 
   return (
     <section className="flex flex-col gap-2">
-      {state.step === 'selecting' ? (
+      {state.step === 'selecting' && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm">
           <span>Click an element, or drag a box to take the element around it. Esc cancels.</span>
           <Button size="sm" variant="ghost" onPress={cancel}>
             Cancel
-          </Button>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2">
-          <Button isDisabled={!allowed || paused} onPress={() => void addComment()}>
-            Add comment
           </Button>
         </div>
       )}
@@ -254,9 +265,6 @@ export function Capture({
       {state.step === 'idle' && state.saved && (
         <p className="text-sm text-success">Comment saved as draft.</p>
       )}
-      <p className="text-xs text-muted">
-        Shortcut: Alt+Shift+S, or right-click › Comment with Pinpoint
-      </p>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}

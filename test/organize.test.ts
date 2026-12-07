@@ -44,3 +44,12 @@ test('page keys and size labels', () => {
   assert.equal(shortPage('https://s.test/a/b?c=1'), '/a/b?c=1');
   assert.deepEqual([390, 800, 1440].map(sizeLabel), ['Mobile', 'Tablet', 'Desktop']);
 });
+
+test('a page group shows the page title, or its address when it has none', () => {
+  const titled = { ...item('https://s.test/checkout', 1280), page_title: 'Checkout' } as Comment;
+  const untitled = item('https://s.test/cart?step=2', 1280);
+  assert.deepEqual(
+    groupComments([titled, untitled]).map((g) => g.label),
+    ['Checkout', '/cart?step=2'],
+  );
+});

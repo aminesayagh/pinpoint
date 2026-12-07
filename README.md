@@ -75,6 +75,6 @@ http://localhost:8123.
 
 ## Sending to Linear
 
-- **Send N to Linear** opens a preview: the destination, the issue titles in reading order, the priority and the labels. **Create N issues** creates one issue per checked comment, with its screenshot and a folded technical section.
+- **Send**, in the footer of the session, opens a preview: the destination, the issue titles in reading order, the priority and the labels. **Create N issues** creates one issue per checked comment, with its screenshot and a folded technical section.
 - Each comment's id is used as its issue's id, so Linear refuses a duplicate.
 - If a send is cut short or gets no answer, the comment shows **Not confirmed**. **Check in Linear** looks the issue up: if it is found, its link is kept; if not, the comment can be sent again. Failed comments are included in the next send.

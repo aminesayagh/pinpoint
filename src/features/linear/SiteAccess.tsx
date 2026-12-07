@@ -13,8 +13,8 @@ import {
 import { useActiveTab } from '@/lib/useActiveTab';
 
 /**
- * Shows whether Pinpoint may review the current tab's site, and asks for it. In a session it is
- * the first card (UC-03): the site, then the session's actions, which get `allowed`.
+ * Whether Pinpoint may review the current tab's site, and asks for it (UC-03). The session's
+ * actions get `allowed`. Once the site is allowed, nothing shows (MAS-230).
  */
 export function SiteAccess({ children }: { children: (allowed: boolean) => ReactNode }) {
   const tab = useActiveTab();
@@ -56,31 +56,36 @@ export function SiteAccess({ children }: { children: (allowed: boolean) => React
 
   const host = site?.replace(/^https?:\/\//, '').replace(/\/\*$/, '');
   const usable = !!site && !!allowed && !blockedByChrome(tab?.url);
+  const message = blockedByChrome(tab?.url) || !site || allowed === false || error;
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-default p-3">
-      {/* Only while there is something to do: once a site is allowed, nothing is said about it
-          again (removing it is in Settings › Manage account). */}
-      {blockedByChrome(tab?.url) ? (
-        <p className="text-sm text-muted">
-          Chrome doesn't let extensions work on this page. Open the site you're reviewing.
-        </p>
-      ) : !site ? (
-        <p className="text-sm text-muted">Open a website (http or https) to review it.</p>
-      ) : (
-        allowed === false && (
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm">
-              Allow <strong>{host}</strong> to review it in this tab.
+    <>
+      {message && (
+        <section className="flex flex-col gap-3 rounded-lg border border-default p-3">
+          {/* Only while there is something to do: once a site is allowed, nothing is said
+              about it again (removing it is in Settings › Manage account). */}
+          {blockedByChrome(tab?.url) ? (
+            <p className="text-sm text-muted">
+              Chrome doesn't let extensions work on this page. Open the site you're reviewing.
             </p>
-            <Button size="sm" onPress={() => void allow()}>
-              Allow
-            </Button>
-          </div>
-        )
+          ) : !site ? (
+            <p className="text-sm text-muted">Open a website (http or https) to review it.</p>
+          ) : (
+            allowed === false && (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm">
+                  Allow <strong>{host}</strong> to review it in this tab.
+                </p>
+                <Button size="sm" onPress={() => void allow()}>
+                  Allow
+                </Button>
+              </div>
+            )
+          )}
+          {error && <p className="text-sm text-danger">{error}</p>}
+        </section>
       )}
-      {error && <p className="text-sm text-danger">{error}</p>}
       {children(usable)}
-    </section>
+    </>
   );
 }
 
