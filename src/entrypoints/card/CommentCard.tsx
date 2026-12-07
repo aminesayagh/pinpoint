@@ -33,6 +33,12 @@ function report() {
   toPage({ size: Math.ceil(Math.max(document.body.offsetHeight, ...popovers)) });
 }
 
+/** The page focuses the frame: hand it on to the first field or button, unless one has it. */
+function focusFirst() {
+  if (document.activeElement === document.body)
+    document.querySelector<HTMLElement>('textarea, button')?.focus();
+}
+
 /** What the card shows; `of` is the comment's id or one of its answers'. */
 type State = { kind: 'view' } | { kind: 'editing' | 'deleting'; of: string };
 
@@ -40,6 +46,8 @@ export function CommentCard({ id }: { id: string }) {
   const comment = useLive(() => getComment(id), id);
   const [state, setState] = useState<State>({ kind: 'view' });
   const [error, setError] = useState('');
+  // Kept here, not in the answer box: the box is hidden while editing or deleting.
+  const [answerText, setAnswerText] = useState('');
   // Room under the card while a menu is open, so it opens below without being squeezed.
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -54,23 +62,29 @@ export function CommentCard({ id }: { id: string }) {
     // The menu is drawn outside the card (a portal), so its arrival doesn't resize the body.
     const added = new MutationObserver(() => requestAnimationFrame(report));
     added.observe(document.body, { childList: true });
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setState((s) => (s.kind === 'view' ? (toPage('close'), s) : { kind: 'view' }));
-    };
-    document.addEventListener('keydown', esc);
-    // The page focuses the frame once it loads: hand it on to the first field or button.
-    const focus = () =>
-      document.activeElement === document.body &&
-      document.querySelector<HTMLElement>('textarea, button')?.focus();
-    window.addEventListener('focus', focus);
+    window.addEventListener('focus', focusFirst);
     return () => {
       resize.disconnect();
       added.disconnect();
-      document.removeEventListener('keydown', esc);
-      window.removeEventListener('focus', focus);
+      window.removeEventListener('focus', focusFirst);
     };
   }, []);
+  // Esc leaves editing or deleting, then closes the card.
+  const viewing = state.kind === 'view';
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (viewing) toPage('close');
+      else go({ kind: 'view' });
+    };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [viewing]);
+  // The frame may get focus before the comment is read: hand it on once the card is drawn.
+  const loaded = comment.value !== undefined || !!comment.error;
+  useEffect(() => {
+    if (loaded && document.hasFocus()) focusFirst();
+  }, [loaded]);
 
   const c = comment.value;
   const card = (children: ReactNode) => (
@@ -89,7 +103,11 @@ export function CommentCard({ id }: { id: string }) {
     </p>
   );
 
-  if (comment.value === undefined && !comment.error) return null; // loading
+  if (!loaded) return null;
+  if (comment.error)
+    return card(
+      <p className="text-xs text-danger">Could not read the comment: {comment.error.message}</p>,
+    );
   if (!c) return card(<p className="text-xs text-muted">This comment no longer exists.</p>);
   // Sent or waiting for a check: what is in Linear is no longer changed from here.
   const draft = c.status === 'draft';
@@ -153,6 +171,7 @@ export function CommentCard({ id }: { id: string }) {
         value={x.content.text}
         error={errorLine}
         onSave={(text) => run(() => updateComment(x.id, { content: { text } }))}
+        onCancel={() => go({ kind: 'view' })}
       />
     ) : (
       <p className="whitespace-pre-wrap break-words">{x.content.text}</p>
@@ -210,8 +229,10 @@ export function CommentCard({ id }: { id: string }) {
       {/* UC-15: an answer completes the comment, in the same issue. */}
       {draft && state.kind === 'view' && (
         <Answer
+          text={answerText}
+          onChange={setAnswerText}
           error={errorLine}
-          onSave={(text, done) =>
+          onSave={(text) =>
             run(
               () =>
                 addComment({
@@ -220,7 +241,7 @@ export function CommentCard({ id }: { id: string }) {
                   content: { text },
                   metadata: c.metadata,
                 }),
-              done,
+              () => (setAnswerText(''), setError('')),
             )
           }
         />
@@ -244,10 +265,12 @@ function Editor({
   value,
   error,
   onSave,
+  onCancel,
 }: {
   value: string;
   error: ReactNode;
   onSave: (text: string) => Promise<unknown>;
+  onCancel: () => void;
 }) {
   const [text, setText] = useState(value);
   const [saving, setSaving] = useState(false);
@@ -259,10 +282,18 @@ function Editor({
   return (
     <>
       <TextField value={text} onChange={setText} aria-label="Edit" autoFocus>
-        <TextArea rows={3} onKeyDown={onEnter(save)} />
+        <TextArea
+          rows={3}
+          onKeyDown={onEnter(save)}
+          // Opens with the cursor after the text, to go on writing.
+          onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+        />
       </TextField>
       {error}
       <div className="flex gap-2">
+        <Button size="sm" variant="secondary" onPress={onCancel}>
+          Cancel
+        </Button>
         <Button size="sm" isDisabled={!text.trim()} onPress={save}>
           Save
         </Button>
@@ -273,22 +304,25 @@ function Editor({
 
 /** The answer box, under the comment. */
 function Answer({
+  text,
+  onChange,
   error,
   onSave,
 }: {
+  text: string;
+  onChange: (text: string) => void;
   error: ReactNode;
-  onSave: (text: string, done: () => void) => Promise<unknown>;
+  onSave: (text: string) => Promise<unknown>;
 }) {
-  const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const save = () => {
     if (!text.trim() || saving) return;
     setSaving(true);
-    void onSave(text.trim(), () => setText('')).finally(() => setSaving(false));
+    void onSave(text.trim()).finally(() => setSaving(false));
   };
   return (
     <>
-      <TextField value={text} onChange={setText} aria-label="Answer">
+      <TextField value={text} onChange={onChange} aria-label="Answer">
         <TextArea rows={1} placeholder="Answer…" onKeyDown={onEnter(save)} />
       </TextField>
       {error}
