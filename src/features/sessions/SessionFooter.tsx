@@ -8,18 +8,13 @@ import {
   SETTING,
   updateConfigurationSettings,
   type CommentView,
+  type ConfigurationSetting,
   type SessionView,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { toSend } from '@/features/feedback/issue';
-import {
-  getIssues,
-  getTeamOptions,
-  issueFilter,
-  type BoardIssue,
-  type Named,
-} from '@/features/linear/api';
-import { SearchSelect } from '@/features/linear/SearchSelect';
+import { getIssues, getTeamOptions, issueFilter, type BoardIssue } from '@/features/linear/api';
+import { FieldValues, fromValue, toValue, type Options } from '@/features/linear/LinearSettings';
 import { linearToken } from '@/features/linear/oauth';
 import { finishSession } from '@/features/linear/submit';
 import { stopRecording } from '@/features/selection/useRecording';
@@ -220,9 +215,8 @@ function useBoardIssues(
 }
 
 /**
- * This session's own settings, beside Send: a project picked here gets its issues, and filters
- * the issues offered as its parent. Saved in the session's copy of the configuration (UC-124),
- * never in the reviewer's settings.
+ * This session's own settings, beside Send: the values its issues get, started from the
+ * reviewer's (the session's copy, UC-124). They also filter the issues offered as its parent.
  */
 function SendSettings({
   session,
@@ -235,29 +229,25 @@ function SendSettings({
 }) {
   const config = useConfiguration(session.configuration_id);
   const teamId = config?.teamId;
-  const [projects, setProjects] = useState<Named[]>([]);
+  const [options, setOptions] = useState<Options>();
   useEffect(() => {
     if (!connected || !teamId) return;
     let live = true;
     linearToken()
       .then((t) => getTeamOptions(t, teamId))
       .then(
-        (o) => live && setProjects(o.projects),
-        (e: Error) => live && onError(`Could not list the projects: ${e.message}`),
+        (o) => live && setOptions(o),
+        (e: Error) => live && onError(`Could not list the fields: ${e.message}`),
       );
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onError changes each render
   }, [connected, teamId]);
 
-  const pick = (id: string) =>
-    void updateConfigurationSettings(session.configuration_id, (rows) => [
-      ...rows.filter((r) => r.field !== 'project'),
-      { type: SETTING.issue_value, field: 'project', value: id },
-      { type: SETTING.issue_filter, field: 'project', value: id },
-    ]).then(
-      () => onError(undefined),
-      (e: Error) => onError(`Could not save the project: ${e.message}`),
-    );
+  const mine = (r: ConfigurationSetting) =>
+    (r.type === SETTING.issue_value || r.type === SETTING.issue_filter) && r.field !== 'team';
+  const values = (config?.rows ?? [])
+    .filter((r) => r.type === SETTING.issue_value && r.field !== 'team')
+    .map(toValue);
 
   return (
     <Popover>
@@ -266,19 +256,28 @@ function SendSettings({
         <SlidersHorizontal size={16} />
       </Button>
       <Popover.Content placement="top end" className="w-72 max-w-[calc(100vw-1rem)]">
-        <Popover.Dialog className="flex flex-col gap-2 text-sm">
-          <Popover.Heading className="font-medium">This session only</Popover.Heading>
-          <SearchSelect
-            label="Project"
-            placeholder="Pick a project"
-            items={projects}
-            selected={config?.projectId}
-            onChange={pick}
-          />
-          <p className="text-xs text-muted">
-            Its issues go into this project, and only this project's issues are offered as the
-            parent. Your settings don't change.
-          </p>
+        <Popover.Dialog>
+          {options && (
+            <FieldValues
+              add="Add field"
+              values={values}
+              options={options}
+              onChange={(update) =>
+                updateConfigurationSettings(session.configuration_id, (rows) => {
+                  const next = update(
+                    rows
+                      .filter((r) => r.type === SETTING.issue_value && r.field !== 'team')
+                      .map(toValue),
+                  ).map(fromValue);
+                  return [
+                    ...rows.filter((r) => !mine(r)),
+                    ...next.map((v) => ({ type: SETTING.issue_value, ...v })),
+                    ...next.map((v) => ({ type: SETTING.issue_filter, ...v })),
+                  ];
+                })
+              }
+            />
+          )}
         </Popover.Dialog>
       </Popover.Content>
     </Popover>

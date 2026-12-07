@@ -368,11 +368,11 @@ const FIELD_NAMES: Record<Field, string> = {
   label: 'Label',
 };
 /** One setting: a field of the board and a value id (configuration_settings on the board). */
-interface Value {
+export interface Value {
   field: string;
   value: string;
 }
-type Options = { projects: Named[]; labels: Named[] };
+export type Options = { projects: Named[]; labels: Named[] };
 const PRIORITY_VALUES: Named[] = PRIORITIES.filter((p) => p.value).map((p) => ({
   id: String(p.value),
   name: p.name,
@@ -384,8 +384,11 @@ function isKnown(v: Value, o: Options) {
 }
 
 // The UI works on string values; priority is stored as a number.
-const toValue = (r: ConfigurationSetting): Value => ({ field: r.field!, value: String(r.value) });
-const fromValue = (v: Value) => ({
+export const toValue = (r: ConfigurationSetting): Value => ({
+  field: r.field!,
+  value: String(r.value),
+});
+export const fromValue = (v: Value) => ({
   field: v.field,
   value: v.field === 'priority' ? Number(v.value) : v.value,
 });
@@ -395,7 +398,7 @@ const fromValue = (v: Value) => ({
  * shows". `onChange` gets an update, applied to the values read from storage, so two quick
  * changes can't undo each other.
  */
-function FieldValues({
+export function FieldValues({
   heading,
   empty,
   add,
@@ -403,8 +406,8 @@ function FieldValues({
   onChange,
   options,
 }: {
-  heading: string;
-  empty: string;
+  heading?: string;
+  empty?: string;
   add: string;
   values: Value[];
   onChange: (update: (prev: Value[]) => Value[]) => Promise<unknown>;
@@ -438,8 +441,8 @@ function FieldValues({
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold">{heading}</h2>
-      {rows.length === 0 && !form && <p className="text-sm text-muted">{empty}</p>}
+      {heading && <h2 className="text-sm font-semibold">{heading}</h2>}
+      {empty && rows.length === 0 && !form && <p className="text-sm text-muted">{empty}</p>}
       <ul className="flex flex-col gap-1">
         {rows.map((r) => (
           <li key={r.field + r.value} className="flex items-center justify-between text-sm">
