@@ -2,6 +2,7 @@ import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import {
   defaultConfigurationId,
+  endIfAllSent,
   SETTING,
   updateConfigurationSettings,
   type CommentView,
@@ -102,6 +103,7 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
         (done, total) => setStep({ name: 'sending', done, total }),
       );
       setStep({ name: 'idle', result });
+      await endIfAllSent(session.id);
     } catch (e) {
       setError(`Sending stopped: ${(e as Error).message}`);
       setStep({ name: 'idle' });
@@ -123,6 +125,7 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
     }
     const found = { created: 0, missing: 0, unclear: 0 };
     for (const item of unsure) found[await reconcile(token, item)]++;
+    await endIfAllSent(session.id).catch(() => {});
     setStep({
       name: 'idle',
       checked: [

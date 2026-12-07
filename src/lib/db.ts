@@ -304,6 +304,9 @@ async function activate(session: Session) {
 export async function setSessionStatus(id: string, status: SessionStatus) {
   const session = await (await db()).get('sessions', id);
   if (!session) return;
+  // UC-10: an ended session is final.
+  if (session.status === SESSION_STATUS.ended && status !== SESSION_STATUS.ended)
+    throw new Error('This session is ended: it takes no new comments.');
   const next: Session = {
     ...session,
     status,
@@ -312,6 +315,17 @@ export async function setSessionStatus(id: string, status: SessionStatus) {
   if (status === SESSION_STATUS.in_progress) return activate(next);
   await (await db()).put('sessions', next);
   changed();
+}
+
+/**
+ * UC-10: sending ends the session, once every comment is in Linear. A refused or unconfirmed
+ * one keeps it open, to send again or check. True if it ended.
+ */
+export async function endIfAllSent(id: string) {
+  const comments = await listComments(id);
+  if (!comments.length || comments.some((c) => c.status !== 'sent')) return false;
+  await setSessionStatus(id, SESSION_STATUS.ended);
+  return true;
 }
 
 /** The name is the parent issue's title: renaming changes it, or records the issue. */
@@ -413,6 +427,9 @@ export type NewComment = Omit<Comment, 'id' | 'sequence_number' | 'created_at' |
 
 /** Saves a comment and its element screenshot in one transaction: both or neither. */
 export async function addComment(data: NewComment, screenshot?: Blob) {
+  const session = await (await db()).get('sessions', data.session_id);
+  if (session?.status === SESSION_STATUS.ended)
+    throw new Error('This session is ended: it takes no new comments.');
   const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
   const existing = await tx.objectStore('comments').index('session_id').getAll(data.session_id);
   if (data.parent_comment_id) {
