@@ -611,6 +611,40 @@ export async function deleteInteractions(sessionId: string) {
   await tx.done;
 }
 
+/** UC-51: a recording of the session's tab, kept here until the session is sent. */
+export async function addSessionVideo(sessionId: string, file: Blob) {
+  const d = await db();
+  // A recording that ends after its session was deleted or sent has nowhere to go: dropped,
+  // rather than kept here for good.
+  const session = await d.get('sessions', sessionId);
+  if (!session || session.status === SESSION_STATUS.ended) return;
+  await d.put('media', {
+    id: crypto.randomUUID(),
+    session_id: sessionId,
+    file,
+    type: MEDIA_TYPE.video,
+  });
+  changed();
+}
+
+export async function listSessionVideos(sessionId: string) {
+  const all = await (await db()).getAllFromIndex('media', 'session_id', sessionId);
+  return all.filter((m) => m.type === MEDIA_TYPE.video);
+}
+
+export async function deleteMedia(id: string) {
+  await (await db()).delete('media', id);
+  changed();
+}
+
+export async function deleteSessionVideos(sessionId: string) {
+  const tx = (await db()).transaction('media', 'readwrite');
+  for (const m of await tx.store.index('session_id').getAll(sessionId))
+    if (m.type === MEDIA_TYPE.video) await tx.store.delete(m.id);
+  await tx.done;
+  changed();
+}
+
 /** UC-64: once its issue is in Linear, the comment's media live there; nothing stays here. */
 export async function deleteCommentMedia(commentId: string) {
   const tx = (await db()).transaction('media', 'readwrite');
