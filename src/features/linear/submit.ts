@@ -115,21 +115,27 @@ export function issueDescription(
   const { metadata: m, element: e } = c;
   const text = (t: string) => inProse(linkify(t), (prose) => withMentions(prose, members));
   const page = c.page_title ? `[${c.page_title}](${c.page_url})` : c.page_url;
-  // A board issue's title, written by anyone: shown as text, never read as Markdown.
-  const sessionName = (
-    session.name || `Review of ${new Date(session.created_at).toLocaleDateString()}`
-  ).replace(/[\\`*_[\]()<>#!|~]/g, '\\$&');
+  const size = `${sizeLabel(m.viewport_width)}, ${m.viewport_width}×${m.viewport_height}`;
   const { browser, operating_system } = session.metadata;
+  // MAS-220: open, what the developer needs to fix it; folded, what helps to find it.
   const details = [
-    `**Window:** ${m.viewport_width}×${m.viewport_height} (${sizeLabel(m.viewport_width)})`,
     e && `**Element:** ${code(e.selector)}`,
     e?.visible_text && `**Element text:** ${e.visible_text}`,
     e?.html_snippet && `**HTML:** ${code(e.html_snippet)}`,
     e && `**Position on page:** x ${e.page_x}, y ${e.page_y}, ${e.width}×${e.height}`,
     (browser || operating_system) &&
       `**Browser:** ${[browser, operating_system].filter(Boolean).join(' · ')}`,
-    `**Captured:** ${new Date(c.created_at).toLocaleString()}`,
-    `**Review session:** ${sessionName}, comment #${c.sequence_number}`,
+    `**Captured:** ${new Date(c.created_at).toLocaleString()}, comment #${c.sequence_number}`,
+  ].filter(Boolean);
+  return [
+    text(c.content.text),
+    c.page_url ? `**Page:** ${page} · ${size}` : `**Screen:** ${size}`,
+    screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
+    ...c.answers.map((a) => `**Answer:** ${text(a.content.text)}`),
+    // UC-49: the reviewer's own images, after their words.
+    ...imageUrls.map((u, i) => `![Reference image ${i + 1}](${u})`),
+    pageShotUrl && `![Screenshot of the page](${pageShotUrl})`,
+    // An exception: shown open, only when there is one (UC-50).
     errors.length &&
       `**Console errors on this page (${errors.length}):**\n\n${fence(
         errors
@@ -137,15 +143,6 @@ export function issueDescription(
           .map((x) => x.message.split('\n')[0])
           .join('\n'),
       )}${errors.length > MAX_ERRORS ? `\n\nThe last ${MAX_ERRORS}.` : ''}`,
-  ].filter(Boolean);
-  return [
-    text(c.content.text),
-    ...c.answers.map((a) => `**Answer:** ${text(a.content.text)}`),
-    // UC-49: the reviewer's own images, after their words and before Pinpoint's screenshots.
-    ...imageUrls.map((u, i) => `![Reference image ${i + 1}](${u})`),
-    screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
-    pageShotUrl && `![Screenshot of the page](${pageShotUrl})`,
-    c.page_url && `**Page:** ${page}`,
     `+++ Technical context\n\n${details.join('\n\n')}\n\n+++`,
   ]
     .filter(Boolean)
