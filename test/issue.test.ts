@@ -40,3 +40,12 @@ test('links written without https become links in the issue', () => {
   assert.equal(linkify('https://acme.test/a stays'), 'https://acme.test/a stays');
   assert.equal(linkify('mail sara@acme.test/x'), 'mail sara@acme.test/x');
 });
+
+test('links: punctuation after them, a parenthesis before them, and code', () => {
+  assert.equal(
+    linkify('See acme.test/help. (acme.test/faq)'),
+    'See [acme.test/help](https://acme.test/help). ([acme.test/faq](https://acme.test/faq))',
+  );
+  assert.equal(linkify('Run `open acme.test/help` now'), 'Run `open acme.test/help` now');
+  assert.equal(linkify('```\nacme.test/help\n```'), '```\nacme.test/help\n```');
+});

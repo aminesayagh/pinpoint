@@ -120,7 +120,11 @@ function textBox(
   text.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      if (text.value.trim()) onSave(text.value.trim());
+      // Once: the box is locked until the card redraws, so a second Enter adds nothing twice.
+      if (text.value.trim() && !text.readOnly) {
+        text.readOnly = true;
+        onSave(text.value.trim());
+      }
     }
   });
   return text;

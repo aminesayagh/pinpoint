@@ -28,10 +28,23 @@ export function generatedTitle(
  * only a path or "www." makes it a link.
  */
 export const linkify = (text: string) =>
-  text.replace(
-    /(?<![\w@/:.\][(-])((?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s)\]]*)?/gi,
-    (m, host: string, path?: string) => (path || /^www\./i.test(host) ? `[${m}](https://${m})` : m),
-  );
+  // Code (fenced or inline) is left as written: a link there would show its brackets.
+  text
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(
+            /(?<![\w@/:.\][-])((?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s)\]]*)?/gi,
+            (m, host: string, path = '') => {
+              // Sentence punctuation after a link isn't part of it.
+              const end = /[.,;:!?]+$/.exec(path)?.[0] ?? '';
+              const link = host + path.slice(0, path.length - end.length);
+              return link !== host || /^www\./i.test(host) ? `[${link}](https://${link})${end}` : m;
+            },
+          ),
+    )
+    .join('');
 
 /** A comment's issue title: the one sent, or the one the template gives now. */
 export const titleOf = (

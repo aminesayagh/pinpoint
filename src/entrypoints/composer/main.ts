@@ -43,7 +43,7 @@ text.addEventListener('input', () => {
   text.style.height = `${text.scrollHeight}px`;
 });
 text.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') cancel();
+  if (e.key === 'Escape' && !e.isComposing) cancel(); // Esc may close an IME candidate first
   // Enter sends, Shift+Enter starts a new line.
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();

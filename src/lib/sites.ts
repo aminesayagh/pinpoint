@@ -22,8 +22,9 @@ export function sitePattern(url: string | undefined) {
 export function blockedByChrome(url: string | undefined) {
   if (!url) return false;
   return (
-    /^(chrome|chrome-extension|edge|about|view-source|devtools):/.test(url) ||
-    /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)(\/|$)/.test(url)
+    /^(chrome|chrome-extension|chrome-untrusted|chrome-search|edge|about|view-source|devtools):/.test(
+      url,
+    ) || /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)([/?#]|$)/.test(url)
   );
 }
 

@@ -4,6 +4,7 @@
 import {
   confirmIssue,
   dropIssue,
+  getComment,
   getMedia,
   MEDIA_TYPE,
   requestIssue,
@@ -196,7 +197,8 @@ export async function sendBatch(
       created = await createIssue(
         token,
         issue,
-        issueDescription(c, session, screenshotUrl),
+        // Read again: an answer added, changed or split since the batch started counts.
+        issueDescription((await getComment(c.id)) ?? c, session, screenshotUrl),
         to,
         fetchImpl,
       );

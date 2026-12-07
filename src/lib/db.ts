@@ -401,6 +401,11 @@ export type NewComment = Omit<Comment, 'id' | 'sequence_number' | 'created_at' |
 export async function addComment(data: NewComment, screenshot?: Blob) {
   const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
   const existing = await tx.objectStore('comments').index('session_id').getAll(data.session_id);
+  if (data.parent_comment_id) {
+    const parent = existing.find((c) => c.id === data.parent_comment_id);
+    // Deleted, or sent meanwhile (another panel): the answer would be lost or never sent.
+    if (!parent || parent.issue_id) throw new Error('This comment can no longer take answers.');
+  }
   const comment: Comment = {
     ...data,
     id: crypto.randomUUID(),

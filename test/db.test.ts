@@ -81,6 +81,7 @@ test("a session's name is its parent issue's title", async () => {
   const unnamed = await db.getSession(s.id);
   assert.equal(unnamed?.name, undefined);
   assert.equal(unnamed?.parent_issue_id, undefined, 'an unsent parent issue goes with the name');
+  await new Promise((r) => setTimeout(r, 5)); // a later millisecond: "newest" is then clear
   const later = await db.createSession({});
   await db.renameSession(later.id, 'Named later');
   assert.equal((await db.getSession(later.id))?.name, 'Named later');
@@ -107,7 +108,21 @@ test('deleting a comment deletes its answers too, and nothing else', async () =>
 test('answers sit under their comment, and one can be made its own issue', async () => {
   const s = await db.createSession({});
   const c = await db.addComment(
-    { ...page, ...text('Size list'), session_id: s.id },
+    {
+      ...page,
+      ...text('Size list'),
+      session_id: s.id,
+      element: {
+        selector: '#size',
+        tag: 'ul',
+        x: 1,
+        y: 2,
+        width: 3,
+        height: 4,
+        page_x: 5,
+        page_y: 6,
+      },
+    },
     new Blob(['png'], { type: 'image/png' }),
   );
   const a = await db.addComment({
@@ -127,7 +142,9 @@ test('answers sit under their comment, and one can be made its own issue', async
   const split = await db.splitAnswer(a.id);
   assert.equal(split.sequence_number, 2);
   assert.deepEqual(split.element, c.element, 'keeps a copy of the element');
-  assert.ok(await db.getMedia(a.id, db.MEDIA_TYPE.element_screenshot), 'and of the screenshot');
+  assert.ok(split.element?.selector, 'the parent had an element');
+  const shot = await db.getMedia(a.id, db.MEDIA_TYPE.element_screenshot);
+  assert.equal(await shot?.file.text(), 'png', 'and of the screenshot');
   list = await db.listComments(s.id);
   assert.deepEqual(
     list.map((x) => [x.sequence_number, x.answers.length]),
@@ -136,4 +153,13 @@ test('answers sit under their comment, and one can be made its own issue', async
       [2, 0],
     ],
   );
+});
+
+test('an answer needs its comment, still a draft', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment({ ...page, ...text('Size list'), session_id: s.id });
+  const answer = { ...text('Same on mobile'), session_id: s.id, metadata: page.metadata };
+  await db.requestIssue(c.id, 'Size list');
+  await assert.rejects(db.addComment({ ...answer, parent_comment_id: c.id }), /no longer/);
+  await assert.rejects(db.addComment({ ...answer, parent_comment_id: 'gone' }), /no longer/);
 });
