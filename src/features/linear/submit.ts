@@ -101,6 +101,7 @@ export function issueDescription(
   ].filter(Boolean);
   return [
     linkify(c.content.text),
+    ...c.answers.map((a) => `**Answer:** ${linkify(a.content.text)}`),
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
     c.page_url && `**Page:** ${page}`,
     `+++ Technical context\n\n${details.join('\n\n')}\n\n+++`,

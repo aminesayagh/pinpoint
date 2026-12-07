@@ -367,21 +367,31 @@ export function commentStatus(c: Pick<Comment, 'issue_id'>, issue?: Issue): Comm
   return !c.issue_id ? 'draft' : issue?.external_id ? 'sent' : 'unconfirmed';
 }
 
-/** A comment with its issue, as the screens read it. */
+/** A comment with its issue and its answers (UC-15), as the screens read it. */
 export interface CommentView extends Comment {
   issue?: Issue;
   status: CommentStatus;
+  /** Oldest first. They go in the comment's issue. */
+  answers: Comment[];
 }
 
-/** The comments of a session, in the order they were made, with their issue. */
+const byTime = (a: Comment, b: Comment) => a.created_at.localeCompare(b.created_at);
+
+async function view(d: IDBPDatabase<PinpointDB>, c: Comment, all: Comment[]) {
+  const issue = c.issue_id ? await d.get('issues', c.issue_id) : undefined;
+  const answers = all.filter((a) => a.parent_comment_id === c.id).sort(byTime);
+  return { ...c, issue, status: commentStatus(c, issue), answers } satisfies CommentView;
+}
+
+/** The comments of a session, in the order they were made, with their issue and answers. */
 export async function listComments(sessionId: string): Promise<CommentView[]> {
   const d = await db();
-  const comments = await d.getAllFromIndex('comments', 'session_id', sessionId);
+  const all = await d.getAllFromIndex('comments', 'session_id', sessionId);
   const out: CommentView[] = [];
-  for (const c of comments.sort((a, b) => a.sequence_number - b.sequence_number)) {
-    const issue = c.issue_id ? await d.get('issues', c.issue_id) : undefined;
-    out.push({ ...c, issue, status: commentStatus(c, issue) });
-  }
+  for (const c of all
+    .filter((c) => !c.parent_comment_id)
+    .sort((a, b) => a.sequence_number - b.sequence_number))
+    out.push(await view(d, c, all));
   return out;
 }
 
@@ -394,7 +404,10 @@ export async function addComment(data: NewComment, screenshot?: Blob) {
   const comment: Comment = {
     ...data,
     id: crypto.randomUUID(),
-    sequence_number: Math.max(0, ...existing.map((c) => c.sequence_number)) + 1,
+    // An answer has no number of its own (0) until it is made its own issue.
+    sequence_number: data.parent_comment_id
+      ? 0
+      : Math.max(0, ...existing.map((c) => c.sequence_number)) + 1,
     created_at: now(),
   };
   await tx.objectStore('comments').add(comment);
@@ -426,8 +439,38 @@ export async function getComment(id: string): Promise<CommentView | undefined> {
   const d = await db();
   const c = await d.get('comments', id);
   if (!c) return undefined;
-  const issue = c.issue_id ? await d.get('issues', c.issue_id) : undefined;
-  return { ...c, issue, status: commentStatus(c, issue) };
+  return view(d, c, await d.getAllFromIndex('comments', 'session_id', c.session_id));
+}
+
+/**
+ * Makes an answer its own issue (UC-76): it leaves its comment, takes the next number, and keeps
+ * a copy of the comment's element, page and screenshot.
+ */
+export async function splitAnswer(id: string) {
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  const comments = tx.objectStore('comments');
+  const media = tx.objectStore('media');
+  const answer = await comments.get(id);
+  const parent = answer?.parent_comment_id && (await comments.get(answer.parent_comment_id));
+  if (!answer || !parent) throw new Error('This answer is no longer there.');
+  const all = await comments.index('session_id').getAll(answer.session_id);
+  const { element, page_url, page_title, metadata } = parent;
+  const next: Comment = {
+    ...answer,
+    element,
+    page_url,
+    page_title,
+    metadata,
+    sequence_number: Math.max(0, ...all.map((c) => c.sequence_number)) + 1,
+  };
+  delete next.parent_comment_id;
+  await comments.put(next);
+  for (const m of await media.index('comment_id').getAll(parent.id))
+    if (m.type === MEDIA_TYPE.element_screenshot)
+      await media.add({ ...m, id: crypto.randomUUID(), comment_id: id, url: undefined });
+  await tx.done;
+  changed();
+  return next;
 }
 
 /**
@@ -467,6 +510,7 @@ export async function commentCounts() {
   const d = await db();
   const counts = new Map<string, { total: number; sent: number }>();
   for (const c of await d.getAll('comments')) {
+    if (c.parent_comment_id) continue; // an answer is part of its comment
     const n = counts.get(c.session_id) ?? { total: 0, sent: 0 };
     n.total++;
     if (c.issue_id && (await d.get('issues', c.issue_id))?.external_id) n.sent++;
