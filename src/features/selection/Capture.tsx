@@ -19,7 +19,7 @@ import { useRecording } from './useRecording';
 
 // One action in a session: Add comment = select an element (click, or drag a box), then write.
 type State =
-  | { step: 'idle'; saved?: boolean }
+  | { step: 'idle' }
   | { step: 'selecting' }
   | { step: 'commenting'; context: PageContext; shot?: Shot };
 
@@ -92,7 +92,7 @@ export function Capture({
         images,
       );
       setError(undefined);
-      setState({ step: 'idle', saved: true });
+      setState({ step: 'idle' }); // the new pin on the page shows it's saved
     },
     [sessionId],
   );
@@ -234,9 +234,6 @@ export function Capture({
         <p role="alert" className="text-sm text-danger">
           {recording.error}
         </p>
-      )}
-      {state.step === 'idle' && state.saved && (
-        <p className="text-sm text-success">Comment saved as draft.</p>
       )}
       {error && (
         <p role="alert" className="text-sm text-danger">
