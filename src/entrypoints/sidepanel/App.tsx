@@ -7,6 +7,7 @@ import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
 import { useTabPause } from '@/features/sessions/useTabPause';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
+import { useLive } from '@/lib/useLive';
 
 type SettingsTab = 'issues' | 'account';
 type View =
@@ -28,6 +29,17 @@ export default function App() {
       () => setView({ name: 'sessions' }),
     );
   }, []);
+
+  // A session started elsewhere (the right-click menu, another window) opens here when the panel
+  // shows the list.
+  const activeId = useLive(listSessions).value?.find(
+    (s) => s.status === SESSION_STATUS.in_progress,
+  )?.id;
+  const [seenActive, setSeenActive] = useState(activeId);
+  if (activeId !== seenActive) {
+    setSeenActive(activeId);
+    if (activeId && view?.name === 'sessions') setView({ name: 'session', id: activeId });
+  }
 
   const openSettings = (tab: SettingsTab = 'issues') => setView({ name: 'settings', tab });
 

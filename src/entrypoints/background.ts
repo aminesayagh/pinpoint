@@ -3,10 +3,13 @@ import {
   type ContextCommentRequest,
   type FromBackground,
 } from '@/lib/messages';
+import { environment } from '@/lib/environment';
 import { hasSiteAccess, syncContentScript } from '@/lib/sites';
 import {
   addInteraction,
   addSessionLog,
+  createSession,
+  getBoard,
   DB_CHANGED,
   getSession,
   listSessions,
@@ -87,14 +90,17 @@ export default defineBackground(() => {
 
   // Right-click › Pinpoint: open the panel (only allowed right now, in the click). With a session
   // in progress, it then starts selecting: a comment always starts with the reviewer's own
-  // selection. Without one, the panel opens on its sessions, to start one.
+  // selection. Without one, it starts a session, as Start review does without an issue; the panel
+  // opens on it. Not connected to Linear yet: the panel says to connect first.
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId !== MENU || !tab?.windowId) return;
     void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-    void inProgress().then((yes) => {
-      if (!yes) return;
-      const request: ContextCommentRequest = { at: Date.now() };
-      return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+    void inProgress().then(async (yes) => {
+      if (yes) {
+        const request: ContextCommentRequest = { at: Date.now() };
+        return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+      }
+      if ((await getBoard())?.connected_at) await createSession({ metadata: environment() });
     });
   });
 
