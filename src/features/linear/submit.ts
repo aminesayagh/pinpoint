@@ -422,8 +422,12 @@ export async function sendBatch(
       }
     }
     // UC-49: the pasted images, the same way: kept once uploaded, a failure costs only that one.
+    // The comment's first, then its answers', in order: they all go in the one issue.
     const imageUrls: string[] = [];
-    for (const [i, image] of (await listCommentImages(c.id)).entries()) {
+    const images = [];
+    for (const id of [c.id, ...c.answers.map((a) => a.id)])
+      images.push(...(await listCommentImages(id)));
+    for (const [i, image] of images.entries()) {
       try {
         const ext = image.file.type.split('/')[1] ?? 'png';
         const url =
@@ -493,7 +497,8 @@ export async function sendBatch(
     // Created on the board: a failed local write must not turn it back into a draft.
     result.created++;
     await confirmIssue(issue.id, created.identifier, created.url).catch(() => {});
-    await deleteCommentMedia(c.id).catch(() => {});
+    for (const id of [c.id, ...c.answers.map((a) => a.id)])
+      await deleteCommentMedia(id).catch(() => {});
   }
   onProgress?.(comments.length, comments.length);
   return result;

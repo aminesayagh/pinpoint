@@ -166,6 +166,8 @@ export function PastedImages({
         }}
         onClick={(e) => e.target === e.currentTarget && viewer.current?.close()}
         onKeyDown={(e) => {
+          // Esc closes the viewer only, not the card or the edit around it.
+          if (e.key === 'Escape') e.nativeEvent.stopImmediatePropagation();
           if (e.key === 'ArrowLeft') show((open ?? 0) - 1);
           if (e.key === 'ArrowRight') show((open ?? 0) + 1);
         }}

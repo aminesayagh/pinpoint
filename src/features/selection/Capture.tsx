@@ -317,22 +317,23 @@ function CommentForm({
           {captureError}
         </p>
       )}
+      {/* The drop area wraps the text field too: an image can be dropped before there is one. */}
       <div className="flex flex-col gap-2" {...imgs.drop}>
         {imgs.dragging && <DropArea />}
         <PastedImages images={imgs.images} onRemove={imgs.remove} />
         {imgs.error && <p className="text-sm text-danger">{imgs.error}</p>}
+        <TextField value={text} onChange={setText} autoFocus>
+          <Label>Comment</Label>
+          <TextArea
+            {...mentions.textarea}
+            onKeyDown={mentions.onKeyDown}
+            onPaste={imgs.onPaste}
+            placeholder="What is wrong, and what did you expect?"
+            rows={4}
+          />
+        </TextField>
+        {mentions.list}
       </div>
-      <TextField value={text} onChange={setText} autoFocus>
-        <Label>Comment</Label>
-        <TextArea
-          {...mentions.textarea}
-          onKeyDown={mentions.onKeyDown}
-          onPaste={imgs.onPaste}
-          placeholder="What is wrong, and what did you expect?"
-          rows={4}
-        />
-      </TextField>
-      {mentions.list}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}

@@ -197,6 +197,7 @@ test('a session ends once every comment is sent, and then takes nothing new', as
 });
 
 test('the connected person is kept once per board, and forgotten on disconnect', async () => {
+  await db.saveBoard({ connected_at: '2026-01-01T00:00:00Z' });
   await db.saveUser({ id: 'u1', name: 'Amine', avatar_url: 'https://x/a.png' });
   const first = await db.getUser();
   assert.equal(first?.name, 'Amine');
@@ -210,6 +211,10 @@ test('the connected person is kept once per board, and forgotten on disconnect',
   await db.saveUser({ id: 'u2', name: 'Sara' });
   assert.equal((await db.getUser())?.id, 'u2', 'another account replaces the first');
   await db.deleteUsers();
+  assert.equal(await db.getUser(), undefined);
+  // Its name arriving after the disconnect: not saved again.
+  await db.saveBoard({ connected_at: undefined });
+  await db.saveUser({ id: 'u1', name: 'Amine' });
   assert.equal(await db.getUser(), undefined);
 });
 

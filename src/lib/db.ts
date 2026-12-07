@@ -841,11 +841,14 @@ export async function getUser() {
 
 /** Saves the connected person, in place of any other on this board (one account at a time). */
 export async function saveUser(user: Pick<User, 'id' | 'name' | 'avatar_url'>) {
-  const tx = (await db()).transaction('users', 'readwrite');
-  const others = await tx.store.index('board_id').getAll(BOARD_ID);
+  const tx = (await db()).transaction(['users', 'boards'], 'readwrite');
+  // Disconnected while their name was on its way: the person went with the connection.
+  if (!(await tx.objectStore('boards').get(BOARD_ID))?.connected_at) return tx.done;
+  const store = tx.objectStore('users');
+  const others = await store.index('board_id').getAll(BOARD_ID);
   const kept = others.find((u) => u.id === user.id);
-  for (const u of others) if (u.id !== user.id) await tx.store.delete(u.id);
-  await tx.store.put({
+  for (const u of others) if (u.id !== user.id) await store.delete(u.id);
+  await store.put({
     ...user,
     board_id: BOARD_ID,
     is_agent: false,

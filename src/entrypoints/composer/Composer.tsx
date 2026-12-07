@@ -3,7 +3,7 @@
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
 import { Button } from '@heroui/react';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FromPage } from '@/lib/messages';
 import { CommentField, frameHeight } from '@/features/feedback/CommentField';
 import { toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
@@ -12,6 +12,11 @@ const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const toPage = (m: { size: number } | 'close' | 'full' | 'fit') =>
   parent.postMessage({ pinpoint: m }, '*');
 const report = () => toPage({ size: frameHeight(PAD) });
+/**
+ * Images travel to the side panel inside one message, which Chrome caps: past this together, the
+ * comment would be dropped without a word.
+ */
+const MAX_IMAGES_BYTES = 25 * 1024 * 1024;
 const send = async (m: FromPage) => {
   await browser.runtime.sendMessage(m).catch(() => {});
   toPage('close');
@@ -21,6 +26,8 @@ export function Composer() {
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
   const imgs = useImageInput(); // UC-49: images pasted, dropped or picked, above the text
+  const [error, setError] = useState<string>();
+  const sending = useRef(false); // a second Enter while the images are read saves nothing twice
 
   // The emoji dropdown floats past the body: measure after each change, not only on resizes.
   useLayoutEffect(report);
@@ -37,11 +44,19 @@ export function Composer() {
     };
   }, [confirming]);
 
-  const submit = () =>
-    text.trim() &&
-    void Promise.all(imgs.images.map(toDataUrl)).then((images) =>
-      send({ type: 'pinpoint:compose-save', text: text.trim(), images }),
+  const submit = () => {
+    if (!text.trim() || sending.current) return;
+    if (imgs.images.reduce((n, b) => n + b.size, 0) > MAX_IMAGES_BYTES)
+      return setError('These images are too large together: up to 25 MB. Remove one to save.');
+    sending.current = true;
+    void Promise.all(imgs.images.map(toDataUrl)).then(
+      (images) => send({ type: 'pinpoint:compose-save', text: text.trim(), images }),
+      () => {
+        sending.current = false;
+        setError('An image could not be read. Remove it to save.');
+      },
     );
+  };
   /** UC-78: cancelling asks first once something is written; nothing to lose, nothing to ask. */
   const cancel = () =>
     text || imgs.images.length
@@ -74,17 +89,24 @@ export function Composer() {
     );
 
   return (
-    <div className="flex items-start gap-2">
-      <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-[#2563eb] shadow-md" />
-      <CommentField
-        variant="new"
-        text={text}
-        setText={setText}
-        images={imgs}
-        onSubmit={submit}
-        onEscape={cancel}
-        onViewer={(open) => toPage(open ? 'full' : 'fit')}
-      />
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-start gap-2">
+        <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-[#2563eb] shadow-md" />
+        <CommentField
+          variant="new"
+          text={text}
+          setText={setText}
+          images={imgs}
+          onSubmit={submit}
+          onEscape={cancel}
+          onViewer={(open) => toPage(open ? 'full' : 'fit')}
+        />
+      </div>
+      {error && (
+        <p role="alert" className="ml-8 text-xs text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

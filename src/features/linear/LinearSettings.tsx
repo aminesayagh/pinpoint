@@ -46,8 +46,8 @@ export function LinearSettings({ tab = 'issues' }: { tab?: 'issues' | 'account' 
     linearToken()
       .then((t) => Promise.all([getViewer(t), getTeams(t)]))
       .then(([v, t]) => {
+        if (!live) return; // disconnected meanwhile: no one to save
         void saveUser(v).catch(() => {}); // a new name or picture since last time
-        if (!live) return;
         setViewer(v);
         setTeams(t);
         setError(undefined);

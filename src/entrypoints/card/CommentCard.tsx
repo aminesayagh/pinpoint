@@ -54,8 +54,12 @@ export function CommentCard({ id }: { id: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const go = (next: State) => (setState(next), setError(''));
+  /** Runs a change; resolves true once saved, false after showing why it wasn't. */
   const run = (action: () => Promise<unknown>, then: () => void = () => go({ kind: 'view' })) =>
-    action().then(then, (e: Error) => setError(`Could not save: ${e.message}`));
+    action().then(
+      () => (then(), true),
+      (e: Error) => (setError(`Could not save: ${e.message}`), false),
+    );
 
   useLayoutEffect(report);
   useEffect(() => {
@@ -210,7 +214,7 @@ export function CommentCard({ id }: { id: string }) {
           onSave={(text, images) =>
             run(async () => {
               await updateComment(x.id, { content: { text } });
-              await setCommentImages(x.id, images);
+              if (images) await setCommentImages(x.id, images);
             })
           }
           onCancel={() => go({ kind: 'view' })}
@@ -303,7 +307,8 @@ function Editor({
 }: {
   value: string;
   commentId: string;
-  onSave: (text: string, images: Blob[]) => Promise<unknown>;
+  /** `images` unset: they couldn't be read, leave the stored ones as they are. */
+  onSave: (text: string, images?: Blob[]) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [text, setText] = useState(value);
@@ -311,16 +316,24 @@ function Editor({
   // Its images, to keep, remove or add to (UC-49, UC-105).
   const imgs = useImageInput();
   const { reset } = imgs;
+  // Saving waits for them: saved before, the comment would lose them all. Unreadable: the text
+  // saves alone, the stored images untouched.
+  const [loaded, setLoaded] = useState<'no' | 'yes' | 'failed'>('no');
   useEffect(() => {
     let live = true;
-    void listCommentImages(commentId).then((m) => live && reset(m.map((x) => x.file)));
+    void listCommentImages(commentId).then(
+      (m) => live && (reset(m.map((x) => x.file)), setLoaded('yes')),
+      () => live && setLoaded('failed'),
+    );
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when editing starts
   }, [commentId]);
   const save = () => {
-    if (!text.trim() || saving) return; // once: a second Enter saves nothing twice
+    if (!text.trim() || saving || loaded === 'no') return; // once: a second Enter saves nothing twice
     setSaving(true);
-    void onSave(text.trim(), imgs.images).finally(() => setSaving(false));
+    void onSave(text.trim(), loaded === 'yes' ? imgs.images : undefined).finally(() =>
+      setSaving(false),
+    );
   };
   return (
     <CommentField
@@ -355,7 +368,8 @@ function Reply({
     if (!text.trim() || saving) return;
     setSaving(true);
     void onSave(text.trim(), imgs.images)
-      .then(() => imgs.clear())
+      // Only once saved: a failed reply keeps its images, as it keeps its text.
+      .then((saved) => saved && imgs.clear())
       .finally(() => setSaving(false));
   };
   return (

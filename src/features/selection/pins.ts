@@ -214,9 +214,9 @@ export function createPins() {
   window.addEventListener('message', (e) => {
     if (!open || e.source !== open.frame.contentWindow) return;
     const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
-    if (m === 'close') close();
+    if (m === 'close') return close(); // the frame is gone: nothing left to size
     // The image viewer: the card's frame takes the whole window while it shows.
-    else if (m === 'full' || m === 'fit') open.full = m === 'full';
+    if (m === 'full' || m === 'fit') open.full = m === 'full';
     else if (m?.size) open.size = m.size;
     open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
     open.frame.style.width = open.full ? '100vw' : '';

@@ -57,9 +57,9 @@ export function createComposer() {
     onMessage = (e: MessageEvent) => {
       if (e.source !== box.contentWindow) return;
       const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
-      if (m === 'close') close();
+      if (m === 'close') return close();
       // The image viewer: the frame takes the whole window while it shows, then goes back.
-      else if (m === 'full' || m === 'fit') full = m === 'full';
+      if (m === 'full' || m === 'fit') full = m === 'full';
       else if (m?.size) size = m.size;
       box.style.height = full ? '100vh' : `${size}px`;
     };

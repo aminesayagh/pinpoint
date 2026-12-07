@@ -103,7 +103,9 @@ export async function connectLinear() {
   await withAuthLock(() => writeAuth(auth, true));
   // Their name and picture, for comments and pins. ponytail: none if it fails; the settings
   // read them again on their next opening.
-  await getViewer(auth.access_token).then(saveUser, () => {});
+  await getViewer(auth.access_token)
+    .then(saveUser)
+    .catch(() => {});
 }
 
 async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
