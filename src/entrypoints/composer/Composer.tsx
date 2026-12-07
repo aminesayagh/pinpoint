@@ -7,6 +7,7 @@ import { Button } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FromPage } from '@/lib/messages';
 import { useMentions, useTeamMembers } from '@/features/linear/useMentions';
+import { DropArea, PastedImages, toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
 
 const toPage = (m: { size: number } | 'close') => parent.postMessage({ pinpoint: m }, '*');
 const send = async (m: FromPage) => {
@@ -19,6 +20,8 @@ export function Composer() {
   const [confirming, setConfirming] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const mentions = useMentions(useTeamMembers(), text, setText, box);
+  // UC-49: images pasted or dropped, above the text.
+  const imgs = useImageInput();
 
   useEffect(() => {
     const resize = new ResizeObserver(() => toPage({ size: document.body.offsetHeight }));
@@ -41,10 +44,15 @@ export function Composer() {
   }, [box, text, confirming]);
 
   const submit = () =>
-    text.trim() && void send({ type: 'pinpoint:compose-save', text: text.trim() });
+    text.trim() &&
+    void Promise.all(imgs.images.map(toDataUrl)).then((images) =>
+      send({ type: 'pinpoint:compose-save', text: text.trim(), images }),
+    );
   /** UC-78: cancelling asks first once something is written; nothing to lose, nothing to ask. */
   const cancel = () =>
-    text.trim() ? setConfirming(true) : void send({ type: 'pinpoint:compose-cancel' });
+    text.trim() || imgs.images.length
+      ? setConfirming(true)
+      : void send({ type: 'pinpoint:compose-cancel' });
 
   if (confirming)
     return (
@@ -72,7 +80,17 @@ export function Composer() {
     );
 
   return (
-    <div className="flex flex-col gap-1.5 text-sm">
+    <div className="flex flex-col gap-1.5 text-sm" {...imgs.drop}>
+      {imgs.dragging && (
+        <div className="ml-8">
+          <DropArea />
+        </div>
+      )}
+      {imgs.images.length > 0 && (
+        <div className="ml-8">
+          <PastedImages images={imgs.images} onRemove={imgs.remove} />
+        </div>
+      )}
       <div className="flex items-start gap-2">
         <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-[#2563eb] shadow-md" />
         <div className="flex min-w-0 flex-1 items-end gap-1.5 rounded-[18px] border-[1.5px] border-[#2563eb] bg-white py-[5px] pr-[5px] pl-3.5 shadow-lg">
@@ -83,6 +101,7 @@ export function Composer() {
             placeholder="Add a comment"
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onPaste={imgs.onPaste}
             onKeyDown={(e) => {
               if (mentions.onKeyDown(e) || e.nativeEvent.isComposing) return;
               if (e.key === 'Escape') cancel(); // Esc may close an IME candidate first
@@ -106,6 +125,11 @@ export function Composer() {
         </div>
       </div>
       {mentions.list && <div className="ml-8">{mentions.list}</div>}
+      {imgs.error && (
+        <p role="alert" className="ml-[34px] text-xs text-danger">
+          {imgs.error}
+        </p>
+      )}
       {text && !mentions.list && (
         <p className="ml-[34px] text-xs text-slate-500">
           Enter saves · Shift+Enter adds a line · Esc cancels

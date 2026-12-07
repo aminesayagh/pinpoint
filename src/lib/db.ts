@@ -432,7 +432,13 @@ export async function listComments(sessionId: string): Promise<CommentView[]> {
 export type NewComment = Omit<Comment, 'id' | 'sequence_number' | 'created_at' | 'issue_id'>;
 
 /** Saves a comment and its element screenshot in one transaction: both or neither. */
-export async function addComment(data: NewComment, screenshot?: Blob, pageShot?: Blob) {
+export async function addComment(
+  data: NewComment,
+  screenshot?: Blob,
+  pageShot?: Blob,
+  /** UC-49: images the reviewer pasted or dropped, in their order. */
+  images: Blob[] = [],
+) {
   const session = await (await db()).get('sessions', data.session_id);
   if (session?.status === SESSION_STATUS.ended)
     throw new Error('This session is ended: it takes no new comments.');
@@ -468,9 +474,23 @@ export async function addComment(data: NewComment, screenshot?: Blob, pageShot?:
       file: pageShot,
       type: MEDIA_TYPE.page_screenshot,
     });
+  for (const [i, file] of images.entries())
+    await tx.objectStore('media').add({
+      // Ids in their order: the index lists them by id, so "Reference image 1" stays first.
+      id: `${comment.id}-image-${String(i).padStart(3, '0')}`,
+      comment_id: comment.id,
+      file,
+      type: MEDIA_TYPE.image,
+    });
   await tx.done;
   changed();
   return comment;
+}
+
+/** A comment's pasted images, in the order they were added. */
+export async function listCommentImages(commentId: string) {
+  const all = await (await db()).getAllFromIndex('media', 'comment_id', commentId);
+  return all.filter((m) => m.type === MEDIA_TYPE.image);
 }
 
 export async function updateComment(id: string, patch: Partial<Omit<Comment, 'id'>>) {

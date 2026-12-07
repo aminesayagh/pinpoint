@@ -6,6 +6,7 @@ import {
   deleteCommentMedia,
   deleteInteractions,
   deleteLogs,
+  listCommentImages,
   deleteSessionLogs,
   listSessionLogs,
   LOG_LEVEL,
@@ -108,6 +109,8 @@ export function issueDescription(
   members: Member[] = [],
   /** The console errors of the comment's page, up to the comment (UC-50). */
   errors: Pick<SessionLog, 'message'>[] = [],
+  /** UC-49: the uploaded pasted images, in order. */
+  imageUrls: string[] = [],
 ) {
   const { metadata: m, element: e } = c;
   const text = (t: string) => inProse(linkify(t), (prose) => withMentions(prose, members));
@@ -138,6 +141,8 @@ export function issueDescription(
   return [
     text(c.content.text),
     ...c.answers.map((a) => `**Answer:** ${text(a.content.text)}`),
+    // UC-49: the reviewer's own images, after their words and before Pinpoint's screenshots.
+    ...imageUrls.map((u, i) => `![Reference image ${i + 1}](${u})`),
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
     pageShotUrl && `![Screenshot of the page](${pageShotUrl})`,
     c.page_url && `**Page:** ${page}`,
@@ -416,6 +421,29 @@ export async function sendBatch(
         result.mediaFailed = (result.mediaFailed ?? 0) + 1;
       }
     }
+    // UC-49: the pasted images, the same way: kept once uploaded, a failure costs only that one.
+    const imageUrls: string[] = [];
+    for (const [i, image] of (await listCommentImages(c.id)).entries()) {
+      try {
+        const ext = image.file.type.split('/')[1] ?? 'png';
+        const url =
+          image.url ??
+          (await uploadFile(
+            token,
+            image.file,
+            `pinpoint-${c.sequence_number}-image-${i + 1}.${ext}`,
+            fetchImpl,
+          ));
+        imageUrls.push(url);
+        if (!image.url) await saveMedia({ ...image, url }).catch(() => {});
+      } catch (e) {
+        if ((e as LinearError).kind === 'auth') {
+          result.failed++;
+          return { ...result, stoppedBy: (e as Error).message };
+        }
+        result.mediaFailed = (result.mediaFailed ?? 0) + 1;
+      }
+    }
     // Read again: an edit, or an answer added, changed or split since the batch started counts,
     // in the title and the text alike.
     const fresh = (await getComment(c.id)) ?? c;
@@ -437,6 +465,7 @@ export async function sendBatch(
               pageKey(l.page_url) === pageKey(fresh.page_url ?? '') &&
               l.logged_at <= fresh.created_at,
           ),
+          imageUrls,
         ),
         to,
         fetchImpl,
