@@ -27,25 +27,27 @@ export function generatedTitle(
  * link, so Linear shows it as one; full URLs are already links there. A bare "file.ts" stays text:
  * only a path or "www." makes it a link.
  */
-export const linkify = (text: string) =>
-  // Code (fenced or inline) is left as written: a link there would show its brackets.
+/** Changes only the prose of a Markdown text: code (fenced or inline) and links stay as written. */
+export const inProse = (text: string, change: (prose: string) => string) =>
   text
     // Fenced code (``` or ~~~, closed or not), inline code and existing Markdown links.
     .split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\n]*\))/)
-    .map((part, i) =>
-      i % 2
-        ? part
-        : part.replace(
-            /(?<![\w@/:.\][-])((?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s)\]]*)?/gi,
-            (m, host: string, path = '') => {
-              // Sentence punctuation after a link isn't part of it.
-              const end = /[.,;:!?]+$/.exec(path)?.[0] ?? '';
-              const link = host + path.slice(0, path.length - end.length);
-              return link !== host || /^www\./i.test(host) ? `[${link}](https://${link})${end}` : m;
-            },
-          ),
-    )
+    .map((part, i) => (i % 2 ? part : change(part)))
     .join('');
+
+export const linkify = (text: string) =>
+  // Code is left as written: a link there would show its brackets.
+  inProse(text, (part) =>
+    part.replace(
+      /(?<![\w@/:.\][-])((?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s)\]]*)?/gi,
+      (m, host: string, path = '') => {
+        // Sentence punctuation after a link isn't part of it.
+        const end = /[.,;:!?]+$/.exec(path)?.[0] ?? '';
+        const link = host + path.slice(0, path.length - end.length);
+        return link !== host || /^www\./i.test(host) ? `[${link}](https://${link})${end}` : m;
+      },
+    ),
+  );
 
 /** A comment's issue title: the one sent, or the one the template gives now. */
 export const titleOf = (

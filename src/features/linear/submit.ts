@@ -17,7 +17,8 @@ import {
   type CommentView,
   type SessionView,
 } from '../../lib/db.ts';
-import { linkify, titleOf } from '../feedback/issue.ts';
+import { inProse, linkify, titleOf } from '../feedback/issue.ts';
+import { withMentions, type Member } from './mentions.ts';
 import { sendOrder, sizeLabel } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
 import { gql, LinearError } from './api.ts';
@@ -31,6 +32,8 @@ export interface Destination {
   titleTemplate?: string;
   /** The session's parent issue on the board: the comments become its sub-issues. */
   parentId?: string;
+  /** The team's members: their "@username" becomes a mention (UC-80). */
+  members?: Member[];
 }
 
 export interface CreatedIssue {
@@ -91,8 +94,10 @@ export function issueDescription(
   session: Pick<SessionView, 'name' | 'created_at' | 'metadata'>,
   screenshotUrl?: string,
   pageShotUrl?: string,
+  members: Member[] = [],
 ) {
   const { metadata: m, element: e } = c;
+  const text = (t: string) => inProse(linkify(t), (prose) => withMentions(prose, members));
   const page = c.page_title ? `[${c.page_title}](${c.page_url})` : c.page_url;
   // A board issue's title, written by anyone: shown as text, never read as Markdown.
   const sessionName = (
@@ -111,8 +116,8 @@ export function issueDescription(
     `**Review session:** ${sessionName}, comment #${c.sequence_number}`,
   ].filter(Boolean);
   return [
-    linkify(c.content.text),
-    ...c.answers.map((a) => `**Answer:** ${linkify(a.content.text)}`),
+    text(c.content.text),
+    ...c.answers.map((a) => `**Answer:** ${text(a.content.text)}`),
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
     pageShotUrl && `![Screenshot of the page](${pageShotUrl})`,
     c.page_url && `**Page:** ${page}`,
@@ -327,6 +332,7 @@ export async function sendBatch(
           session,
           urls[MEDIA_TYPE.element_screenshot],
           urls[MEDIA_TYPE.page_screenshot],
+          to.members,
         ),
         to,
         fetchImpl,

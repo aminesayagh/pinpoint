@@ -132,6 +132,15 @@ async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
   };
 }
 
+/**
+ * The access token if it is still valid, never refreshed: for frames on the reviewed page, which
+ * can close mid-refresh and lose the new single-use refresh token.
+ */
+export async function validToken() {
+  const auth = await readAuth();
+  return auth && auth.expires_at - 60_000 > Date.now() ? auth.access_token : undefined;
+}
+
 /** A valid access token, refreshed when it is about to expire. Throws `auth` when disconnected. */
 export async function linearToken(): Promise<string> {
   const auth = await readAuth();

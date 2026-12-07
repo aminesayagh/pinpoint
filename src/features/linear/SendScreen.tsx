@@ -14,7 +14,7 @@ import {
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { sendOrder } from '@/features/feedback/organize';
-import { getTeams, type LinearError, type Team } from './api';
+import { getMembers, getTeams, type LinearError, type Team } from './api';
 import { connectLinear, linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
 import { ensureParent, finishSession, reconcile, sendBatch, type BatchResult } from './submit';
@@ -156,6 +156,8 @@ export function SendScreen({
         priority: config?.priority,
         labelIds: config?.labelIds,
         titleTemplate: config?.titleTemplate,
+        // Without them, "@username" stays plain text: not worth stopping the send for.
+        members: await getMembers(token, teamId).catch(() => []),
       };
       const parentId = await ensureParent(token, fresh, to);
       const result = await sendBatch(token, fresh, batch, { ...to, parentId }, (done, total) =>

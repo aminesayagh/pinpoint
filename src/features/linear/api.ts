@@ -1,5 +1,6 @@
 // Minimal Linear GraphQL client: an OAuth access token (oauth.ts) and fetch, no SDK.
 const ENDPOINT = 'https://api.linear.app/graphql';
+import type { Member } from './mentions.ts';
 
 /**
  * auth: the connection expired or was revoked.
@@ -104,6 +105,21 @@ export async function getTeamOptions(token: string, teamId: string) {
   );
   const byName = (a: Named, b: Named) => a.name.localeCompare(b.name);
   return { projects: d.team.projects.nodes.sort(byName), labels: d.issueLabels.nodes.sort(byName) };
+}
+
+/** The active members of a team, to mention (UC-80). */
+export async function getMembers(token: string, teamId: string): Promise<Member[]> {
+  const d = await gql<{ team: { members: { nodes: (Member & { active: boolean })[] } } }>(
+    token,
+    `query($teamId: String!) {
+      team(id: $teamId) { members(first: 250) { nodes { id name displayName url active } } }
+    }`,
+    { teamId },
+  );
+  return d.team.members.nodes
+    .filter((m) => m.active)
+    .map(({ id, name, displayName, url }) => ({ id, name, displayName, url }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export interface BoardIssue {
