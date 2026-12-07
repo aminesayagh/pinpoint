@@ -1,5 +1,5 @@
 import { Ellipsis, Settings } from 'lucide-react';
-import { Button, ButtonGroup, Dropdown, Label, Tooltip } from '@heroui/react';
+import { Button, ButtonGroup, Dropdown, Label, Tabs, Tooltip } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { environment } from '@/lib/environment';
 import {
@@ -15,6 +15,7 @@ import {
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
 import { useDestination } from '@/features/linear/useDestination';
+import { ago } from '@/lib/time';
 import { getIssues, issueFilter, type BoardIssue } from '@/features/linear/api';
 import { linearToken } from '@/features/linear/oauth';
 import { SearchSelect } from '@/features/linear/SearchSelect';
@@ -53,29 +54,52 @@ export function SessionList({
       {sessions.value?.length === 0 && (
         <p className="text-sm text-muted">No session yet. Start one to review a site.</p>
       )}
-      <Group title="In progress" sessions={open} counts={counts} onOpen={onOpen} />
-      <Group title="Ended" sessions={ended} counts={counts} onOpen={onOpen} />
+      {/* UC-47: ended sessions have their own tab. */}
+      <Tabs>
+        <Tabs.ListContainer>
+          <Tabs.List aria-label="Sessions">
+            <Tabs.Tab id="open">
+              Open
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="ended">
+              Ended
+              <Tabs.Indicator />
+            </Tabs.Tab>
+          </Tabs.List>
+        </Tabs.ListContainer>
+        <Tabs.Panel id="open" className="pt-3">
+          <Group sessions={open} counts={counts} onOpen={onOpen} empty="No open session." />
+        </Tabs.Panel>
+        <Tabs.Panel id="ended" className="pt-3">
+          <Group
+            sessions={ended}
+            counts={counts}
+            onOpen={onOpen}
+            empty="No ended session yet. A session ends once it is sent."
+          />
+        </Tabs.Panel>
+      </Tabs>
     </div>
   );
 }
 
 function Group({
-  title,
   sessions,
+  empty,
   counts,
   onOpen,
 }: {
-  title: string;
   sessions: SessionView[];
+  empty: string;
   counts?: Map<string, { total: number; sent: number }>;
   onOpen: (id: string) => void;
 }) {
   const [deleting, setDeleting] = useState<string>();
   const [error, setError] = useState<string>();
-  if (!sessions.length) return null;
+  if (!sessions.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold">{title}</h2>
       <ul className="flex flex-col divide-y divide-default rounded-lg border border-default">
         {sessions.map((s) => {
           const c = counts?.get(s.id);
@@ -88,8 +112,9 @@ function Group({
                 >
                   <span className="text-sm font-medium">{sessionName(s)}</span>
                   <span className="text-xs text-muted">
-                    {STATUS_LABEL[s.status]} · {c?.total ?? 0} comments
-                    {c?.sent ? ` · ${c.sent} sent to Linear` : ''}
+                    {s.status === SESSION_STATUS.ended && s.ended_at
+                      ? `Ended · sent ${ago(s.ended_at)}`
+                      : `${STATUS_LABEL[s.status]} · ${c?.total ?? 0} comments${c?.sent ? ` · ${c.sent} sent to Linear` : ''}`}
                   </span>
                 </button>
                 <Dropdown>

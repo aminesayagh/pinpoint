@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as db from '../src/lib/db.ts';
-import { sendBatch } from '../src/features/linear/submit.ts';
+import { sendBatch, sendTrail } from '../src/features/linear/submit.ts';
 
 /** A fake Linear: answers by operation; `create` decides what issueCreate does per call. */
 function fakeLinear(create: (n: number) => Response | Error) {
@@ -105,7 +105,7 @@ test('each comment becomes one issue, with its screenshot and context', async ()
     /\+\+\+ Technical context[\s\S]*`main > button`[\s\S]*Shop review, comment #1[\s\S]*\+\+\+$/,
   );
   const shot = await db.getMedia(after[0]!.id, db.MEDIA_TYPE.element_screenshot);
-  assert.equal(shot?.url, 'https://uploads.linear.app/shot.png', 'the media keeps its URL');
+  assert.equal(shot, undefined, 'once in Linear, nothing stays in the browser');
 });
 
 test('refused, unclear and auth outcomes are kept apart', async () => {
@@ -183,4 +183,71 @@ test('a duplicate-id refusal confirms the existing issue instead of failing', as
   const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, fetchImpl);
   assert.deepEqual(r, { created: 1, failed: 0, unknown: 0 });
   assert.equal((await saved(s.id))[0]!.issue?.external_id, 'MAS-4');
+});
+
+test('a screenshot that fails to upload costs the screenshot, not the issue', async () => {
+  const { s, items } = await session(1);
+  const linear = fakeLinear(ok);
+  const failingStorage = (async (url: string, init?: RequestInit) =>
+    url.startsWith('https://storage.test/')
+      ? new Response(null, { status: 500 })
+      : linear.fetchImpl(url, init)) as typeof fetch;
+  const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, failingStorage);
+  assert.deepEqual(r, { created: 1, failed: 0, unknown: 0, mediaFailed: 1 });
+  const create = linear.calls.find((c) => c.body?.includes('issueCreate'));
+  assert.doesNotMatch(create!.body!, /Screenshot of the element/, 'created without it');
+  assert.equal((await saved(s.id))[0]?.status, 'sent');
+});
+
+test('issues go by page, then window width, then time; each with the page screenshot too', async () => {
+  const s = await db.createSession({ name: 'Order' });
+  const add = (url: string, width: number) =>
+    db.addComment(
+      {
+        session_id: s.id,
+        content: { text: `${url} ${width}` },
+        page_url: url,
+        metadata: { viewport_width: width, viewport_height: 800 },
+      },
+      undefined,
+      new Blob(['page'], { type: 'image/png' }),
+    );
+  await add('https://shop.test/b', 1280);
+  await add('https://shop.test/a', 1280);
+  await add('https://shop.test/a', 390);
+  const linear = fakeLinear(ok);
+  await sendBatch(
+    'key',
+    s,
+    await db.listComments(s.id),
+    { teamId: 't' },
+    undefined,
+    linear.fetchImpl,
+  );
+  const creates = linear.calls.filter((c) => c.body?.includes('issueCreate')).map((c) => c.body!);
+  assert.deepEqual(
+    creates.map((b) => /shop\.test\/(\w) (\d+)/.exec(b)!.slice(1).join(' ')),
+    ['a 390', 'a 1280', 'b 1280'],
+  );
+  assert.match(creates[0]!, /Screenshot of the page/);
+});
+
+test('the trail goes to the parent issue as a Recorder file, then is forgotten', async () => {
+  const s = await db.createSession({ name: 'Trail' });
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  await db.addInteraction(page);
+  await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  await db.addInteraction(page, { type: 'change', selectors: [['#q']], value: 'x' });
+  assert.deepEqual(
+    (await db.listInteractions(s.id)).map((i) => (i.step as { type: string }).type),
+    ['setViewport', 'navigate', 'click', 'change'],
+    'starts where the reviewer is, once, and keeps the order',
+  );
+  const linear = fakeLinear(ok);
+  await sendTrail('key', s, 'parent-1', linear.fetchImpl);
+  const put = linear.calls.find((c) => c.url.startsWith('https://storage.test/'));
+  assert.ok(put, 'the file was uploaded');
+  const attach = linear.calls.find((c) => c.body?.includes('attachmentCreate'));
+  assert.match(attach!.body!, /"issueId":"parent-1"/);
+  assert.deepEqual(await db.listInteractions(s.id), []);
 });

@@ -4,8 +4,15 @@ import {
   type FromBackground,
 } from '@/lib/messages';
 import { syncContentScript } from '@/lib/sites';
+import { addInteraction } from '@/lib/db';
+import type { FromPage } from '@/lib/messages';
 
 export default defineBackground(() => {
+  // UC-108: the trail of the session in progress, whether the side panel is open or not.
+  browser.runtime.onMessage.addListener((m: FromPage) => {
+    if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
+  });
+
   // Clicking the toolbar icon opens the side panel.
   browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 

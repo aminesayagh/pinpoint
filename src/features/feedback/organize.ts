@@ -50,6 +50,15 @@ export function byPosition<T extends Pick<Comment, 'element' | 'sequence_number'
   ];
 }
 
+/** UC-109: the order issues are sent in: by page, then window width, then creation time. */
+export function sendOrder(a: Comment, b: Comment) {
+  return (
+    pageOf(a).localeCompare(pageOf(b)) ||
+    a.metadata.viewport_width - b.metadata.viewport_width ||
+    a.created_at.localeCompare(b.created_at)
+  );
+}
+
 export type GroupBy = 'page' | 'size';
 export type SortBy = 'position' | 'order';
 

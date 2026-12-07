@@ -179,3 +179,19 @@ test('a board issue picked for two sessions stays while one of them is left', as
   await db.deleteSession(a.id);
   assert.equal((await db.getSession(b.id))?.name, 'Checkout redesign');
 });
+
+test('a session ends once every comment is sent, and then takes nothing new', async () => {
+  const s = await db.createSession({});
+  const a = await db.addComment({ ...page, ...text('One'), session_id: s.id });
+  const b = await db.addComment({ ...page, ...text('Two'), session_id: s.id });
+  await db.requestIssue(a.id, 'One');
+  await db.confirmIssue(a.id, 'WEB-1', 'u1');
+  assert.equal(await db.endIfAllSent(s.id), false, 'one is still a draft');
+  await db.requestIssue(b.id, 'Two');
+  assert.equal(await db.endIfAllSent(s.id), false, 'one is not confirmed');
+  await db.confirmIssue(b.id, 'WEB-2', 'u2');
+  assert.equal(await db.endIfAllSent(s.id), true);
+  assert.equal((await db.getSession(s.id))?.status, db.SESSION_STATUS.ended);
+  await assert.rejects(db.addComment({ ...page, ...text('Three'), session_id: s.id }), /ended/);
+  await assert.rejects(db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress), /ended/);
+});

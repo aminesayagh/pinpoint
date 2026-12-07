@@ -1,6 +1,7 @@
 import { createComposer } from '@/features/selection/composer';
 import { createPicker } from '@/features/selection/picker';
 import { createPins } from '@/features/selection/pins';
+import { recordTrail } from '@/features/selection/trail';
 import type { FromPage, ToPage } from '@/lib/messages';
 
 export default defineContentScript({
@@ -17,6 +18,10 @@ export default defineContentScript({
       void browser.runtime.sendMessage(m);
     };
     const picker = createPicker(send);
+    recordTrail(
+      (page, step) =>
+        void browser.runtime.sendMessage({ type: 'pinpoint:step', page, step }).catch(() => {}),
+    );
     const composer = createComposer();
     browser.runtime.onMessage.addListener((m: ToPage, _sender, reply) => {
       // Pins stay out of the screenshot: hidden from the selection until the comment box opens,

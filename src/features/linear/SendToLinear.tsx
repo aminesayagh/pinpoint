@@ -2,6 +2,8 @@ import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import {
   defaultConfigurationId,
+  deleteInteractions,
+  endIfAllSent,
   SETTING,
   updateConfigurationSettings,
   type CommentView,
@@ -9,11 +11,11 @@ import {
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { titleOf, toSend } from '@/features/feedback/issue';
-import { groupComments } from '@/features/feedback/organize';
+import { sendOrder } from '@/features/feedback/organize';
 import { getTeamOptions, getTeams, PRIORITIES, type Team } from './api';
 import { linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
-import { reconcile, sendBatch, type BatchResult } from './submit';
+import { reconcile, sendBatch, sendTrail, type BatchResult } from './submit';
 import { useDestination } from './useDestination';
 
 type Step =
@@ -36,8 +38,8 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
   const [teams, setTeams] = useState<Team[]>([]);
   const teamId = config?.teamId;
 
-  // Reading order: the list's default view (page, then position). The issue order is MAS-207.
-  const batch = groupComments(toSend(items)).flatMap((g) => g.items);
+  // UC-109: the order the issues are created in, shown as is in the preview.
+  const batch = toSend(items).sort(sendOrder);
   const labelIds = config?.labelIds ?? [];
   const chosenPriority = priority ?? config?.priority ?? 0;
 
@@ -81,13 +83,27 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
     }
   }
 
+  /** Once all is in Linear, the session ends and its trail goes to the parent issue (UC-108). */
+  async function finish(token: string) {
+    const parent = session.parent?.external_id ? session.parent.id : undefined;
+    await endIfAllSent(session.id, async () => {
+      // ponytail: no parent issue on the board, nowhere to attach it: forgotten (MAS-206 adds one).
+      if (!parent) return deleteInteractions(session.id);
+      // A failure keeps the session open: the next "Check in Linear" or send tries again.
+      await sendTrail(token, session, parent).catch((e: Error) => {
+        throw new Error(`The interaction trail couldn't be attached: ${e.message}`);
+      });
+    }).catch((e: Error) => setError(e.message));
+  }
+
   async function send() {
     if (!connected || !teamId) return;
     setError(undefined);
     setStep({ name: 'sending', done: 0, total: batch.length });
     try {
+      const token = await linearToken();
       const result = await sendBatch(
-        await linearToken(),
+        token,
         session,
         batch,
         {
@@ -102,6 +118,7 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
         (done, total) => setStep({ name: 'sending', done, total }),
       );
       setStep({ name: 'idle', result });
+      await finish(token);
     } catch (e) {
       setError(`Sending stopped: ${(e as Error).message}`);
       setStep({ name: 'idle' });
@@ -123,6 +140,7 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
     }
     const found = { created: 0, missing: 0, unclear: 0 };
     for (const item of unsure) found[await reconcile(token, item)]++;
+    await finish(token).catch(() => {});
     setStep({
       name: 'idle',
       checked: [
@@ -231,11 +249,18 @@ export function SendToLinear({ session, items }: { session: SessionView; items: 
       )}
       {step.checked && <p role="status">{step.checked}</p>}
       {r && (
-        <p role="status" className={r.failed || r.unknown ? 'text-warning' : 'text-success'}>
+        <p
+          role="status"
+          className={r.failed || r.unknown || r.mediaFailed ? 'text-warning' : 'text-success'}
+        >
           {[
             r.created && `${r.created} issue${r.created > 1 ? 's' : ''} created.`,
             r.failed && `${r.failed} not sent${r.error ? `: ${r.error}` : '.'}`,
             r.unknown && `${r.unknown} not confirmed.`,
+            r.mediaFailed &&
+              (r.mediaFailed > 1
+                ? `${r.mediaFailed} images couldn't be sent. Their issues were created without them.`
+                : "1 image couldn't be sent. The issue was created without it."),
             r.stoppedBy,
           ]
             .filter(Boolean)

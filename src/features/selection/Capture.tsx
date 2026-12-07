@@ -19,14 +19,14 @@ type State =
   | { step: 'selecting' }
   | { step: 'commenting'; context: PageContext; shot?: Shot };
 
-type Shot = Awaited<ReturnType<typeof cropScreenshot>>;
+type Shot = Awaited<ReturnType<typeof cropShot>>;
 
 const toPage = (tabId: number, m: ToPage) => browser.tabs.sendMessage(tabId, m);
 
 /** The selected element, cut out of a screenshot (data URL) of the tab. */
 async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: number) {
   const page = await (await fetch(dataUrl)).blob();
-  return cropScreenshot(page, rect, viewportWidth);
+  return { ...(await cropScreenshot(page, rect, viewportWidth)), page };
 }
 
 export function Capture({
@@ -54,6 +54,15 @@ export function Capture({
     stateRef.current = state;
   }, [state]);
 
+  // Unmounted (the session ended or was left): the box on the page would save into nothing.
+  useEffect(
+    () => () => {
+      if (composeTab.current)
+        void toPage(composeTab.current, { type: 'pinpoint:compose-close' }).catch(() => {});
+    },
+    [],
+  );
+
   const closeComposer = () => {
     if (composeTab.current)
       void toPage(composeTab.current, { type: 'pinpoint:compose-close' }).catch(() => {});
@@ -77,6 +86,7 @@ export function Capture({
           metadata: { viewport_width, viewport_height },
         },
         shot?.image_blob,
+        shot?.page,
       );
       setError(undefined);
       setState({ step: 'idle', saved: true });
@@ -128,6 +138,7 @@ export function Capture({
   // Messages from the page (element chosen, Esc) and from the keyboard shortcut.
   useEffect(() => {
     const onMessage = (m: FromPage | FromBackground, sender: Browser.runtime.MessageSender) => {
+      if (m.type === 'pinpoint:step') return; // the background keeps the trail
       if (m.type === 'pinpoint:shortcut-select') return void (!pausedRef.current && addComment());
       if (m.type === 'pinpoint:compose-save' || m.type === 'pinpoint:compose-cancel') {
         if (sender.tab?.id !== composeTab.current) return;
