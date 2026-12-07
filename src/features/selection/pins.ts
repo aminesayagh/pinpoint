@@ -70,7 +70,7 @@ export function createPins() {
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .who span { flex: none; color: #64748b; }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      iframe { position: fixed; width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
+      iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
     `;
   root.append(style);
@@ -207,7 +207,13 @@ export function createPins() {
     if (!p) return;
     const frame = document.createElement('iframe');
     frame.title = `Pinpoint comment ${p.pin.n}`;
-    frame.src = browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}`);
+    try {
+      frame.src = browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}`);
+    } catch {
+      // The extension was reloaded: this copy of the script is cut off. Its pins go.
+      set([]);
+      return;
+    }
     root.append(frame);
     p.button.setAttribute('aria-expanded', 'true');
     open = { id, frame };
@@ -223,10 +229,14 @@ export function createPins() {
     if (m === 'full' || m === 'fit') {
       // Where the card stood, for it to stay there inside the full-window frame.
       const r = open.frame.getBoundingClientRect();
-      const at = m === 'full' && !open.full ? { x: r.left, y: r.top } : { x: 0, y: 0 };
+      const at =
+        m === 'full' && !open.full
+          ? { x: r.left, y: r.top, width: r.width }
+          : { x: 0, y: 0, width: 0 };
       open.frame.contentWindow?.postMessage({ pinpointOffset: at }, '*');
       open.full = m === 'full';
-    } else if (m?.size) open.size = m.size;
+      // A size measured while full counts the offset: kept for after.
+    } else if (m?.size && !open.full) open.size = m.size;
     open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
     open.frame.style.width = open.full ? '100vw' : '';
   });

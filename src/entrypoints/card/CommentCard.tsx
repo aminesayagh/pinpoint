@@ -9,7 +9,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Button, Dropdown, Label, Tooltip } from '@heroui/react';
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
-import { appear, CommentField, frameHeight } from '@/features/feedback/CommentField';
+import {
+  appear,
+  CommentField,
+  frameHeight,
+  viewerFrame,
+  watchFloating,
+} from '@/features/feedback/CommentField';
 import { PastedImages, useImageInput } from '@/features/feedback/PastedImages';
 import {
   addComment,
@@ -29,7 +35,7 @@ import { useLive } from '@/lib/useLive';
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
 const toPage = (m: { size: number } | 'close' | 'full' | 'fit') =>
   parent.postMessage({ pinpoint: m }, '*');
-const onViewer = (open: boolean) => toPage(open ? 'full' : 'fit');
+const onViewer = viewerFrame;
 const report = () => toPage({ size: frameHeight(PAD) });
 
 /** The page focuses the frame: hand it on to the first field or button, unless one has it. */
@@ -68,15 +74,11 @@ export function CommentCard({ id }: { id: string }) {
     // The menu is drawn outside the card (a portal), so its arrival doesn't resize the body.
     // Floating parts (menus, the emoji picker) don't resize the body: measure when they come, and
     // again once their opening animation has ended.
-    const added = new MutationObserver(() => {
-      requestAnimationFrame(report);
-      setTimeout(report, 250);
-    });
-    added.observe(document.body, { childList: true, subtree: true });
+    const stopFloating = watchFloating(report);
     window.addEventListener('focus', focusFirst);
     return () => {
       resize.disconnect();
-      added.disconnect();
+      stopFloating();
       window.removeEventListener('focus', focusFirst);
     };
   }, []);
@@ -400,10 +402,14 @@ function Reply({
   );
 }
 
-/** The images saved with a comment or an answer, under its text: shown, opened full screen. */
+/** The images saved with a comment or an answer, above its text: shown, opened full screen. */
 function SavedImages({ commentId }: { commentId: string }) {
   const images = useLive(() => listCommentImages(commentId), commentId).value;
-  const files = useMemo(() => images?.map((m) => m.file) ?? [], [images]);
+  // Every reload brings new copies of the same files: keep the first while the images are the
+  // same, or each thumbnail would load again and flash.
+  const ids = images?.map((m) => m.id).join() ?? '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same images, the same files
+  const files = useMemo(() => images?.map((m) => m.file) ?? [], [ids]);
   if (!files.length) return null;
   return (
     <div className="pb-1 pl-[38px]">

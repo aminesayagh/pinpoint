@@ -19,6 +19,7 @@ export default defineContentScript({
     w.__pinpoint = true;
 
     const pins = createPins();
+    const composer = createComposer(); // before any call that may shut this script down
     // Reloading or updating the extension cuts this copy of the script off from it: every call
     // to the extension then throws "Extension context invalidated". It stops instead, and takes
     // its pins and boxes off the page; the new copy is injected on the next load.
@@ -64,7 +65,6 @@ export default defineContentScript({
     }
     document.addEventListener(CONSOLE_EVENT, onConsole);
     document.dispatchEvent(new CustomEvent(CONSOLE_READY));
-    const composer = createComposer();
     browser.runtime.onMessage.addListener((m: ToPage, _sender, reply) => {
       // Pins stay out of the screenshot: hidden from the selection until the comment box opens,
       // which is after the screenshot.

@@ -62,10 +62,13 @@ export function createComposer() {
       if (m === 'full' || m === 'fit') {
         // Where the box stood, for it to stay there inside the full-window frame.
         const r = box.getBoundingClientRect();
-        const at = m === 'full' && !full ? { x: r.left, y: r.top } : { x: 0, y: 0 };
+        const at =
+          m === 'full' && !full
+            ? { x: r.left, y: r.top, width: r.width }
+            : { x: 0, y: 0, width: 0 };
         box.contentWindow?.postMessage({ pinpointOffset: at }, '*');
         full = m === 'full';
-      } else if (m?.size) size = m.size;
+      } else if (m?.size && !full) size = m.size; // measured while full, it counts the offset
       box.style.height = full ? '100vh' : `${size}px`;
     };
     window.addEventListener('message', onMessage);

@@ -29,7 +29,8 @@ export function emoticonAt(text: string, caret: number) {
   const spaced = /\s$/.test(before);
   const end = spaced ? caret - 1 : caret;
   const word = /(?:^|\s)(\S+)$/.exec(text.slice(0, end))?.[1];
-  const emoji = word && (spaced ? (ON_SPACE[word] ?? NOW[word]) : NOW[word]);
+  // A space only completes those waiting for it: a ":)" kept as typed stays.
+  const emoji = word && (spaced ? ON_SPACE[word] : NOW[word]);
   if (!word || !emoji) return;
   const start = end - word.length;
   return {

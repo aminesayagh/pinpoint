@@ -31,12 +31,43 @@ export function frameHeight(pad: number) {
  * While the frame covers the whole window for the image viewer, the page script tells it where it
  * stood: the card or box is drawn there, so it doesn't jump to the window's top left.
  */
+let viewerOpen = false;
 export function followOffset() {
   window.addEventListener('message', (e) => {
     if (e.source !== parent) return;
-    const o = (e.data as { pinpointOffset?: { x: number; y: number } })?.pinpointOffset;
-    if (o) document.body.style.translate = o.x || o.y ? `${o.x}px ${o.y}px` : '';
+    const o = (e.data as { pinpointOffset?: { x: number; y: number; width: number } })
+      ?.pinpointOffset;
+    if (!o) return;
+    // Only while this frame asked for the window: the page's own scripts post to it too.
+    const moved = viewerOpen && (o.x || o.y);
+    document.body.style.translate = moved ? `${o.x}px ${o.y}px` : '';
+    // Its usual width, which the full-window frame would otherwise stretch.
+    document.body.style.width = moved ? `${o.width}px` : '';
   });
+}
+
+/** The image viewer opened or closed: the frame asks the page for the whole window, or back. */
+export function viewerFrame(open: boolean) {
+  viewerOpen = open;
+  parent.postMessage({ pinpoint: open ? 'full' : 'fit' }, '*');
+}
+
+/**
+ * Floating parts (menus, pickers, lists) don't resize the body: `report` runs once when they come
+ * and once their opening animation has ended, however many changes come together.
+ */
+export function watchFloating(report: () => void) {
+  let timer = 0;
+  const added = new MutationObserver(() => {
+    requestAnimationFrame(report);
+    clearTimeout(timer);
+    timer = window.setTimeout(report, 250);
+  });
+  added.observe(document.body, { childList: true, subtree: true });
+  return () => {
+    added.disconnect();
+    clearTimeout(timer);
+  };
 }
 
 /** How things come in and go: a short fade and rise, the same everywhere. */
@@ -93,16 +124,23 @@ export function CommentField({
 
   // Opening into the card, or back to one line once emptied, draws the text field anew: keep the
   // focus and the caret at the end. Not on the first drawing: an empty field keeps its place.
-  const drawn = useRef(false);
+  const wasOpen = useRef(open);
   useLayoutEffect(() => {
-    const first = !drawn.current;
-    drawn.current = true;
+    const changed = wasOpen.current !== open;
+    wasOpen.current = open;
     const t = box.current;
     if (!t || document.activeElement === t) return;
-    if (first && variant === 'new') return;
+    if (!changed && variant === 'new') return;
     t.focus();
     t.setSelectionRange(t.value.length, t.value.length);
   }, [open, variant]);
+  // After an emoticon became its emoji: the caret right after it, before the next key lands.
+  const caretAfter = useRef<number>(undefined);
+  useLayoutEffect(() => {
+    if (caretAfter.current === undefined) return;
+    box.current?.setSelectionRange(caretAfter.current, caretAfter.current);
+    caretAfter.current = undefined;
+  }, [text]);
   // One line to start, growing with the text.
   useLayoutEffect(() => {
     const t = box.current;
@@ -144,12 +182,12 @@ export function CommentField({
         value={text}
         onChange={(e) => {
           const t = e.target;
-          // Only while typing: deleting back to a ":)" leaves it as it is.
-          const typed = t.value.length > text.length;
+          // Only while typing a character: a paste or a deletion leaves emoticons as they are.
+          const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
           const swap = typed ? emoticonAt(t.value, t.selectionStart) : undefined;
           if (!swap) return setText(t.value);
+          caretAfter.current = swap.caret;
           setText(swap.text);
-          requestAnimationFrame(() => t.setSelectionRange(swap.caret, swap.caret));
         }}
         onPaste={images?.onPaste}
         onScroll={(e) =>
