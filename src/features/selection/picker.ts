@@ -49,8 +49,12 @@ export function createPicker(send: (m: FromPage) => void) {
     const root = layer.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>
+        /* Focus: the page dims, then everything outside the rectangle stays dim. */
+        :host { background: rgb(15 23 42 / 0.4) !important; }
+        :host(.dragging) { background: transparent !important; }
         .drag { position: fixed; display: none; border: 2px solid #2563eb; border-radius: 2px;
-                background: rgb(37 99 235 / 0.08); box-sizing: border-box; pointer-events: none; }
+                box-sizing: border-box; pointer-events: none;
+                box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
         .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
                 font: 12px/1.4 system-ui, sans-serif; color: white; background: #1e293b;
                 padding: 6px 10px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
@@ -92,6 +96,7 @@ export function createPicker(send: (m: FromPage) => void) {
       if (!origin) return;
       const box = boxTo(e);
       dragging ||= box.width >= DRAG_MIN || box.height >= DRAG_MIN;
+      layer.classList.toggle('dragging', dragging);
       if (dragging) place(drag, box);
     });
     layer.addEventListener('pointerup', (e) => {
@@ -100,6 +105,7 @@ export function createPicker(send: (m: FromPage) => void) {
       const el = box ? enclosing(box) : elementAt(e.clientX, e.clientY);
       origin = undefined;
       drag.style.display = 'none';
+      layer.classList.remove('dragging');
       if (!el) return;
       // Where the cursor was, from the element's corner: it moves with the element on scroll.
       const r = el.getBoundingClientRect();
