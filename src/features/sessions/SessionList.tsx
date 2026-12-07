@@ -109,7 +109,7 @@ function Group({
               {deleting === s.id && (
                 <DeleteSession
                   session={s}
-                  unsent={(c?.total ?? 0) - (c?.sent ?? 0)}
+                  unsent={counts && (c ? c.total - c.sent : 0)}
                   onCancel={() => setDeleting(undefined)}
                   onDelete={() =>
                     void deleteSession(s.id).then(
@@ -207,7 +207,8 @@ function DeleteSession({
   onDelete,
 }: {
   session: SessionView;
-  unsent: number;
+  /** Undefined while the counts load: nothing to tell yet, and Delete waits. */
+  unsent?: number;
   onCancel: () => void;
   onDelete: () => void;
 }) {
@@ -221,16 +222,18 @@ function DeleteSession({
         Delete {sessionName(session)}?
       </p>
       <p className="text-sm text-muted">
-        {unsent
-          ? `Its ${unsent === 1 ? 'unsent comment' : `${unsent} unsent comments`} will never be sent.`
-          : 'All its comments were sent.'}{' '}
+        {unsent === undefined
+          ? 'Counting its comments…'
+          : unsent
+            ? `Its ${unsent === 1 ? 'unsent comment' : `${unsent} unsent comments`} will never be sent.`
+            : 'All its comments were sent.'}{' '}
         Issues already in Linear stay.
       </p>
       <div className="flex gap-2">
         <Button size="sm" variant="secondary" onPress={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" variant="danger" onPress={onDelete}>
+        <Button size="sm" variant="danger" isDisabled={unsent === undefined} onPress={onDelete}>
           Delete
         </Button>
       </div>
