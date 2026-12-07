@@ -16,7 +16,6 @@ import {
   addInteraction,
   addSessionLog,
   createSession,
-  getBoard,
   DB_CHANGED,
   getSession,
   listSessions,
@@ -98,8 +97,7 @@ export default defineBackground(() => {
 
   // Right-click › Pinpoint: open the panel (only allowed right now, in the click). With a session
   // in progress, it then starts selecting: a comment always starts with the reviewer's own
-  // selection. Without one, it starts a session, as Start review does without an issue; the panel
-  // opens on it. Not connected to Linear yet: the panel says to connect first.
+  // selection. Without one, it starts a session, as Start session does; the panel opens on it.
   // The site is allowed in the same click: without it, neither a session nor a comment can work
   // there. Chrome asks only once for all sites; then it's just added to Pinpoint's list.
   browser.contextMenus.onClicked.addListener((info, tab) => {
@@ -118,14 +116,18 @@ export default defineBackground(() => {
             : false,
         )
       : Promise.resolve(false);
+    // A refused or failed prompt still opens the comment or the session: the panel says the
+    // site isn't allowed.
     void allowed
+      .catch(() => false)
       .then(() => inProgress())
       .then(async (yes) => {
         if (yes) {
           const request: ContextCommentRequest = { at: Date.now() };
           return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
         }
-        if ((await getBoard())?.connected_at) await createSession({ metadata: environment() });
+        // As Start session in the panel: Linear is needed only to send.
+        await createSession({ metadata: environment() });
       });
   });
 

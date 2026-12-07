@@ -21,6 +21,15 @@ export async function stopRecording(sessionId: string) {
   if (r?.error) throw new Error(r.error);
 }
 
+/**
+ * The session is no longer shown (back to the list): its recording waits, as on a site that isn't
+ * allowed. Opening the session again resumes it, unless the reviewer paused it.
+ */
+export async function holdRecording(sessionId: string) {
+  if ((await recordingState())?.sessionId === sessionId)
+    await toRecorder({ type: 'pinpoint:rec-pause' });
+}
+
 async function startRecording(sessionId: string) {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) throw new Error('Open the page to record first.');
@@ -33,6 +42,9 @@ async function startRecording(sessionId: string) {
         ? new Error('click the Pinpoint icon in the toolbar on this tab, then Record again.')
         : e;
     });
+  // One tab at a time: another session's recording stops and keeps its video for that session.
+  const other = await recordingState();
+  if (other && other.sessionId !== sessionId) await stopRecording(other.sessionId);
   const contexts = await browser.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (!contexts.length)
     await browser.offscreen.createDocument({
@@ -48,6 +60,12 @@ async function startRecording(sessionId: string) {
   })) as RecorderState | { error: string } | undefined;
   if (!r || 'error' in r) throw new Error(r?.error ?? 'The recorder did not answer.');
   return r;
+}
+
+/** A recording waits while its session isn't shown, or its tab shows a site that isn't allowed. */
+async function mustHold(tabId: number, sessionPaused: boolean) {
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
+  return sessionPaused || !tab?.url || !(await hasSiteAccess(tab.url));
 }
 
 const minutes = (ms: number) => {
@@ -85,8 +103,7 @@ export function useRecording(sessionId: string, paused: boolean) {
   useEffect(() => {
     if (!mine) return;
     const sync = async () => {
-      const tab = await browser.tabs.get(mine.tabId).catch(() => undefined);
-      const hold = paused || !tab?.url || !(await hasSiteAccess(tab.url));
+      const hold = await mustHold(mine.tabId, paused);
       if (mine.held || hold === mine.paused) return; // the reviewer's own pause stays
       const next = await toRecorder({ type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume' });
       setRec(next as RecorderState | undefined);
@@ -109,8 +126,8 @@ export function useRecording(sessionId: string, paused: boolean) {
     held: !!mine?.held,
     time: minutes(elapsed),
     error,
-    // Someone else's recording (another session) blocks a new one: one tab at a time.
-    busy: !!rec && !mine,
+    // A recording of another session is stopped, and its video kept, when this one starts.
+    busy: false,
     start: () => {
       setError(undefined);
       startRecording(sessionId).then(setRec, (e: Error) =>
@@ -118,6 +135,12 @@ export function useRecording(sessionId: string, paused: boolean) {
       );
     },
     pause: () => byReviewer('pinpoint:rec-pause'),
-    resume: () => byReviewer('pinpoint:rec-resume'),
+    // On a site that isn't allowed, it lets go of the pause without recording that site.
+    resume: () =>
+      void (mine ? mustHold(mine.tabId, paused) : Promise.resolve(false)).then((keepPaused) =>
+        toRecorder({ type: 'pinpoint:rec-resume', byReviewer: true, keepPaused }).then((r) =>
+          setRec(r as RecorderState | undefined),
+        ),
+      ),
   };
 }

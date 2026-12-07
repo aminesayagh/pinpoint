@@ -61,16 +61,26 @@ export function LinearSettings({
   }, [board?.refresh_token]);
 
   if (!board || !config) return null;
-  if (!board.connected || error?.kind === 'auth') return <ConnectForm error={error} />;
+  // Mounted whatever the connection: Export needs none, and a request from the menu runs at once,
+  // while Chrome still counts the click for the file picker.
+  const settingsFile = <ConfigurationFile config={config} teams={teams} request={file} />;
+  if (!board.connected || error?.kind === 'auth')
+    return (
+      <>
+        {settingsFile}
+        <ConnectForm error={error} />
+      </>
+    );
 
   return (
     // The settings menu of the footer opens one screen or the other: no tabs (MAS-228).
     <div className="flex flex-col gap-4">
+      {settingsFile}
       {tab === 'issues' && (
         <>
           {error && <p className="text-sm text-danger">{error.message}</p>}
           {viewer ? (
-            <IssuesTab config={config} teams={teams} file={file} />
+            <IssuesTab config={config} teams={teams} />
           ) : (
             !error && <p className="text-sm">Connecting to Linear…</p>
           )}
@@ -148,7 +158,7 @@ function ConnectForm({ error }: { error?: LinearError }) {
 type Config = NonNullable<ReturnType<typeof useConfiguration>>;
 
 /** The team, the values every new issue gets, the filter and the title. Each change saves on its own. */
-function IssuesTab({ config, teams, file }: { config: Config; teams: Team[]; file?: FileRequest }) {
+function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
   const { teamId } = config;
   const [options, setOptions] = useState<{ teamId: string; projects: Named[]; labels: Named[] }>();
   const [error, setError] = useState<string>();
@@ -187,7 +197,6 @@ function IssuesTab({ config, teams, file }: { config: Config; teams: Team[]; fil
 
   return (
     <>
-      <ConfigurationFile config={config} teams={teams} request={file} />
       <SearchSelect
         label="Team"
         placeholder="Pick a team"
@@ -275,7 +284,14 @@ function ConfigurationFile({
         rejected.push('its team');
         // Projects and labels belong to that team: they go with it.
         keep = settings.filter((s) => s.type === SETTING.title_template);
-      } else if (team) {
+      } else if (!team) {
+        // No team to check them against: projects and labels are left out.
+        keep = settings.filter((s) => {
+          if (s.field !== 'project' && s.field !== 'label') return true;
+          rejected.push(`a ${FIELD_NAMES[s.field].toLowerCase()}`);
+          return false;
+        });
+      } else {
         const o = await getTeamOptions(await linearToken(), team);
         keep = settings.filter((s) => {
           if (s.type === SETTING.title_template || s.field === 'team') return true;

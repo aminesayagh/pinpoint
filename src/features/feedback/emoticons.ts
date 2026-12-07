@@ -9,7 +9,6 @@ const NOW: Record<string, string> = {
   ';)': '😉',
   ';-)': '😉',
   ":'(": '😢',
-  '<3': '❤️',
 };
 const ON_SPACE: Record<string, string> = {
   ':D': '😄',
@@ -21,6 +20,7 @@ const ON_SPACE: Record<string, string> = {
   ':O': '😮',
   ':|': '😐',
   ':/': '😕',
+  '<3': '❤️', // "<3s" stays as typed
 };
 
 /** The text with the emoticon just typed before the caret turned into its emoji, if there is one. */

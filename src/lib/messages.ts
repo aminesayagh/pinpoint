@@ -106,7 +106,8 @@ export type ToRecorder =
   | { type: 'pinpoint:rec-start'; streamId: string; sessionId: string; tabId: number }
   /** `byReviewer`: their own pause, from the record button; only they resume it (UC-51). */
   | { type: 'pinpoint:rec-pause'; byReviewer?: boolean }
-  | { type: 'pinpoint:rec-resume'; byReviewer?: boolean }
+  /** `keepPaused`: the reviewer lets go of their pause while something else still holds it. */
+  | { type: 'pinpoint:rec-resume'; byReviewer?: boolean; keepPaused?: boolean }
   | { type: 'pinpoint:rec-stop' } // answers once the video is saved
   | { type: 'pinpoint:rec-state' }; // answers with a RecorderState
 

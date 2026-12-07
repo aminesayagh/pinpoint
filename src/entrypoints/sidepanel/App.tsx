@@ -7,6 +7,7 @@ import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
 import { createSession, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
 import { environment } from '@/lib/environment';
+import { holdRecording } from '@/features/selection/useRecording';
 import { useLive } from '@/lib/useLive';
 
 type SettingsTab = 'issues' | 'account';
@@ -49,6 +50,7 @@ export default function App() {
   const backFrom = (id: string) => {
     setView({ name: 'sessions' });
     void setSessionStatus(id, SESSION_STATUS.paused).catch(() => {});
+    void holdRecording(id).catch(() => {});
   };
 
   // UC-05: one click starts it, with no name and no issue; both come later, from its footer.

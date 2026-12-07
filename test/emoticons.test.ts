@@ -10,3 +10,8 @@ test('a typed emoticon becomes its emoji; one ending with a letter waits for a s
   assert.equal(emoticonAt('a:)', 3), undefined);
   assert.deepEqual(emoticonAt(':) here', 2), { text: '🙂 here', caret: 2 });
 });
+
+test('"<3" waits for a space: "<3s" stays as typed', () => {
+  assert.equal(emoticonAt('loads in <3', 11), undefined);
+  assert.equal(emoticonAt('love it <3 ', 11)?.text, 'love it ❤️ ');
+});

@@ -81,7 +81,7 @@ browser.runtime.onMessage.addListener((message: ToRecorder, _sender, reply) => {
     case 'pinpoint:rec-resume':
       if (state && message.byReviewer) state = { ...state, held: false };
       // Only the reviewer resumes their own pause.
-      if (recorder?.state === 'paused' && state && !state.held) {
+      if (recorder?.state === 'paused' && state && !state.held && !message.keepPaused) {
         recorder.resume();
         state = { ...state, paused: false, at: Date.now() };
       }

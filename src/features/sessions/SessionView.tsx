@@ -34,13 +34,16 @@ export function SessionView({
   }, [gone, onBack]);
   // No pause (MAS-228): the session shown in the panel is the one in progress, the one that takes
   // the comments, the right-click menu and the console. Opening it makes it so.
-  const status = session.value?.status;
+  // Once, when it opens: a panel in another window that opens another session takes the role then,
+  // and the two windows must not take it back from each other.
   useEffect(() => {
-    if (status === SESSION_STATUS.paused)
-      void setSessionStatus(id, SESSION_STATUS.in_progress).catch((e: Error) =>
-        setError(`Could not open the session: ${e.message}`),
-      );
-  }, [id, status]);
+    void getSession(id)
+      .then((x) => {
+        if (x?.status === SESSION_STATUS.paused)
+          return setSessionStatus(id, SESSION_STATUS.in_progress);
+      })
+      .catch((e: Error) => setError(`Could not open the session: ${e.message}`));
+  }, [id]);
 
   if (!s)
     return session.error ? <p className="text-sm text-danger">{session.error.message}</p> : null;
