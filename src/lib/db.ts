@@ -44,6 +44,8 @@ export interface CommentElement {
   /** In the document, scroll included. */
   page_x: number;
   page_y: number;
+  /** The rectangle drawn, from the element's top-left corner, CSS px. Resizing changes it. */
+  area?: { x: number; y: number; width: number; height: number };
 }
 
 export interface Comment {

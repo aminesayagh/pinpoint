@@ -1,7 +1,8 @@
 import { Check, ListFilter } from 'lucide-react';
 import { Button, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useState } from 'react';
-import { getUser, type CommentView } from '@/lib/db';
+import { getUser, updateComment, type CommentView } from '@/lib/db';
+import type { FromPage } from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
 import {
@@ -64,6 +65,7 @@ function usePins(items: CommentView[], tab?: Tab) {
       id: c.id,
       n: c.sequence_number,
       selector: c.element!.selector,
+      area: c.element!.area,
       text: c.content.text.split('\n')[0],
       created_at: c.created_at,
       author,
@@ -96,6 +98,16 @@ function usePins(items: CommentView[], tab?: Tab) {
     return () =>
       void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins: [] }).catch(() => {});
   }, [tab]);
+  // A rectangle resized on the page: saved with its comment.
+  useEffect(() => {
+    const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
+      if (m.type !== 'pinpoint:area' || sender.tab?.id !== tab?.id) return;
+      const c = items.find((i) => i.id === m.id);
+      if (c?.element) void updateComment(c.id, { element: { ...c.element, area: m.area } });
+    };
+    browser.runtime.onMessage.addListener(onMessage);
+    return () => browser.runtime.onMessage.removeListener(onMessage);
+  }, [items, tab]);
   const gone = answer && answer.tab === tab ? answer.ids : new Set<string>();
   return { gone, recheck: () => ask((n) => n + 1) };
 }

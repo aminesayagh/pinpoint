@@ -141,7 +141,16 @@ export function createPicker(send: (m: FromPage) => void) {
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         setTimeout(() => {
-          send({ type: 'pinpoint:selected', context: pageContext(el), rect: area() ?? lastBox! });
+          const context = pageContext(el);
+          // The drawn rectangle, from the element's corner: the pin goes to its center.
+          if (context.element && lastArea)
+            context.element.area = {
+              x: Math.round(lastArea.dx),
+              y: Math.round(lastArea.dy),
+              width: Math.round(lastArea.width),
+              height: Math.round(lastArea.height),
+            };
+          send({ type: 'pinpoint:selected', context, rect: area() ?? lastBox! });
         }, 100),
       ),
     );
