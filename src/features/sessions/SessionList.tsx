@@ -1,10 +1,11 @@
-import { Settings } from 'lucide-react';
-import { Button, ButtonGroup, Input, Label, TextField, Tooltip } from '@heroui/react';
+import { Ellipsis, Settings } from 'lucide-react';
+import { Button, ButtonGroup, Dropdown, Input, Label, TextField, Tooltip } from '@heroui/react';
 import { useState } from 'react';
 import { environment } from '@/lib/environment';
 import {
   commentCounts,
   createSession,
+  deleteSession,
   listSessions,
   SESSION_STATUS,
   type SessionView,
@@ -45,6 +46,9 @@ export function SessionList({
           Could not read saved sessions: {sessions.error.message}
         </p>
       )}
+      {sessions.value?.length === 0 && (
+        <p className="text-sm text-muted">No session yet. Start one to review a site.</p>
+      )}
       <Group title="In progress" sessions={open} counts={counts} onOpen={onOpen} />
       <Group title="Ended" sessions={ended} counts={counts} onOpen={onOpen} />
     </div>
@@ -62,6 +66,8 @@ function Group({
   counts?: Map<string, { total: number; sent: number }>;
   onOpen: (id: string) => void;
 }) {
+  const [deleting, setDeleting] = useState<string>();
+  const [error, setError] = useState<string>();
   if (!sessions.length) return null;
   return (
     <section className="flex flex-col gap-2">
@@ -71,20 +77,57 @@ function Group({
           const c = counts?.get(s.id);
           return (
             <li key={s.id}>
-              <button
-                className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-default/40"
-                onClick={() => onOpen(s.id)}
-              >
-                <span className="text-sm font-medium">{sessionName(s)}</span>
-                <span className="text-xs text-muted">
-                  {STATUS_LABEL[s.status]} · {c?.total ?? 0} comments
-                  {c?.sent ? ` · ${c.sent} sent to Linear` : ''}
-                </span>
-              </button>
+              <div className="flex items-center gap-1 pr-2">
+                <button
+                  className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-default/40"
+                  onClick={() => onOpen(s.id)}
+                >
+                  <span className="text-sm font-medium">{sessionName(s)}</span>
+                  <span className="text-xs text-muted">
+                    {STATUS_LABEL[s.status]} · {c?.total ?? 0} comments
+                    {c?.sent ? ` · ${c.sent} sent to Linear` : ''}
+                  </span>
+                </button>
+                <Dropdown>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`More actions for ${sessionName(s)}`}
+                  >
+                    <Ellipsis size={16} />
+                  </Button>
+                  <Dropdown.Popover>
+                    <Dropdown.Menu onAction={() => setDeleting(s.id)}>
+                      <Dropdown.Item id="delete" textValue="Delete" variant="danger">
+                        <Label>Delete</Label>
+                      </Dropdown.Item>
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown>
+              </div>
+              {deleting === s.id && (
+                <DeleteSession
+                  session={s}
+                  unsent={counts && (c ? c.total - c.sent : 0)}
+                  onCancel={() => setDeleting(undefined)}
+                  onDelete={() =>
+                    void deleteSession(s.id).then(
+                      () => (setDeleting(undefined), setError(undefined)),
+                      (e: Error) => setError(`Could not delete: ${e.message}`),
+                    )
+                  }
+                />
+              )}
             </li>
           );
         })}
       </ul>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
@@ -153,5 +196,47 @@ function NewSession({
         </Tooltip>
       </ButtonGroup>
     </form>
+  );
+}
+
+/** UC-48: deleting asks first, and says what is lost. */
+function DeleteSession({
+  session,
+  unsent,
+  onCancel,
+  onDelete,
+}: {
+  session: SessionView;
+  /** Undefined while the counts load: nothing to tell yet, and Delete waits. */
+  unsent?: number;
+  onCancel: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div
+      role="alertdialog"
+      aria-labelledby={`delete-${session.id}`}
+      className="flex flex-col gap-2 border-t border-default p-3"
+    >
+      <p id={`delete-${session.id}`} className="text-sm font-semibold">
+        Delete {sessionName(session)}?
+      </p>
+      <p className="text-sm text-muted">
+        {unsent === undefined
+          ? 'Counting its comments…'
+          : unsent
+            ? `Its ${unsent === 1 ? 'unsent comment' : `${unsent} unsent comments`} will never be sent.`
+            : 'All its comments were sent.'}{' '}
+        Issues already in Linear stay.
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" variant="secondary" onPress={onCancel}>
+          Cancel
+        </Button>
+        <Button size="sm" variant="danger" isDisabled={unsent === undefined} onPress={onDelete}>
+          Delete
+        </Button>
+      </div>
+    </div>
   );
 }

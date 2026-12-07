@@ -29,7 +29,19 @@ async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: numb
   return cropScreenshot(page, rect, viewportWidth);
 }
 
-export function Capture({ sessionId, allowed }: { sessionId: string; allowed: boolean }) {
+export function Capture({
+  sessionId,
+  allowed,
+  paused = false,
+}: {
+  sessionId: string;
+  allowed: boolean;
+  paused?: boolean;
+}) {
+  const pausedRef = useRef(paused);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
   const [state, setState] = useState<State>({ step: 'idle' });
   const [error, setError] = useState<string>();
   const selectingTab = useRef<number>(undefined);
@@ -116,7 +128,7 @@ export function Capture({ sessionId, allowed }: { sessionId: string; allowed: bo
   // Messages from the page (element chosen, Esc) and from the keyboard shortcut.
   useEffect(() => {
     const onMessage = (m: FromPage | FromBackground, sender: Browser.runtime.MessageSender) => {
-      if (m.type === 'pinpoint:shortcut-select') return void addComment();
+      if (m.type === 'pinpoint:shortcut-select') return void (!pausedRef.current && addComment());
       if (m.type === 'pinpoint:compose-save' || m.type === 'pinpoint:compose-cancel') {
         if (sender.tab?.id !== composeTab.current) return;
         composeTab.current = undefined;
@@ -193,7 +205,7 @@ export function Capture({ sessionId, allowed }: { sessionId: string; allowed: bo
         </div>
       ) : (
         <div className="flex gap-2">
-          <Button isDisabled={!allowed} onPress={() => void addComment()}>
+          <Button isDisabled={!allowed || paused} onPress={() => void addComment()}>
             Add comment
           </Button>
           {/* ponytail: recording comes with MAS-76; the button holds its place on the card. */}
