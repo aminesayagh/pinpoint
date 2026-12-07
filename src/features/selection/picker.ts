@@ -1,7 +1,9 @@
-// Element selection inside the reviewed page (content script). While active, a transparent layer
-// covers the page, so the site receives none of these clicks:
-// - hover highlights the element under the pointer; a click selects it;
-// - a drag draws a box and selects the smallest element that contains everything in the box.
+// Selection inside the reviewed page (content script), as a screen capture: the reviewer drags a
+// rectangle over what needs a change, and the screenshot is that rectangle. Nothing about the
+// page's elements shows: that's the developer's concern, not the reviewer's. Behind the scenes,
+// the smallest element around the rectangle is recorded for the developer and anchors the pin.
+// A click without a drag takes the element under the pointer.
+// While active, a transparent layer covers the page, so the site receives none of these clicks.
 // The layer is a popover (top layer), placed inside an open modal dialog when there is one.
 import type { FromPage } from '@/lib/messages';
 import { pageContext } from './context';
@@ -11,7 +13,6 @@ const DRAG_MIN = 4; // px: below this a press is a click, not a drag
 
 export function createPicker(send: (m: FromPage) => void) {
   let host: HTMLElement | undefined;
-  let onScroll: (() => void) | undefined;
 
   /** The page element under a point, looking through Pinpoint's layer. */
   function elementAt(x: number, y: number) {
@@ -48,26 +49,24 @@ export function createPicker(send: (m: FromPage) => void) {
     const root = layer.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>
-        .target { position: fixed; display: none; border: 2px solid #2563eb; border-radius: 3px;
-                  background: rgb(37 99 235 / 0.12); box-sizing: border-box; pointer-events: none; }
-        .drag { position: fixed; display: none; border: 1px dashed #0f172a; pointer-events: none; }
-        .label, .hint { position: fixed; font: 12px/1.4 system-ui, sans-serif; color: white;
-                background: #1e293b; padding: 2px 6px; border-radius: 4px; white-space: nowrap;
-                pointer-events: none; }
-        .label { display: none; }
-        .hint { bottom: 12px; left: 50%; transform: translateX(-50%); padding: 6px 10px; }
+        /* Focus: the page dims, then everything outside the rectangle stays dim. */
+        :host { background: rgb(15 23 42 / 0.4) !important; }
+        :host(.dragging) { background: transparent !important; }
+        .drag { position: fixed; display: none; border: 2px solid #2563eb; border-radius: 2px;
+                box-sizing: border-box; pointer-events: none;
+                box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
+        .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+                font: 12px/1.4 system-ui, sans-serif; color: white; background: #1e293b;
+                padding: 6px 10px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
       </style>
-      <div class="target"></div><div class="drag"></div><div class="label"></div>
-      <div class="hint">Click an element, or drag a box to take the element around it · Esc cancels</div>`;
-    const target = root.querySelector<HTMLElement>('.target')!;
+      <div class="drag"></div>
+      <div class="hint">Drag over what needs a change · Esc cancels</div>`;
     const drag = root.querySelector<HTMLElement>('.drag')!;
-    const label = root.querySelector<HTMLElement>('.label')!;
     // An open modal dialog makes everything outside it inert: the layer goes inside the topmost one.
     const modal = [...document.querySelectorAll(':modal')].at(-1);
     (modal ?? document.documentElement).append(layer);
     layer.showPopover?.();
 
-    let current: Element | undefined;
     let origin: { x: number; y: number } | undefined;
     let dragging = false;
 
@@ -79,19 +78,6 @@ export function createPicker(send: (m: FromPage) => void) {
         width: `${r.width}px`,
         height: `${r.height}px`,
       });
-
-    function highlight(el: Element | undefined) {
-      current = el;
-      if (!el) return void (target.style.display = label.style.display = 'none');
-      const r = el.getBoundingClientRect();
-      place(target, { x: r.left, y: r.top, width: r.width, height: r.height });
-      label.textContent = `${el.tagName.toLowerCase()} · ${Math.round(r.width)}×${Math.round(r.height)}`;
-      Object.assign(label.style, {
-        display: 'block',
-        left: `${Math.max(4, r.left)}px`,
-        top: `${r.top > 24 ? r.top - 22 : r.bottom + 4}px`,
-      });
-    }
 
     const boxTo = (e: PointerEvent): ViewportRect => ({
       x: Math.min(origin!.x, e.clientX),
@@ -107,52 +93,64 @@ export function createPicker(send: (m: FromPage) => void) {
       dragging = false;
     });
     layer.addEventListener('pointermove', (e) => {
-      if (!origin) return highlight(elementAt(e.clientX, e.clientY));
+      if (!origin) return;
       const box = boxTo(e);
       dragging ||= box.width >= DRAG_MIN || box.height >= DRAG_MIN;
-      if (!dragging) return;
-      place(drag, box);
-      highlight(enclosing(box));
+      layer.classList.toggle('dragging', dragging);
+      if (dragging) place(drag, box);
     });
     layer.addEventListener('pointerup', (e) => {
       if (!origin) return;
-      const el = dragging ? enclosing(boxTo(e)) : (current ?? elementAt(e.clientX, e.clientY));
+      const box = dragging ? boxTo(e) : undefined;
+      const el = box ? enclosing(box) : elementAt(e.clientX, e.clientY);
       origin = undefined;
       drag.style.display = 'none';
+      layer.classList.remove('dragging');
       if (!el) return;
       // Where the cursor was, from the element's corner: it moves with the element on scroll.
       const r = el.getBoundingClientRect();
       lastPoint = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-      select(el);
+      select(el, box);
     });
     window.addEventListener('keydown', onKey, true);
-    onScroll = () => current && highlight(current);
-    window.addEventListener('scroll', onScroll, true);
   }
 
   let lastSelected: Element | undefined;
   let lastPoint: { dx: number; dy: number } | undefined;
+  let lastArea: { dx: number; dy: number; width: number; height: number } | undefined;
+  /** The rectangle as it was on screen when chosen: kept if the page replaces the element. */
+  let lastBox: ViewportRect | undefined;
 
-  function select(el: Element) {
+  /** `box`: the dragged rectangle, which is the screenshot; without one, the element is. */
+  function select(el: Element, box?: ViewportRect) {
     lastSelected = el;
-    // The screenshot is the element only: bring it fully on screen when it fits.
     const r = el.getBoundingClientRect();
+    // The rectangle, kept from the element's corner: it follows the element on scroll.
+    lastArea = box
+      ? { dx: box.x - r.left, dy: box.y - r.top, width: box.width, height: box.height }
+      : { dx: 0, dy: 0, width: r.width, height: r.height };
+    lastBox = box ?? { x: r.left, y: r.top, width: r.width, height: r.height };
+    // Clicked: the screenshot is the element, brought fully on screen when it fits.
     const fits = r.width <= window.innerWidth && r.height <= window.innerHeight;
     const cut =
       r.top < 0 || r.left < 0 || r.bottom > window.innerHeight || r.right > window.innerWidth;
-    if (fits && cut) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (!box && fits && cut) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // Chrome screenshots the last frame it displayed: remove the layer, then wait until the page
     // without it was painted and shown (two frames are not always enough).
     if (host) host.style.display = 'none';
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         setTimeout(() => {
-          const { x, y, width, height } = el.getBoundingClientRect();
-          send({
-            type: 'pinpoint:selected',
-            context: pageContext(el),
-            rect: { x, y, width, height },
-          });
+          const context = pageContext(el);
+          // The drawn rectangle, from the element's corner: the pin goes to its center.
+          if (context.element && box && lastArea)
+            context.element.area = {
+              x: Math.round(lastArea.dx),
+              y: Math.round(lastArea.dy),
+              width: Math.round(lastArea.width),
+              height: Math.round(lastArea.height),
+            };
+          send({ type: 'pinpoint:selected', context, rect: area() ?? lastBox! });
         }, 100),
       ),
     );
@@ -168,7 +166,6 @@ export function createPicker(send: (m: FromPage) => void) {
 
   function stop() {
     window.removeEventListener('keydown', onKey, true);
-    if (onScroll) window.removeEventListener('scroll', onScroll, true);
     host?.remove();
     host = undefined;
   }
@@ -182,5 +179,14 @@ export function createPicker(send: (m: FromPage) => void) {
     return { x: r.left + lastPoint.dx, y: r.top + lastPoint.dy };
   };
 
-  return { start, stop, selected, point };
+  /** The captured rectangle, now: where the ring goes around it. */
+  function area(): ViewportRect | undefined {
+    // A page that re-renders may replace the element: the rectangle stays where it was drawn.
+    if (!lastSelected?.isConnected || !lastArea) return lastBox;
+    const r = lastSelected.getBoundingClientRect();
+    const { dx, dy, width, height } = lastArea;
+    return { x: r.left + dx, y: r.top + dy, width, height };
+  }
+
+  return { start, stop, selected, point, area };
 }

@@ -13,7 +13,7 @@ import { useLive } from '@/lib/useLive';
 type SettingsTab = 'issues' | 'account';
 type View =
   | { name: 'sessions' }
-  | { name: 'settings'; tab: SettingsTab; file?: FileRequest; from?: string }
+  | { name: 'settings'; tab: SettingsTab; file?: FileRequest }
   | { name: 'session'; id: string };
 
 const SETTINGS_TITLE: Record<SettingsTab, string> = { issues: 'Issues', account: 'Account' };
@@ -68,18 +68,16 @@ export default function App() {
     }
   }
 
-  // From the list or from a session: Back returns there.
-  const openSettings = (key: SettingsKey, from?: string) =>
+  const openSettings = (key: SettingsKey) =>
     setView({
       name: 'settings',
       tab: key === 'account' ? 'account' : 'issues',
       file: key === 'export' || key === 'import' ? { kind: key, at: Date.now() } : undefined,
-      from,
     });
 
   // The same footer on the list and on the settings screens: Start session, and the settings.
   const footer = (
-    <footer className="sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 border-t border-default bg-surface px-4 py-3">
+    <footer className="sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1">
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -99,12 +97,7 @@ export default function App() {
     <main className="flex min-h-dvh flex-col gap-4 p-1">
       {view?.name === 'settings' && (
         <>
-          <Header
-            title={SETTINGS_TITLE[view.tab]}
-            onBack={() =>
-              setView(view.from ? { name: 'session', id: view.from } : { name: 'sessions' })
-            }
-          />
+          <Header title={SETTINGS_TITLE[view.tab]} onBack={() => setView({ name: 'sessions' })} />
           <LinearSettings tab={view.tab} file={view.file} />
           {footer}
         </>
@@ -116,12 +109,7 @@ export default function App() {
         </>
       )}
       {view?.name === 'session' && (
-        <SessionView
-          key={view.id}
-          id={view.id}
-          onBack={() => backFrom(view.id)}
-          onSettings={(k) => openSettings(k, view.id)}
-        />
+        <SessionView key={view.id} id={view.id} onBack={() => backFrom(view.id)} />
       )}
     </main>
   );

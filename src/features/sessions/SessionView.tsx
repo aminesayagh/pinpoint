@@ -1,5 +1,4 @@
 import { Header } from '@/components/Header';
-import type { SettingsKey } from '@/components/SettingsMenu';
 import { ago } from '@/lib/time';
 import { useEffect, useState } from 'react';
 import { SESSION_STATUS, getSession, listComments, setSessionStatus } from '@/lib/db';
@@ -9,16 +8,9 @@ import { SendScreen } from '@/features/linear/SendScreen';
 import { Capture } from '@/features/selection/Capture';
 import { SiteAccess } from '@/features/linear/SiteAccess';
 import { SessionFooter } from './SessionFooter';
+import { firstPage, suggestedName } from './SessionList';
 
-export function SessionView({
-  id,
-  onBack,
-  onSettings,
-}: {
-  id: string;
-  onBack: () => void;
-  onSettings: (key: SettingsKey) => void;
-}) {
+export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
   const session = useLive(() => getSession(id), id);
   const items = useLive(() => listComments(id), id);
   const s = session.value;
@@ -26,6 +18,8 @@ export function SessionView({
   const [sending, setSending] = useState(false);
   // The header's right side, where the session's actions show (header.session).
   const [actions, setActions] = useState<HTMLElement | null>(null);
+  // After the comments' filter, where + shows.
+  const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.error && session.value === undefined && items.value !== undefined;
@@ -63,7 +57,13 @@ export function SessionView({
   return (
     <div className="flex flex-1 flex-col gap-4">
       <Header
-        title={s.name}
+        title={
+          s.name || (
+            <span className="font-normal text-muted italic">
+              {suggestedName(s, firstPage(items.value ?? []))}
+            </span>
+          )
+        }
         subtitle={
           s.status === SESSION_STATUS.ended &&
           s.ended_at &&
@@ -85,18 +85,14 @@ export function SessionView({
               allowed={allowed}
               paused={s.status !== SESSION_STATUS.in_progress}
               actions={actions}
+              addSlot={addSlot}
             />
           )}
         </SiteAccess>
       )}
-      {items.value && <FeedbackList items={items.value} />}
+      {items.value && <FeedbackList items={items.value} onActions={setAddSlot} />}
       {items.value && (
-        <SessionFooter
-          session={s}
-          items={items.value}
-          onSend={() => setSending(true)}
-          onSettings={onSettings}
-        />
+        <SessionFooter session={s} items={items.value} onSend={() => setSending(true)} />
       )}
     </div>
   );

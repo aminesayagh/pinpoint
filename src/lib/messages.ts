@@ -2,6 +2,8 @@ import type { Step } from '@/features/selection/trail';
 import type { ViewportRect } from '@/features/selection/crop';
 import type { CommentElement, PageState } from '@/lib/db';
 
+export type Area = NonNullable<CommentElement['area']>;
+
 // Messages between the side panel (owns sessions and storage) and the content script (the page).
 
 /** What the page knows about the selected element at capture time. */
@@ -33,6 +35,8 @@ export interface Pin {
   id: string;
   n: number;
   selector: string;
+  /** The drawn rectangle, from the element's corner; without one, the element itself. */
+  area?: Area;
   /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
   text?: string;
   created_at?: string;
@@ -45,6 +49,8 @@ export type FromPage =
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
   | { type: 'pinpoint:selected'; context: PageContext; rect: ViewportRect }
   | { type: 'pinpoint:select-cancelled' }
+  /** The reviewer resized a comment's rectangle on the page. */
+  | { type: 'pinpoint:area'; id: string; area: Area }
   /** `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). */
   | { type: 'pinpoint:compose-save'; text: string; images?: string[] }
   | { type: 'pinpoint:compose-cancel' }
@@ -98,9 +104,6 @@ export interface ContextCommentRequest {
   at: number;
 }
 
-/** Background → side panel, for the keyboard shortcut. */
-export type FromBackground = { type: 'pinpoint:shortcut-select' };
-
 /** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
 export type ToRecorder =
   | { type: 'pinpoint:rec-start'; streamId: string; sessionId: string; tabId: number }
@@ -112,7 +115,10 @@ export type ToRecorder =
   | { type: 'pinpoint:rec-state' }; // answers with a RecorderState
 
 /** Recorder → side panel: the recording ended and its video is saved, or `error` says why not. */
-export type FromRecorder = { type: 'pinpoint:recording-ended'; sessionId: string; error?: string };
+export type FromRecorder =
+  | { type: 'pinpoint:recording-ended'; sessionId: string; error?: string }
+  /** From the background: the right-click menu started a recording. */
+  | { type: 'pinpoint:recording-started' };
 
 export interface RecorderState {
   sessionId: string;

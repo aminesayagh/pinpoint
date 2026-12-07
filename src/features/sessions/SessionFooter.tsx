@@ -1,23 +1,25 @@
-import { Button, ButtonGroup, ComboBox, Input, ListBox } from '@heroui/react';
-import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
+import { SlidersHorizontal } from 'lucide-react';
+import { Button, ButtonGroup, ComboBox, Input, ListBox, Popover, Spinner } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import {
   renameSession,
   SESSION_STATUS,
   setSessionParent,
   SETTING,
+  updateConfigurationSettings,
   type CommentView,
+  type ConfigurationSetting,
   type SessionView,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { toSend } from '@/features/feedback/issue';
-import { getIssues, issueFilter, type BoardIssue } from '@/features/linear/api';
+import { getIssues, getTeamOptions, issueFilter, type BoardIssue } from '@/features/linear/api';
+import { FieldValues, fromValue, toValue, type Options } from '@/features/linear/LinearSettings';
 import { linearToken } from '@/features/linear/oauth';
 import { finishSession } from '@/features/linear/submit';
 import { stopRecording } from '@/features/selection/useRecording';
 
-const BAR =
-  'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 border-t border-default bg-surface px-4 py-3 text-sm';
+const BAR = 'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1 text-sm';
 
 /**
  * The footer of the Session screen (footer.session), like a commit box: the review's name, or an
@@ -27,12 +29,10 @@ export function SessionFooter({
   session,
   items,
   onSend,
-  onSettings,
 }: {
   session: SessionView;
   items: CommentView[];
   onSend: () => void;
-  onSettings: (key: SettingsKey) => void;
 }) {
   const connected = !!useBoard()?.connected;
   const [error, setError] = useState<string>();
@@ -82,7 +82,7 @@ export function SessionFooter({
           <Button isDisabled={!connected || (!drafts && !unsure)} onPress={onSend}>
             {drafts || !unsure ? 'Send' : 'Check'}
           </Button>
-          <SettingsMenu onAction={onSettings} />
+          <SendSettings session={session} connected={connected} onError={setError} />
         </ButtonGroup>
       </div>
     </footer>
@@ -99,15 +99,25 @@ function NameField({
   connected: boolean;
   onError: (message?: string) => void;
 }) {
-  const [text, setText] = useState('');
+  // The name or issue chosen is the field's own text, not a gray placeholder: it reads as chosen.
+  const current = session.parent?.external_id
+    ? `${session.parent.external_id} · ${session.parent.title}`
+    : (session.name ?? '');
+  const [text, setText] = useState(current);
+  const [shown, setShown] = useState(current);
+  if (shown !== current) {
+    setShown(current);
+    setText(current);
+  }
   const issues = useBoardIssues(session.configuration_id, connected, onError);
   const typed = text.trim();
+  const changed = typed && typed !== current;
   const save = (action: Promise<unknown>) =>
     void action.then(
-      () => (setText(''), onError(undefined)),
+      () => onError(undefined),
       (e: Error) => onError(`Could not save: ${e.message}`),
     );
-  const name = () => typed && save(renameSession(session.id, typed));
+  const name = () => changed && save(renameSession(session.id, typed));
 
   return (
     <form
@@ -142,25 +152,32 @@ function NameField({
       >
         <ComboBox.InputGroup>
           <Input
-            placeholder={
-              session.parent?.external_id
-                ? `${session.parent.external_id} · ${session.parent.title}`
-                : session.name || 'Name, or an issue'
-            }
+            placeholder="Name, or an issue"
+            // All selected: typing replaces the name, and the issues match what is typed.
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={() => !changed && setText(current)}
           />
         </ComboBox.InputGroup>
-        <ComboBox.Popover>
-          <ListBox>
+        {/* As wide as the field, about ten lines, then it scrolls: it never spills out of the panel. */}
+        <ComboBox.Popover className="max-h-64 w-(--trigger-width) max-w-(--trigger-width)">
+          <ListBox className="max-h-64 overflow-y-auto">
             {[
-              ...(typed ? [{ id: NAME, label: `Name it “${typed}”`, text: typed }] : []),
+              ...(changed ? [{ id: NAME, label: `Name it “${typed}”`, text: typed }] : []),
               ...(issues ?? []).map((i) => ({
                 id: i.id,
                 label: `${i.identifier} · ${i.title}`,
                 text: `${i.identifier} ${i.title}`,
               })),
             ].map((o) => (
-              <ListBox.Item key={o.id} id={o.id} textValue={o.text}>
-                {o.label}
+              <ListBox.Item
+                key={o.id}
+                id={o.id}
+                textValue={o.text}
+                className="min-h-0 rounded-lg py-1 text-xs"
+              >
+                <span className="min-w-0 truncate" title={o.label}>
+                  {o.label}
+                </span>
               </ListBox.Item>
             ))}
           </ListBox>
@@ -198,5 +215,80 @@ function useBoardIssues(
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the filter is in filterKey
   }, [connected, filterKey]);
-  return listed?.key === filterKey ? listed.issues : undefined;
+  // Before the configuration loads, both keys are undefined: no list yet, rather than a match.
+  return listed && listed.key === filterKey ? listed.issues : undefined;
+}
+
+/**
+ * This session's own settings, beside Send: the values its issues get, started from the
+ * reviewer's (the session's copy, UC-124). They also filter the issues offered as its parent.
+ */
+function SendSettings({
+  session,
+  connected,
+  onError,
+}: {
+  session: SessionView;
+  connected: boolean;
+  onError: (message?: string) => void;
+}) {
+  const config = useConfiguration(session.configuration_id);
+  const teamId = config?.teamId;
+  const [options, setOptions] = useState<Options>();
+  // Asked again on each opening while not listed yet: one failed request doesn't leave it empty.
+  const [opened, setOpened] = useState(0);
+  useEffect(() => {
+    if (!connected || !teamId || options) return;
+    let live = true;
+    linearToken()
+      .then((t) => getTeamOptions(t, teamId))
+      .then(
+        (o) => live && setOptions(o),
+        (e: Error) => live && onError(`Could not list the fields: ${e.message}`),
+      );
+    return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onError changes each render
+  }, [connected, teamId, opened]);
+
+  const isValue = (r: ConfigurationSetting) => r.type === SETTING.issue_value && r.field !== 'team';
+  const values = (config?.rows ?? []).filter(isValue).map(toValue);
+
+  return (
+    <Popover onOpenChange={(open) => open && setOpened((n) => n + 1)}>
+      <Button isIconOnly aria-label="This session's settings" isDisabled={!connected || !teamId}>
+        <ButtonGroup.Separator />
+        <SlidersHorizontal size={16} />
+      </Button>
+      <Popover.Content placement="top end" className="w-72 max-w-[calc(100vw-1rem)]">
+        <Popover.Dialog>
+          {!options && <Spinner size="sm" />}
+          {options && (
+            <FieldValues
+              add="Add field"
+              values={values}
+              options={options}
+              onChange={(update) =>
+                updateConfigurationSettings(session.configuration_id, (rows) => {
+                  const next = update(rows.filter(isValue).map(toValue)).map(fromValue);
+                  // A field set here also filters the parent list; the reviewer's other filters stay.
+                  const set = new Set(next.map((v) => v.field));
+                  const keptFilter = (r: ConfigurationSetting) =>
+                    r.type === SETTING.issue_filter && !set.has(r.field!);
+                  return [
+                    ...rows.filter(
+                      (r) =>
+                        !isValue(r) &&
+                        (r.type !== SETTING.issue_filter || keptFilter(r) || r.field === 'team'),
+                    ),
+                    ...next.map((v) => ({ type: SETTING.issue_value, ...v })),
+                    ...next.map((v) => ({ type: SETTING.issue_filter, ...v })),
+                  ];
+                })
+              }
+            />
+          )}
+        </Popover.Dialog>
+      </Popover.Content>
+    </Popover>
+  );
 }

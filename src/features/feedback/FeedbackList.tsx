@@ -1,7 +1,8 @@
 import { Check, ListFilter } from 'lucide-react';
 import { Button, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useState } from 'react';
-import { getUser, type CommentView } from '@/lib/db';
+import { getUser, updateComment, type CommentView } from '@/lib/db';
+import type { FromPage } from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
 import {
@@ -64,6 +65,7 @@ function usePins(items: CommentView[], tab?: Tab) {
       id: c.id,
       n: c.sequence_number,
       selector: c.element!.selector,
+      area: c.element!.area,
       text: c.content.text.split('\n')[0],
       created_at: c.created_at,
       author,
@@ -96,29 +98,94 @@ function usePins(items: CommentView[], tab?: Tab) {
     return () =>
       void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins: [] }).catch(() => {});
   }, [tab]);
+  // A rectangle resized on the page: saved with its comment.
+  useEffect(() => {
+    const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
+      if (m.type !== 'pinpoint:area' || sender.tab?.id !== tab?.id) return;
+      const c = items.find((i) => i.id === m.id);
+      // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
+      if (c?.element)
+        void updateComment(c.id, { element: { ...c.element, area: m.area } }).catch(() =>
+          ask((n) => n + 1),
+        );
+    };
+    browser.runtime.onMessage.addListener(onMessage);
+    return () => browser.runtime.onMessage.removeListener(onMessage);
+  }, [items, tab]);
   const gone = answer && answer.tab === tab ? answer.ids : new Set<string>();
   return { gone, recheck: () => ask((n) => n + 1) };
 }
 
 /** The comments of a session (UC-26 to UC-30). Read only: a comment is changed from its pin. */
-export function FeedbackList({ items }: { items: CommentView[] }) {
+export function FeedbackList({
+  items,
+  onActions,
+}: {
+  items: CommentView[];
+  /** The place for the session's +, after the filter. */
+  onActions?: (el: HTMLElement | null) => void;
+}) {
   const [group, setGroup] = useState<GroupBy>('page');
   const [sort, setSort] = useState<SortBy>('position');
   const tab = useActivePage();
   const { gone, recheck } = usePins(items, tab);
+  // A comment of another page: that page opens in the tab, then its pin opens once drawn.
+  const [pending, setPending] = useState<CommentView>();
+
+  const reveal = (c: CommentView, tabId: number) =>
+    void browser.tabs
+      .sendMessage(tabId, { type: 'pinpoint:reveal', id: c.id })
+      .then((found: boolean) => found || recheck(), recheck);
+
+  function open(c: CommentView) {
+    if (tab && pageOf(c) === tab.page) {
+      if (c.element && !gone.has(c.id)) reveal(c, tab.id);
+      return;
+    }
+    if (!c.page_url) return;
+    setPending(c);
+    void browser.tabs.update(tab?.id, { url: c.page_url }).catch(() => setPending(undefined));
+  }
+
+  useEffect(() => {
+    if (!pending) return;
+    // Gives up after a while: a page that redirected elsewhere never shows the pin.
+    const giveUp = setTimeout(() => setPending(undefined), 15_000);
+    if (!tab || pageOf(pending) !== tab.page || !pending.element) return () => clearTimeout(giveUp);
+    // Tried until the page has loaded and drawn its pins: a slow page takes a few seconds.
+    let tries = 0;
+    const t = setInterval(() => {
+      void browser.tabs
+        .sendMessage(tab.id, { type: 'pinpoint:reveal', id: pending.id })
+        .then(
+          (found: boolean) => found,
+          () => false,
+        )
+        .then((found) => {
+          if (found || ++tries >= 12) {
+            clearInterval(t);
+            setPending(undefined);
+            if (!found) recheck();
+          }
+        });
+    }, 800);
+    return () => (clearTimeout(giveUp), clearInterval(t));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the tab shows its page
+  }, [pending, tab]);
 
   return (
     <section className="flex flex-col gap-3 text-sm">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold">Comments</h2>
+        <h2 className="mr-auto font-semibold">Comments</h2>
         {items.length > 0 && (
           <Arrange group={group} sort={sort} onGroup={setGroup} onSort={setSort} />
         )}
+        <div ref={onActions} className="flex items-center" />
       </div>
       {!items.length ? (
-        // Only before the first comment; the + is in the header (MAS-230).
+        // Only before the first comment; + is just above, after "Comments" (MAS-230).
         <p className="text-muted">
-          No comments yet. Press + at the top, then click what needs a change on the page.
+          No comments yet. Press +, then drag over what needs a change on the page.
         </p>
       ) : (
         groupComments(items, group, sort).map((g) => (
@@ -128,7 +195,6 @@ export function FeedbackList({ items }: { items: CommentView[] }) {
             </h3>
             <ul className="flex flex-col gap-2">
               {g.items.map((c) => {
-                const here = tab && pageOf(c) === tab.page;
                 return (
                   <Row
                     key={c.id}
@@ -137,17 +203,7 @@ export function FeedbackList({ items }: { items: CommentView[] }) {
                     title={c.content.text.split('\n')[0] ?? ''}
                     // Grouped by page, the group says it; by size, the page tells them apart.
                     detail={group === 'page' ? undefined : pageTitle(c)}
-                    onReveal={
-                      here && c.element && !gone.has(c.id)
-                        ? () =>
-                            void browser.tabs
-                              .sendMessage(tab.id, {
-                                type: 'pinpoint:reveal',
-                                id: c.id,
-                              })
-                              .then((found: boolean) => found || recheck(), recheck)
-                        : undefined
-                    }
+                    onOpen={() => open(c)}
                   />
                 );
               })}
@@ -207,46 +263,38 @@ function Arrange({
   );
 }
 
-/** A row on the active page scrolls to its pin and opens it; a row on another page does nothing. */
+/** A row opens its comment: on the page shown, its pin scrolls into view and opens; on another page, that page opens first. */
 function Row({
   comment: c,
   title,
   detail,
-  onReveal,
+  onOpen,
 }: {
   comment: CommentView;
   title: string;
   detail?: string;
-  onReveal?: () => void;
+  onOpen: () => void;
 }) {
-  const body = (
-    <>
-      <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">
-          {c.sequence_number} · {title}
-        </span>
-        <span className="block truncate text-xs text-muted">
-          {detail && `${detail} · `}
-          {ago(c.created_at)}
-        </span>
-      </span>
-    </>
-  );
   return (
-    <li className="flex flex-col gap-1 rounded-lg border border-default p-2">
-      {onReveal ? (
+    <li className="flex flex-col gap-1 rounded-lg border border-default p-2 hover:bg-default/40">
+      <div className="flex items-center gap-3">
+        {/* Its own button: it opens the screenshot full size. */}
+        <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
         <button
           type="button"
-          className="flex items-center gap-3 text-left"
-          aria-label={`Show comment ${c.sequence_number} on the page: ${title}`}
-          onClick={onReveal}
+          className="min-w-0 flex-1 cursor-pointer text-left"
+          aria-label={`Show comment ${c.sequence_number} on its page: ${title}`}
+          onClick={onOpen}
         >
-          {body}
+          <span className="block truncate">
+            {c.sequence_number} · {title}
+          </span>
+          <span className="block truncate text-xs text-muted">
+            {detail && `${detail} · `}
+            {ago(c.created_at)}
+          </span>
         </button>
-      ) : (
-        <div className="flex items-center gap-3">{body}</div>
-      )}
+      </div>
       {(c.status === 'unconfirmed' || c.issue?.url) && (
         <span className="flex flex-wrap gap-2 pl-13 text-xs">
           {c.status === 'unconfirmed' && (

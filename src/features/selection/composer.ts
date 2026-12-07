@@ -34,8 +34,11 @@ export function createComposer() {
     const root = layer.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>
-        .outline { position: fixed; border: 2px solid rgb(37 99 235 / 0.4); border-radius: 5px;
-                   box-sizing: border-box; pointer-events: none; }
+        /* Focus while writing: everything outside the captured part stays dim. The page still
+           takes clicks: the dimming is only drawn. */
+        .outline { position: fixed; border: 2px solid rgb(37 99 235 / 0.6); border-radius: 5px;
+                   box-sizing: border-box; pointer-events: none;
+                   box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
         iframe { position: fixed; width: ${WIDTH + 2 * PAD}px; height: ${44 + 2 * PAD}px;
                  border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light; }
         /* Entrance: the box rises toward the element, the ring fades in (the pin pops, in the frame). */

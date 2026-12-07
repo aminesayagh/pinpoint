@@ -1,32 +1,25 @@
 import { Plus } from 'lucide-react';
-import { Button, Label, TextArea, TextField } from '@heroui/react';
-import { useMentions, useTeamMembers } from '@/features/linear/useMentions';
-import {
-  DropArea,
-  fromDataUrl,
-  PastedImages,
-  useImageInput,
-} from '@/features/feedback/PastedImages';
+import { Button } from '@heroui/react';
+import { fromDataUrl } from '@/features/feedback/PastedImages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
   type ContextCommentRequest,
-  type FromBackground,
   type FromPage,
   type PageContext,
   type ToPage,
 } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
-import { Thumbnail } from '@/features/feedback/Thumbnail';
 import { cropScreenshot, type ViewportRect } from './crop';
+import { RECORDING_ENABLED } from '@/lib/recorder';
 import { RecordButton } from './RecordButton';
 import { useRecording } from './useRecording';
 
-// One action in a session: Add comment = select an element (click, or drag a box), then write.
+// One action in a session: Add comment = capture a part of the page (drag a rectangle), then write.
 type State =
-  | { step: 'idle'; saved?: boolean }
+  | { step: 'idle' }
   | { step: 'selecting' }
   | { step: 'commenting'; context: PageContext; shot?: Shot };
 
@@ -45,12 +38,15 @@ export function Capture({
   allowed,
   paused = false,
   actions,
+  addSlot,
 }: {
   sessionId: string;
   allowed: boolean;
   paused?: boolean;
   /** Where the header keeps the session's actions: the record button goes there. */
   actions?: HTMLElement | null;
+  /** Next to the comments' filter: + goes there. */
+  addSlot?: HTMLElement | null;
 }) {
   const pausedRef = useRef(paused);
   useEffect(() => {
@@ -69,6 +65,22 @@ export function Capture({
     stateRef.current = state;
   }, [state]);
 
+  useEffect(() => {
+    const gone = (tabId: number) => {
+      if (tabId !== composeTab.current) return;
+      composeTab.current = undefined;
+      setState({ step: 'idle' });
+    };
+    const onUpdated = (tabId: number, change: { url?: string; status?: string }) =>
+      (change.url || change.status === 'loading') && gone(tabId);
+    browser.tabs.onUpdated.addListener(onUpdated);
+    browser.tabs.onRemoved.addListener(gone);
+    return () => {
+      browser.tabs.onUpdated.removeListener(onUpdated);
+      browser.tabs.onRemoved.removeListener(gone);
+    };
+  }, []);
+
   // Unmounted (the session ended or was left): the box on the page would save into nothing.
   useEffect(
     () => () => {
@@ -78,13 +90,7 @@ export function Capture({
     [],
   );
 
-  const closeComposer = () => {
-    if (composeTab.current)
-      void toPage(composeTab.current, { type: 'pinpoint:compose-close' }).catch(() => {});
-    composeTab.current = undefined;
-  };
-
-  /** Saves the comment being written, from the panel form or the box on the page. */
+  /** Saves the comment written in the box on the page. */
   const saveComment = useCallback(
     async (description: string, images: Blob[] = []) => {
       const s = stateRef.current;
@@ -105,7 +111,7 @@ export function Capture({
         images,
       );
       setError(undefined);
-      setState({ step: 'idle', saved: true });
+      setState({ step: 'idle' }); // the new pin on the page shows it's saved
     },
     [sessionId],
   );
@@ -131,7 +137,9 @@ export function Capture({
     const take = async () => {
       const stored = await browser.storage.session.get(CONTEXT_COMMENT_KEY);
       const request = stored[CONTEXT_COMMENT_KEY] as ContextCommentRequest | undefined;
-      if (!request) return;
+      // Not for a session that isn't the one in progress (another window's panel takes it), nor
+      // while a comment is being selected or written: that one would be lost.
+      if (!request || pausedRef.current || stateRef.current.step !== 'idle') return;
       await browser.storage.session.remove(CONTEXT_COMMENT_KEY);
       // Same as Add comment: the reviewer selects first, the comment comes after.
       if (Date.now() - request.at < 15_000) void addComment();
@@ -153,10 +161,10 @@ export function Capture({
 
   // Messages from the page (element chosen, Esc) and from the keyboard shortcut.
   useEffect(() => {
-    const onMessage = (m: FromPage | FromBackground, sender: Browser.runtime.MessageSender) => {
-      // The background keeps the trail and the console.
-      if (m.type === 'pinpoint:step' || m.type === 'pinpoint:log') return;
-      if (m.type === 'pinpoint:shortcut-select') return void (!pausedRef.current && addComment());
+    const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
+      // The background keeps the trail and the console; the comments list saves a resize.
+      if (m.type === 'pinpoint:step' || m.type === 'pinpoint:log' || m.type === 'pinpoint:area')
+        return;
       if (m.type === 'pinpoint:compose-save' || m.type === 'pinpoint:compose-cancel') {
         if (sender.tab?.id !== composeTab.current) return;
         composeTab.current = undefined;
@@ -166,7 +174,10 @@ export function Capture({
         }
         return void Promise.all((m.images ?? []).map(fromDataUrl))
           .then((images) => saveComment(m.text, images))
-          .catch((e: Error) => setError(`Could not save the comment: ${(e as Error).message}`));
+          .catch((e: Error) => {
+            setError(`Could not save the comment: ${(e as Error).message}`);
+            setState({ step: 'idle' });
+          });
       }
       if (!sender.tab?.id || sender.tab.id !== selectingTab.current) return;
       selectingTab.current = undefined;
@@ -186,8 +197,11 @@ export function Capture({
           .catch(failed);
         // 2. Right away, the comment box: it can no longer end up in the screenshot.
         await toPage(id, { type: 'pinpoint:select-stop' }).catch(() => {});
-        if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) === true)
-          composeTab.current = id;
+        if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) !== true) {
+          setError('Could not open the comment box on the page. Reload the page and try again.');
+          return setState({ step: 'idle' });
+        }
+        composeTab.current = id;
         // 3. The crop, while the reviewer starts typing.
         const shot = dataUrl
           ? cropShot(dataUrl, m.rect, m.context.viewport_width).catch(failed)
@@ -204,53 +218,54 @@ export function Capture({
     return () => browser.runtime.onMessage.removeListener(onMessage);
   }, [addComment, saveComment]);
 
-  // In the header whatever the step: + (UC-11), and a recording that goes on while a comment is
-  // written (MAS-229, MAS-230).
-  const recordButton =
-    actions &&
-    createPortal(
-      <>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          aria-label="Add a comment"
-          isDisabled={!allowed || paused || state.step !== 'idle'}
-          onPress={() => void addComment()}
-        >
-          <Plus size={16} />
-        </Button>
-        <RecordButton recording={recording} isDisabled={!allowed || paused} />
-      </>,
-      actions,
-    );
+  // Whatever the step: + next to the comments' filter (UC-11), and, in the header, a recording
+  // that goes on while a comment is written (MAS-229).
+  const recordButton = (
+    <>
+      {addSlot &&
+        createPortal(
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label="Add a comment"
+            isDisabled={!allowed || paused || state.step !== 'idle'}
+            onPress={() => void addComment()}
+          >
+            <Plus size={16} />
+          </Button>,
+          addSlot,
+        )}
+      {RECORDING_ENABLED &&
+        actions &&
+        createPortal(
+          <RecordButton recording={recording} isDisabled={!allowed || paused} />,
+          actions,
+        )}
+    </>
+  );
 
-  if (state.step === 'commenting') {
+  // The comment is written in the box floating on the page (MAS-75): the panel only keeps its
+  // actions meanwhile.
+  if (state.step === 'commenting')
     return (
       <>
         {recordButton}
-        <CommentForm
-          shot={state.shot}
-          captureError={error}
-          onSave={async (description, images) => {
-            await saveComment(description, images);
-            closeComposer();
-          }}
-          onCancel={() => {
-            closeComposer();
-            setError(undefined);
-            setState({ step: 'idle' });
-          }}
-        />
+        {error && (
+          <p role="alert" className="text-sm text-warning">
+            {error}
+          </p>
+        )}
       </>
     );
-  }
+  // Nothing to say: no empty block under the header (its actions are in the header).
+  if (state.step !== 'selecting' && !recording.error && !error) return <>{recordButton}</>;
 
   return (
     <section className="flex flex-col gap-2">
       {state.step === 'selecting' && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm">
-          <span>Click an element, or drag a box to take the element around it. Esc cancels.</span>
+          <span>Drag over what needs a change on the page. Esc cancels.</span>
           <Button size="sm" variant="ghost" onPress={cancel}>
             Cancel
           </Button>
@@ -262,88 +277,11 @@ export function Capture({
           {recording.error}
         </p>
       )}
-      {state.step === 'idle' && state.saved && (
-        <p className="text-sm text-success">Comment saved as draft.</p>
-      )}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
     </section>
-  );
-}
-
-function CommentForm({
-  shot,
-  captureError,
-  onSave,
-  onCancel,
-}: {
-  shot?: Shot;
-  captureError?: string;
-  onSave: (description: string, images: Blob[]) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [text, setText] = useState('');
-  const [error, setError] = useState<string>();
-  const box = useRef<HTMLTextAreaElement>(null);
-  const mentions = useMentions(useTeamMembers(), text, setText, box);
-  const imgs = useImageInput();
-
-  async function save() {
-    try {
-      await onSave(text.trim(), imgs.images);
-    } catch (e) {
-      // The text stays in the box, so nothing is lost.
-      setError(`Could not save the comment: ${(e as Error).message}`);
-    }
-  }
-
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      {shot && <Thumbnail image={shot.image_blob} alt="Screenshot of the selected element" />}
-      {captureError && (
-        <p role="alert" className="text-sm text-warning">
-          {captureError}
-        </p>
-      )}
-      {/* The drop area wraps the text field too: an image can be dropped before there is one. */}
-      <div className="flex flex-col gap-2" {...imgs.drop}>
-        {imgs.dragging && <DropArea />}
-        <PastedImages images={imgs.images} onRemove={imgs.remove} />
-        {imgs.error && <p className="text-sm text-danger">{imgs.error}</p>}
-        <TextField value={text} onChange={setText} autoFocus>
-          <Label>Comment</Label>
-          <TextArea
-            {...mentions.textarea}
-            onKeyDown={mentions.onKeyDown}
-            onPaste={imgs.onPaste}
-            placeholder="What is wrong, and what did you expect?"
-            rows={4}
-          />
-        </TextField>
-        {mentions.list}
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <Button type="submit" isDisabled={!text.trim()}>
-          Save comment
-        </Button>
-        <Button variant="secondary" onPress={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
   );
 }

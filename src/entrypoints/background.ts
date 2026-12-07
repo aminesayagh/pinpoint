@@ -1,8 +1,4 @@
-import {
-  CONTEXT_COMMENT_KEY,
-  type ContextCommentRequest,
-  type FromBackground,
-} from '@/lib/messages';
+import { CONTEXT_COMMENT_KEY, type ContextCommentRequest } from '@/lib/messages';
 import { environment } from '@/lib/environment';
 import {
   blockedByChrome,
@@ -22,17 +18,66 @@ import {
   LOG_LEVEL,
   SESSION_STATUS,
 } from '@/lib/db';
-import type { FromPage, RecorderState, ToRecorder } from '@/lib/messages';
+import type { FromPage, FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
+import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) =>
   session ? 'Comment with Pinpoint' : 'Start a review session with Pinpoint';
 const inProgress = async () =>
   (await listSessions()).some((s) => s.status === SESSION_STATUS.in_progress);
+// MAS-229: Chrome records a tab only once the reviewer invoked Pinpoint on it, and a right-click
+// counts: this item always can, where the record button of the panel may not.
+const MENU_RECORD = 'pinpoint-record';
 const syncMenu = async () => {
-  const title = menuTitle(await inProgress().catch(() => false));
-  await browser.contextMenus.update(MENU, { title }).catch(() => {}); // not created yet
+  const session = await inProgress().catch(() => false);
+  // Not created yet, on the first run: onInstalled creates them, then syncs.
+  await browser.contextMenus.update(MENU, { title: menuTitle(session) }).catch(() => {});
+  await browser.contextMenus
+    .update(MENU_RECORD, { visible: RECORDING_ENABLED && session })
+    .catch(() => {});
 };
+
+type TabLike = { id?: number; windowId: number; url?: string };
+
+/**
+ * Right-click › Pinpoint, and Alt+Shift+S: open the panel (only allowed right now, in the gesture).
+ * With a session in progress, it then starts selecting: a comment always starts with the
+ * reviewer's own selection. Without one, it starts a session, as Start session does; the panel
+ * opens on it. The site is allowed in the same gesture: without it, neither a session nor a
+ * comment can work there. Chrome asks only once for all sites; then it's just added to
+ * Pinpoint's list. The request is left in session storage, where the panel finds it even when
+ * it is only opening now.
+ */
+function commentOrStart(tab: TabLike) {
+  void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+  const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;
+  // First, while the click still lets Chrome show its prompt (no prompt once all sites are
+  // granted). Injecting twice is harmless: the scripts check they are already there.
+  const allowed = site
+    ? requestSiteAccess(site.url).then((ok) =>
+        ok
+          ? injectContentScript(site.id!).then(
+              () => true,
+              () => true,
+            )
+          : false,
+      )
+    : Promise.resolve(false);
+  // A refused or failed prompt still opens the comment or the session: the panel says the
+  // site isn't allowed.
+  void allowed
+    .catch(() => false)
+    .then(() => inProgress())
+    .then(async (yes) => {
+      if (yes) {
+        const request: ContextCommentRequest = { at: Date.now() };
+        return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+      }
+      // As Start session in the panel: Linear is needed only to send.
+      await createSession({ metadata: environment() });
+    });
+}
 
 export default defineBackground(() => {
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
@@ -87,6 +132,14 @@ export default defineBackground(() => {
       .then(() =>
         browser.contextMenus.create({ id: MENU, title: menuTitle(false), contexts: ['all'] }),
       )
+      .then(() =>
+        browser.contextMenus.create({
+          id: MENU_RECORD,
+          title: 'Record this tab with Pinpoint',
+          contexts: ['all'],
+          visible: false,
+        }),
+      )
       .then(syncMenu);
   });
   // The menu says what it will do: comment while a session is in progress, start one otherwise.
@@ -95,51 +148,37 @@ export default defineBackground(() => {
     if (changes[DB_CHANGED]) void syncMenu();
   });
 
-  // Right-click › Pinpoint: open the panel (only allowed right now, in the click). With a session
-  // in progress, it then starts selecting: a comment always starts with the reviewer's own
-  // selection. Without one, it starts a session, as Start session does; the panel opens on it.
-  // The site is allowed in the same click: without it, neither a session nor a comment can work
-  // there. Chrome asks only once for all sites; then it's just added to Pinpoint's list.
+  // Right-click › Pinpoint: see commentOrStart. Record this tab: see MENU_RECORD.
   browser.contextMenus.onClicked.addListener((info, tab) => {
-    if (info.menuItemId !== MENU || !tab?.windowId) return;
-    void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-    const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;
-    // First, while the click still lets Chrome show its prompt (no prompt once all sites are
-    // granted). Injecting twice is harmless: the scripts check they are already there.
-    const allowed = site
-      ? requestSiteAccess(site.url).then((ok) =>
-          ok
-            ? injectContentScript(site.id!).then(
-                () => true,
-                () => true,
-              )
-            : false,
-        )
-      : Promise.resolve(false);
-    // A refused or failed prompt still opens the comment or the session: the panel says the
-    // site isn't allowed.
-    void allowed
-      .catch(() => false)
-      .then(() => inProgress())
-      .then(async (yes) => {
-        if (yes) {
-          const request: ContextCommentRequest = { at: Date.now() };
-          return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+    if (info.menuItemId === MENU_RECORD && tab?.id && tab.windowId) {
+      const { id, windowId } = tab;
+      void browser.sidePanel.open({ windowId }).catch(() => {});
+      void (async () => {
+        const session = (await listSessions()).find((s) => s.status === SESSION_STATUS.in_progress);
+        if (!session) return;
+        try {
+          await startRecording(session.id, id);
+          await browser.runtime
+            .sendMessage({ type: 'pinpoint:recording-started' } satisfies FromRecorder)
+            .catch(() => {});
+        } catch (e) {
+          // The panel shows it, as for a recording that ended on an error.
+          const ended: FromRecorder = {
+            type: 'pinpoint:recording-ended',
+            sessionId: session.id,
+            error: `Could not record: ${(e as Error).message}`,
+          };
+          await browser.runtime.sendMessage(ended).catch(() => {});
         }
-        // As Start session in the panel: Linear is needed only to send.
-        await createSession({ metadata: environment() });
-      });
+      })();
+      return;
+    }
+    if (info.menuItemId !== MENU || !tab?.windowId) return;
+    commentOrStart(tab as TabLike);
   });
 
-  // Alt+Shift+S: open the side panel and ask it to start selecting in the current tab.
+  // Alt+Shift+S: the same as the right-click menu.
   browser.commands.onCommand.addListener((command, tab) => {
-    if (command !== 'select-element' || !tab?.windowId) return;
-    void browser.sidePanel
-      .open({ windowId: tab.windowId })
-      .then(() =>
-        browser.runtime
-          .sendMessage({ type: 'pinpoint:shortcut-select' } satisfies FromBackground)
-          .catch(() => {}),
-      );
+    if (command === 'select-element' && tab?.windowId) commentOrStart(tab);
   });
 });

@@ -1,13 +1,16 @@
-// Pins on the reviewed page (MAS-202, UC-74, UC-75): one numbered pin on the corner of each saved
-// comment's element, and the comment card next to a pin once it is clicked. The card is an
+// Pins on the reviewed page (MAS-202, UC-74, UC-75): one numbered pin at the center of each saved
+// comment's rectangle (its element, for comments drawn before rectangles were saved); once its card
+// is open, the pin moves just past the rectangle's top-right corner, the rectangle shows with a
+// handle on each corner to resize it, and the comment card opens next to the pin. The card is an
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
-import type { Pin } from '@/lib/messages';
+import type { Area, FromPage, Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
 
 const SIZE = 32;
 const CARD = 360; // wide enough for a name and a time on one row
 const GAP = 8;
 const PAD = 12; // room for the card's shadow inside the frame
+const EDGE = 8; // a pin never touches the window's edges
 
 /** A saved selector may no longer be valid CSS on this page: then it is not found. */
 export function find(selector: string) {
@@ -70,10 +73,88 @@ export function createPins() {
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .who span { flex: none; color: #64748b; }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* The open comment's rectangle; the rest of the page dims, as when writing. */
+      .area { position: fixed; border: 2px solid rgb(37 99 235 / 0.8); border-radius: 5px;
+              box-sizing: border-box; pointer-events: none;
+              box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
+      /* A handle on each corner resizes it. */
+      .area i { position: absolute; width: 12px; height: 12px; box-sizing: border-box;
+                border: 2px solid #2563eb; border-radius: 3px; background: white;
+                pointer-events: auto; }
+      .area i[data-c='nw'] { left: -7px; top: -7px; cursor: nwse-resize; }
+      .area i[data-c='ne'] { right: -7px; top: -7px; cursor: nesw-resize; }
+      .area i[data-c='sw'] { left: -7px; bottom: -7px; cursor: nesw-resize; }
+      .area i[data-c='se'] { right: -7px; bottom: -7px; cursor: nwse-resize; }
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
     `;
   root.append(style);
+
+  // The open comment's rectangle, and its four handles.
+  const frameEl = document.createElement('div');
+  frameEl.className = 'area';
+  frameEl.hidden = true;
+  for (const c of ['nw', 'ne', 'sw', 'se']) {
+    const handle = document.createElement('i');
+    handle.dataset.c = c;
+    handle.addEventListener('pointerdown', (e) => startResize(e, c));
+    frameEl.append(handle);
+  }
+  root.append(frameEl);
+
+  /** The pin's rectangle on screen now: its drawn area, or its whole element. */
+  function boxOf(p: { pin: Pin; el: Element }) {
+    const r = p.el.getBoundingClientRect();
+    const a = p.pin.area;
+    return a ? new DOMRect(r.left + a.x, r.top + a.y, a.width, a.height) : r;
+  }
+
+  /** Drags a corner of the open rectangle; saved (through the side panel) when released. */
+  function startResize(e: PointerEvent, corner: string) {
+    const p = open && pins.find((x) => x.pin.id === open!.id);
+    if (!p) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.target as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    const el = p.el.getBoundingClientRect();
+    const b = boxOf(p);
+    const [x0, y0] = [e.clientX, e.clientY];
+    const MIN = 16;
+    const move = (m: PointerEvent) => {
+      const dx = m.clientX - x0;
+      const dy = m.clientY - y0;
+      let { left, top, right, bottom } = b;
+      if (corner.includes('w')) left = Math.min(left + dx, right - MIN);
+      if (corner.includes('e')) right = Math.max(right + dx, left + MIN);
+      if (corner.includes('n')) top = Math.min(top + dy, bottom - MIN);
+      if (corner.includes('s')) bottom = Math.max(bottom + dy, top + MIN);
+      p.pin.area = {
+        x: Math.round(left - el.left),
+        y: Math.round(top - el.top),
+        width: Math.round(right - left),
+        height: Math.round(bottom - top),
+      };
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      if (p.pin.area) onResize(p.pin.id, p.pin.area);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  }
+  function onResize(id: string, area: Area) {
+    try {
+      void browser.runtime
+        .sendMessage({ type: 'pinpoint:area', id, area } satisfies FromPage)
+        .catch(() => {});
+    } catch {
+      // The extension was reloaded: nothing to save into.
+    }
+  }
 
   // One pill for all pins, filled for the one under the cursor.
   const pill = document.createElement('div');
@@ -154,22 +235,40 @@ export function createPins() {
   });
 
   const place = () => {
-    const onEl = new Map<Element, number>(); // an answer made its own issue shares its element
-    for (const { el, button } of pins) {
-      const k = onEl.get(el) ?? 0;
-      onEl.set(el, k + 1);
-      const r = el.getBoundingClientRect();
+    // Two comments on the same rectangle (an answer made its own issue) sit side by side.
+    const same = new Map<string, number>();
+    frameEl.hidden = true;
+    for (const p of pins) {
+      const { pin, el, button } = p;
+      const key = `${pin.selector}|${JSON.stringify(pin.area ?? null)}`;
+      const k = same.get(key) ?? 0;
+      same.set(key, k + 1);
+      const r = boxOf(p);
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
       button.hidden = hidden || off;
-      // On the top-right corner of the element, inside the window: its width without the
-      // scrollbar (innerWidth counts it, and a pin there was cut in half).
+      // At the center of the rectangle; on its top-right corner once its card is open. Inside
+      // the window, EDGE from its sides: its width without the scrollbar (innerWidth counts it).
       // Side by side, leftward; rightward instead when the window's left edge is in the way.
       const width = document.documentElement.clientWidth;
       const height = document.documentElement.clientHeight;
-      const start = Math.max(0, Math.min(r.right - SIZE / 2, width - SIZE));
-      const left = start - k * (SIZE + 2) >= 0 ? start - k * (SIZE + 2) : start + k * (SIZE + 2);
+      const isOpen = open?.id === pin.id && !button.hidden;
+      // Open: just past the corner, so the corner's handle stays free to drag.
+      const x = isOpen ? r.right + SIZE / 2 + 8 : r.left + r.width / 2;
+      const y = isOpen ? r.top - SIZE / 2 - 8 : r.top + r.height / 2;
+      const start = Math.max(EDGE, Math.min(x - SIZE / 2, width - SIZE - EDGE));
+      const step = k * (SIZE + 2);
+      const left = start - step >= EDGE ? start - step : start + step;
       button.style.left = `${left}px`;
-      button.style.top = `${Math.max(0, Math.min(r.top - SIZE / 2, height - SIZE))}px`;
+      button.style.top = `${Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE))}px`;
+      if (isOpen) {
+        frameEl.hidden = false;
+        Object.assign(frameEl.style, {
+          left: `${r.left}px`,
+          top: `${r.top}px`,
+          width: `${r.width}px`,
+          height: `${r.height}px`,
+        });
+      }
     }
     if (over) placePill();
     if (open) {
@@ -199,6 +298,7 @@ export function createPins() {
     if (open)
       pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'false');
     open = undefined;
+    frameEl.hidden = true;
   }
 
   function openCard(id: string) {
