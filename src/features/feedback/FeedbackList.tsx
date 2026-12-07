@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CommentView } from '@/lib/db';
 import { ago } from '@/lib/time';
-import { titleOf } from './issue';
 import {
   groupComments,
   pageKey,
@@ -88,13 +87,7 @@ function usePins(items: CommentView[], tab?: Tab) {
 }
 
 /** The comments of a session (UC-26 to UC-30). Read only: a comment is changed from its pin. */
-export function FeedbackList({
-  items,
-  titleTemplate,
-}: {
-  items: CommentView[];
-  titleTemplate?: string;
-}) {
+export function FeedbackList({ items }: { items: CommentView[] }) {
   const [group, setGroup] = useState<GroupBy>('page');
   const [sort, setSort] = useState<SortBy>('position');
   const tab = useActivePage();
@@ -133,12 +126,10 @@ export function FeedbackList({
                     <Row
                       key={c.id}
                       comment={c}
-                      title={titleOf(c, titleTemplate)}
-                      detail={
-                        group === 'page'
-                          ? sizeLabel(c.metadata.viewport_width)
-                          : shortPage(pageOf(c))
-                      }
+                      // The reviewer's own words first; the issue title is for Linear.
+                      title={c.content.text.split('\n')[0] ?? ''}
+                      // Grouped by page, the group says it; by size, the page tells them apart.
+                      detail={group === 'page' ? undefined : shortPage(pageOf(c))}
                       gone={!!here && gone.has(c.id)}
                       onReveal={
                         here && c.element && !gone.has(c.id)
@@ -202,7 +193,7 @@ function Row({
 }: {
   comment: CommentView;
   title: string;
-  detail: string;
+  detail?: string;
   gone: boolean;
   onReveal?: () => void;
 }) {
@@ -214,7 +205,8 @@ function Row({
           {c.sequence_number} · {title}
         </span>
         <span className="block truncate text-xs text-muted">
-          {detail} · {ago(c.created_at)}
+          {detail && `${detail} · `}
+          {ago(c.created_at)}
         </span>
       </span>
     </>

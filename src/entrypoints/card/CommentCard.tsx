@@ -36,7 +36,8 @@ function report() {
 /** The page focuses the frame: hand it on to the first field or button, unless one has it. */
 function focusFirst() {
   if (document.activeElement === document.body)
-    document.querySelector<HTMLElement>('textarea, button')?.focus();
+    // The answer box first: on the "⋯" button, the focus ring showed as a big blue circle.
+    (document.querySelector<HTMLElement>('textarea') ?? document.querySelector('button'))?.focus();
 }
 
 /** What the card shows; `of` is the comment's id or one of its answers'. */
