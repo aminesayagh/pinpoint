@@ -145,7 +145,7 @@ function NameField({
             placeholder={
               session.parent?.external_id
                 ? `${session.parent.external_id} · ${session.parent.title}`
-                : session.name || 'Name, or pick an issue'
+                : session.name || 'Name, or an issue'
             }
           />
         </ComboBox.InputGroup>
