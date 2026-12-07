@@ -1,8 +1,4 @@
-import {
-  CONTEXT_COMMENT_KEY,
-  type ContextCommentRequest,
-  type FromBackground,
-} from '@/lib/messages';
+import { CONTEXT_COMMENT_KEY, type ContextCommentRequest } from '@/lib/messages';
 import { environment } from '@/lib/environment';
 import {
   blockedByChrome,
@@ -39,6 +35,47 @@ const syncMenu = async () => {
   await browser.contextMenus.update(MENU, { title: menuTitle(session) }).catch(() => {});
   await browser.contextMenus.update(MENU_RECORD, { visible: session }).catch(() => {});
 };
+
+type TabLike = { id?: number; windowId: number; url?: string };
+
+/**
+ * Right-click › Pinpoint, and Alt+Shift+S: open the panel (only allowed right now, in the gesture).
+ * With a session in progress, it then starts selecting: a comment always starts with the
+ * reviewer's own selection. Without one, it starts a session, as Start session does; the panel
+ * opens on it. The site is allowed in the same gesture: without it, neither a session nor a
+ * comment can work there. Chrome asks only once for all sites; then it's just added to
+ * Pinpoint's list. The request is left in session storage, where the panel finds it even when
+ * it is only opening now.
+ */
+function commentOrStart(tab: TabLike) {
+  void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+  const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;
+  // First, while the click still lets Chrome show its prompt (no prompt once all sites are
+  // granted). Injecting twice is harmless: the scripts check they are already there.
+  const allowed = site
+    ? requestSiteAccess(site.url).then((ok) =>
+        ok
+          ? injectContentScript(site.id!).then(
+              () => true,
+              () => true,
+            )
+          : false,
+      )
+    : Promise.resolve(false);
+  // A refused or failed prompt still opens the comment or the session: the panel says the
+  // site isn't allowed.
+  void allowed
+    .catch(() => false)
+    .then(() => inProgress())
+    .then(async (yes) => {
+      if (yes) {
+        const request: ContextCommentRequest = { at: Date.now() };
+        return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+      }
+      // As Start session in the panel: Linear is needed only to send.
+      await createSession({ metadata: environment() });
+    });
+}
 
 export default defineBackground(() => {
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
@@ -109,11 +146,7 @@ export default defineBackground(() => {
     if (changes[DB_CHANGED]) void syncMenu();
   });
 
-  // Right-click › Pinpoint: open the panel (only allowed right now, in the click). With a session
-  // in progress, it then starts selecting: a comment always starts with the reviewer's own
-  // selection. Without one, it starts a session, as Start session does; the panel opens on it.
-  // The site is allowed in the same click: without it, neither a session nor a comment can work
-  // there. Chrome asks only once for all sites; then it's just added to Pinpoint's list.
+  // Right-click › Pinpoint: see commentOrStart. Record this tab: see MENU_RECORD.
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId === MENU_RECORD && tab?.id && tab.windowId) {
       const { id, windowId } = tab;
@@ -139,44 +172,11 @@ export default defineBackground(() => {
       return;
     }
     if (info.menuItemId !== MENU || !tab?.windowId) return;
-    void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-    const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;
-    // First, while the click still lets Chrome show its prompt (no prompt once all sites are
-    // granted). Injecting twice is harmless: the scripts check they are already there.
-    const allowed = site
-      ? requestSiteAccess(site.url).then((ok) =>
-          ok
-            ? injectContentScript(site.id!).then(
-                () => true,
-                () => true,
-              )
-            : false,
-        )
-      : Promise.resolve(false);
-    // A refused or failed prompt still opens the comment or the session: the panel says the
-    // site isn't allowed.
-    void allowed
-      .catch(() => false)
-      .then(() => inProgress())
-      .then(async (yes) => {
-        if (yes) {
-          const request: ContextCommentRequest = { at: Date.now() };
-          return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
-        }
-        // As Start session in the panel: Linear is needed only to send.
-        await createSession({ metadata: environment() });
-      });
+    commentOrStart(tab as TabLike);
   });
 
-  // Alt+Shift+S: open the side panel and ask it to start selecting in the current tab.
+  // Alt+Shift+S: the same as the right-click menu.
   browser.commands.onCommand.addListener((command, tab) => {
-    if (command !== 'select-element' || !tab?.windowId) return;
-    void browser.sidePanel
-      .open({ windowId: tab.windowId })
-      .then(() =>
-        browser.runtime
-          .sendMessage({ type: 'pinpoint:shortcut-select' } satisfies FromBackground)
-          .catch(() => {}),
-      );
+    if (command === 'select-element' && tab?.windowId) commentOrStart(tab);
   });
 });

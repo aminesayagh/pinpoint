@@ -7,7 +7,6 @@ import { addComment as saveNewComment } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
   type ContextCommentRequest,
-  type FromBackground,
   type FromPage,
   type PageContext,
   type ToPage,
@@ -45,10 +44,6 @@ export function Capture({
   /** Where the header keeps the session's actions: the record button goes there. */
   actions?: HTMLElement | null;
 }) {
-  const pausedRef = useRef(paused);
-  useEffect(() => {
-    pausedRef.current = paused;
-  }, [paused]);
   const [state, setState] = useState<State>({ step: 'idle' });
   const [error, setError] = useState<string>();
   const recording = useRecording(sessionId, paused);
@@ -140,10 +135,9 @@ export function Capture({
 
   // Messages from the page (element chosen, Esc) and from the keyboard shortcut.
   useEffect(() => {
-    const onMessage = (m: FromPage | FromBackground, sender: Browser.runtime.MessageSender) => {
+    const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
       // The background keeps the trail and the console.
       if (m.type === 'pinpoint:step' || m.type === 'pinpoint:log') return;
-      if (m.type === 'pinpoint:shortcut-select') return void (!pausedRef.current && addComment());
       if (m.type === 'pinpoint:compose-save' || m.type === 'pinpoint:compose-cancel') {
         if (sender.tab?.id !== composeTab.current) return;
         composeTab.current = undefined;

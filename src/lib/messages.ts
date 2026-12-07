@@ -98,9 +98,6 @@ export interface ContextCommentRequest {
   at: number;
 }
 
-/** Background → side panel, for the keyboard shortcut. */
-export type FromBackground = { type: 'pinpoint:shortcut-select' };
-
 /** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
 export type ToRecorder =
   | { type: 'pinpoint:rec-start'; streamId: string; sessionId: string; tabId: number }
