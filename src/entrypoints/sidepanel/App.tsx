@@ -75,6 +75,23 @@ export default function App() {
       from,
     });
 
+  // The same footer on the list and on the settings screens: Start session, and the settings.
+  const footer = (
+    <footer className="sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 border-t border-default bg-surface px-4 py-3">
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <ButtonGroup className="self-start">
+        <Button isDisabled={starting} onPress={() => void start()}>
+          Start session
+        </Button>
+        <SettingsMenu onAction={(k) => openSettings(k)} />
+      </ButtonGroup>
+    </footer>
+  );
+
   return (
     // Chrome already titles the panel "Pinpoint": the list has no header of its own (MAS-215).
     <main className="flex min-h-dvh flex-col gap-4 p-1">
@@ -87,24 +104,13 @@ export default function App() {
             }
           />
           <LinearSettings tab={view.tab} file={view.file} />
+          {footer}
         </>
       )}
       {view?.name === 'sessions' && (
         <>
           <SessionList onOpen={(id) => setView({ name: 'session', id })} />
-          <footer className="sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 border-t border-default bg-surface px-4 py-3">
-            {error && (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
-            )}
-            <ButtonGroup className="self-start">
-              <Button isDisabled={starting} onPress={() => void start()}>
-                Start session
-              </Button>
-              <SettingsMenu onAction={(k) => openSettings(k)} />
-            </ButtonGroup>
-          </footer>
+          {footer}
         </>
       )}
       {view?.name === 'session' && (
