@@ -5,6 +5,8 @@ import {
   confirmIssue,
   deleteCommentMedia,
   deleteInteractions,
+  endIfAllSent,
+  getSession,
   listInteractions,
   dropIssue,
   getComment,
@@ -161,6 +163,71 @@ export interface BatchResult {
   /** The last refusal, to show with the count: comments keep no error of their own. */
   error?: string;
   stoppedBy?: string;
+}
+
+/**
+ * UC-06: the session's parent issue, created in Linear before its comments if it isn't there
+ * yet. It keeps the session's own id, so a retry never makes a twin. Returns its id.
+ */
+export async function ensureParent(
+  token: string,
+  session: Pick<SessionView, 'parent' | 'created_at'>,
+  to: Destination,
+  fetchImpl: typeof fetch = fetch,
+) {
+  const p = session.parent;
+  if (!p) throw new Error('Name this review before sending.');
+  if (p.external_id) return p.id;
+  let created: CreatedIssue;
+  try {
+    created = await createIssue(
+      token,
+      p,
+      `Review made with Pinpoint on ${new Date(session.created_at).toLocaleDateString()}. Each comment is a sub-issue.`,
+      // A folder for the review, not a problem: no priority or labels of the comments.
+      { teamId: to.teamId, projectId: to.projectId },
+      fetchImpl,
+    );
+  } catch (e) {
+    const err = e as LinearError;
+    if (err.kind !== 'rejected' || !/already exists/i.test(err.message)) throw e;
+    // Created by an earlier attempt: pick up its key and link.
+    const d = await gql<{ issue: (CreatedIssue & { title: string }) | null }>(
+      token,
+      'query($id: String!) { issue(id: $id) { id identifier url title } }',
+      { id: p.id },
+      fetchImpl,
+    );
+    if (!d.issue) throw e;
+    created = d.issue;
+    // Renamed after that attempt: Linear gets the new name too.
+    if (d.issue.title !== p.title)
+      await gql(
+        token,
+        'mutation($id: String!, $title: String!) { issueUpdate(id: $id, input: { title: $title }) { success } }',
+        { id: p.id, title: p.title },
+        fetchImpl,
+      );
+  }
+  await confirmIssue(p.id, created.identifier, created.url);
+  return p.id;
+}
+
+/**
+ * UC-10: once every comment is in Linear, the trail goes to the parent issue and the session
+ * ends. A failed attachment keeps the session open, to try again. No parent issue on the board
+ * (sessions sent before MAS-206): the trail is forgotten. True if it ended.
+ */
+export async function finishSession(token: string, sessionId: string) {
+  const s = await getSession(sessionId);
+  if (!s) return false;
+  const parentId = s.parent?.external_id ? s.parent.id : undefined;
+  return endIfAllSent(sessionId, async () => {
+    if (!parentId) return deleteInteractions(sessionId);
+    await sendTrail(token, s, parentId).catch((e: Error) => {
+      throw new Error(`The interaction trail couldn't be attached: ${e.message}`);
+    });
+  });
 }
 
 /**

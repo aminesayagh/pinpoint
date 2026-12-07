@@ -7,7 +7,7 @@ import { SESSION_STATUS, getSession, listComments, setSessionStatus } from '@/li
 import { useLive } from '@/lib/useLive';
 import { useConfiguration } from '@/lib/useConfiguration';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
-import { SendToLinear } from '@/features/linear/SendToLinear';
+import { SendBar, SendScreen } from '@/features/linear/SendScreen';
 import { Capture } from '@/features/selection/Capture';
 import { SiteAccess } from '@/features/linear/SiteAccess';
 import { sessionName, STATUS_LABEL } from './SessionList';
@@ -20,6 +20,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const config = useConfiguration(s?.configuration_id);
   const [error, setError] = useState<string>();
   const { ask, dialog } = useSwitch(id);
+  const [sending, setSending] = useState(false);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.error && session.value === undefined && items.value !== undefined;
@@ -36,6 +37,16 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
     );
 
   const sent = items.value?.some((i) => i.status === 'sent');
+
+  if (sending && items.value)
+    return (
+      <SendScreen
+        session={s}
+        items={items.value}
+        onBack={() => setSending(false)}
+        onDone={onBack}
+      />
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,8 +108,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           )}
         </SiteAccess>
       )}
-      {items.value && <SendToLinear session={s} items={items.value} />}
       {items.value && <FeedbackList items={items.value} titleTemplate={config?.titleTemplate} />}
+      {items.value && <SendBar session={s} items={items.value} onOpen={() => setSending(true)} />}
     </div>
   );
 }
