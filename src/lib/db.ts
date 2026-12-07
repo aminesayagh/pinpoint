@@ -1,6 +1,6 @@
 // Local review storage (MAS-72), shaped as the data drawing on the board (MAS-211, MAS-212).
-// Lives in the extension origin: only the side panel opens it; the content script talks to the
-// side panel through messages.
+// Lives in the extension origin: the side panel and the background open it; the content script
+// talks to them through messages.
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 export const SESSION_STATUS = { in_progress: 0, paused: 1, ended: 2 } as const;
@@ -175,6 +175,11 @@ export function db() {
       if (old < 4) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
       createStores(d);
     },
+    // Another page (panel or background) needs a newer version: let go, reopen on next use.
+    blocking() {
+      void dbPromise?.then((d) => d.close());
+      dbPromise = undefined;
+    },
   }).then(async (d) => (await ensureDefaults(d), d));
   return dbPromise;
 }
@@ -306,7 +311,7 @@ export async function setSessionStatus(id: string, status: SessionStatus) {
   if (!session) return;
   // UC-10: an ended session is final.
   if (session.status === SESSION_STATUS.ended && status !== SESSION_STATUS.ended)
-    throw new Error('This session is ended: it takes no new comments.');
+    throw new Error("This session is ended: it can't be paused or resumed.");
   const next: Session = {
     ...session,
     status,
@@ -321,9 +326,10 @@ export async function setSessionStatus(id: string, status: SessionStatus) {
  * UC-10: sending ends the session, once every comment is in Linear. A refused or unconfirmed
  * one keeps it open, to send again or check. True if it ended.
  */
-export async function endIfAllSent(id: string) {
+export async function endIfAllSent(id: string, beforeEnding?: () => Promise<void>) {
   const comments = await listComments(id);
   if (!comments.length || comments.some((c) => c.status !== 'sent')) return false;
+  await beforeEnding?.(); // a failure there keeps the session open, to try again
   await setSessionStatus(id, SESSION_STATUS.ended);
   return true;
 }
@@ -546,23 +552,56 @@ export async function getMedia(commentId: string, type: MediaType) {
 }
 
 /** UC-108: a step of the trail goes to the session in progress; none in progress, it's dropped. */
-export async function addInteraction(step: unknown) {
-  const sessions = await (await db()).getAll('sessions');
-  const s = sessions.find((x) => x.status === SESSION_STATUS.in_progress);
-  if (!s) return;
-  await (
-    await db()
-  ).add('session_interactions', {
-    id: crypto.randomUUID(),
-    session_id: s.id,
-    step,
-    created_at: now(),
-  });
+export interface PageState {
+  url: string;
+  width: number;
+  height: number;
+  scale: number;
 }
+
+/**
+ * UC-108: a step goes to the session in progress (none: it's dropped). The trail starts where the
+ * reviewer is: a viewport step first, and a navigate step whenever the page differs from the
+ * last one. One transaction per call, so steps keep the order they came in.
+ */
+export async function addInteraction(page: PageState, step?: unknown) {
+  const tx = (await db()).transaction(['sessions', 'session_interactions'], 'readwrite');
+  const s = (await tx.objectStore('sessions').getAll()).find(
+    (x) => x.status === SESSION_STATUS.in_progress,
+  );
+  if (!s) return tx.done;
+  const store = tx.objectStore('session_interactions');
+  const kept = (await store.index('session_id').getAll(s.id)).sort(byCreated);
+  let last = kept.at(-1)?.created_at ?? '';
+  const add = async (x: unknown) => {
+    // Strictly later than the last one: two steps in one millisecond keep their order.
+    const t = now();
+    last = t > last ? t : new Date(Date.parse(last) + 1).toISOString();
+    await store.add({ id: crypto.randomUUID(), session_id: s.id, step: x, created_at: last });
+  };
+  const steps = kept.map((k) => k.step as { type: string; url?: string });
+  if (!steps.length)
+    await add({
+      type: 'setViewport',
+      width: page.width,
+      height: page.height,
+      deviceScaleFactor: page.scale,
+      isMobile: false,
+      hasTouch: false,
+      isLandscape: false,
+    });
+  if (steps.findLast((x) => x.type === 'navigate')?.url !== page.url)
+    await add({ type: 'navigate', url: page.url });
+  if (step) await add(step);
+  await tx.done;
+}
+
+const byCreated = (a: { created_at: string }, b: { created_at: string }) =>
+  a.created_at.localeCompare(b.created_at);
 
 export async function listInteractions(sessionId: string) {
   const all = await (await db()).getAllFromIndex('session_interactions', 'session_id', sessionId);
-  return all.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return all.sort(byCreated);
 }
 
 export async function deleteInteractions(sessionId: string) {

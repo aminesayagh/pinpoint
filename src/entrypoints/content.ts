@@ -19,7 +19,8 @@ export default defineContentScript({
     };
     const picker = createPicker(send);
     recordTrail(
-      (step) => void browser.runtime.sendMessage({ type: 'pinpoint:step', step }).catch(() => {}),
+      (page, step) =>
+        void browser.runtime.sendMessage({ type: 'pinpoint:step', page, step }).catch(() => {}),
     );
     const composer = createComposer();
     browser.runtime.onMessage.addListener((m: ToPage, _sender, reply) => {

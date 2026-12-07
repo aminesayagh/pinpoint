@@ -54,6 +54,15 @@ export function Capture({
     stateRef.current = state;
   }, [state]);
 
+  // Unmounted (the session ended or was left): the box on the page would save into nothing.
+  useEffect(
+    () => () => {
+      if (composeTab.current)
+        void toPage(composeTab.current, { type: 'pinpoint:compose-close' }).catch(() => {});
+    },
+    [],
+  );
+
   const closeComposer = () => {
     if (composeTab.current)
       void toPage(composeTab.current, { type: 'pinpoint:compose-close' }).catch(() => {});

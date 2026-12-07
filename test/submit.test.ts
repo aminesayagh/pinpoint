@@ -234,8 +234,15 @@ test('issues go by page, then window width, then time; each with the page screen
 
 test('the trail goes to the parent issue as a Recorder file, then is forgotten', async () => {
   const s = await db.createSession({ name: 'Trail' });
-  await db.addInteraction({ type: 'navigate', url: 'https://shop.test/' });
-  await db.addInteraction({ type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  await db.addInteraction(page);
+  await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  await db.addInteraction(page, { type: 'change', selectors: [['#q']], value: 'x' });
+  assert.deepEqual(
+    (await db.listInteractions(s.id)).map((i) => (i.step as { type: string }).type),
+    ['setViewport', 'navigate', 'click', 'change'],
+    'starts where the reviewer is, once, and keeps the order',
+  );
   const linear = fakeLinear(ok);
   await sendTrail('key', s, 'parent-1', linear.fetchImpl);
   const put = linear.calls.find((c) => c.url.startsWith('https://storage.test/'));

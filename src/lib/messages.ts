@@ -1,6 +1,6 @@
 import type { Step } from '@/features/selection/trail';
 import type { ViewportRect } from '@/features/selection/crop';
-import type { CommentElement } from '@/lib/db';
+import type { CommentElement, PageState } from '@/lib/db';
 
 // Messages between the side panel (owns sessions and storage) and the content script (the page).
 
@@ -43,7 +43,7 @@ export type FromPage =
   | { type: 'pinpoint:compose-save'; text: string }
   | { type: 'pinpoint:compose-cancel' }
   /** One step of the interaction trail (UC-108), kept by the background. */
-  | { type: 'pinpoint:step'; step: Step };
+  | { type: 'pinpoint:step'; page: PageState; step?: Step };
 
 /**
  * Background → side panel, through chrome.storage.session: the panel may still be opening when

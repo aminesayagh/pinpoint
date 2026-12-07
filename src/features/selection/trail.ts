@@ -1,17 +1,11 @@
+import type { PageState } from '@/lib/db';
 import { selectorFor } from './context.ts';
 
-/** One step of Chrome DevTools Recorder's format, so the trail can be replayed there (UC-108). */
+/**
+ * One step of Chrome DevTools Recorder's format, so the trail can be replayed there (UC-108). The
+ * background adds the viewport and navigate steps from the page state sent with each one.
+ */
 export type Step =
-  | {
-      type: 'setViewport';
-      width: number;
-      height: number;
-      deviceScaleFactor: number;
-      isMobile: false;
-      hasTouch: false;
-      isLandscape: false;
-    }
-  | { type: 'navigate'; url: string }
   | { type: 'click'; selectors: string[][]; offsetX: number; offsetY: number }
   | { type: 'change'; selectors: string[][]; value: string };
 
@@ -25,23 +19,20 @@ export function isSecret(el: { type: string; autocomplete: string; name: string;
 const ours = (t: EventTarget | null) => t instanceof Element && t.tagName.startsWith('PINPOINT-');
 
 /** Records the reviewer's navigation, clicks and changed values on this page. */
-export function recordTrail(send: (step: Step) => void) {
-  send({
-    type: 'setViewport',
+export function recordTrail(send: (page: PageState, step?: Step) => void) {
+  const page = (): PageState => ({
+    url: location.href,
     width: innerWidth,
     height: innerHeight,
-    deviceScaleFactor: devicePixelRatio,
-    isMobile: false,
-    hasTouch: false,
-    isLandscape: false,
+    scale: devicePixelRatio,
   });
-  send({ type: 'navigate', url: location.href });
+  send(page()); // the page visited, even with no click
   addEventListener(
     'click',
     (e) => {
       if (!e.isTrusted || !(e.target instanceof Element) || ours(e.target)) return;
       const r = e.target.getBoundingClientRect();
-      send({
+      send(page(), {
         type: 'click',
         selectors: [[selectorFor(e.target)]],
         offsetX: Math.round(e.clientX - r.left),
@@ -62,7 +53,11 @@ export function recordTrail(send: (step: Step) => void) {
       )
         return;
       // A secret field still shows it was filled: replay leaves it empty, to fill by hand.
-      send({ type: 'change', selectors: [[selectorFor(el)]], value: isSecret(el) ? '' : el.value });
+      send(page(), {
+        type: 'change',
+        selectors: [[selectorFor(el)]],
+        value: isSecret(el) ? '' : el.value,
+      });
     },
     true,
   );

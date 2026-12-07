@@ -234,8 +234,8 @@ export async function sendBatch(
             `pinpoint-${c.sequence_number}-${name}.png`,
             fetchImpl,
           ));
-        if (!shot.url) await saveMedia({ ...shot, url });
         urls[type] = url;
+        if (!shot.url) await saveMedia({ ...shot, url }).catch(() => {});
       } catch (e) {
         // The connection ended: nothing was requested yet, the comment stays a draft.
         if ((e as LinearError).kind === 'auth') {

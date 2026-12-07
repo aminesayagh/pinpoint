@@ -114,7 +114,7 @@ function Group({
                   <span className="text-xs text-muted">
                     {s.status === SESSION_STATUS.ended && s.ended_at
                       ? `Ended · sent ${ago(s.ended_at)}`
-                      : `${STATUS_LABEL[s.status]} · ${c?.total ?? 0} comments`}
+                      : `${STATUS_LABEL[s.status]} · ${c?.total ?? 0} comments${c?.sent ? ` · ${c.sent} sent to Linear` : ''}`}
                   </span>
                 </button>
                 <Dropdown>
