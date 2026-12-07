@@ -230,3 +230,28 @@ test('editing a comment replaces its images, in the new order', async () => {
   const files = await Promise.all((await db.listCommentImages(c.id)).map((m) => m.file.text()));
   assert.deepEqual(files, ['b', 'c']);
 });
+
+test('UC-06: a session gets a name or a board issue at any time, either way round', async () => {
+  const s = await db.createSession({});
+  assert.equal((await db.getSession(s.id))?.name, undefined, 'no name at the start');
+  await db.renameSession(s.id, 'Checkout');
+  const named = await db.getSession(s.id);
+  const board = { id: 'b-42', external_id: 'WEB-42', title: 'Checkout redesign', url: 'u' };
+  await db.setSessionParent(s.id, board);
+  const picked = await db.getSession(s.id);
+  assert.equal(picked?.parent?.external_id, 'WEB-42');
+  assert.equal(
+    (await (await db.db()).get('issues', named!.parent_issue_id!)) ?? 'gone',
+    'gone',
+    'the name given before is dropped',
+  );
+  await db.renameSession(s.id, 'Checkout, round 2');
+  const renamed = await db.getSession(s.id);
+  assert.equal(renamed?.name, 'Checkout, round 2');
+  assert.equal(renamed?.parent?.external_id, undefined, 'a new parent issue, not on the board');
+  assert.equal(
+    (await (await db.db()).get('issues', 'b-42'))?.title,
+    'Checkout redesign',
+    "the board's issue is never renamed",
+  );
+});

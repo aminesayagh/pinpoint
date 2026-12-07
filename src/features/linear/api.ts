@@ -114,16 +114,24 @@ export async function getTeamOptions(token: string, teamId: string) {
 
 /** The active members of a team, to mention (UC-80). */
 export async function getMembers(token: string, teamId: string): Promise<Member[]> {
-  const d = await gql<{ team: { members: { nodes: (Member & { active: boolean })[] } } }>(
+  const d = await gql<{
+    team: { members: { nodes: (Member & { active: boolean; avatarUrl: string | null })[] } };
+  }>(
     token,
     `query($teamId: String!) {
-      team(id: $teamId) { members(first: 250) { nodes { id name displayName url active } } }
+      team(id: $teamId) { members(first: 250) { nodes { id name displayName url avatarUrl active } } }
     }`,
     { teamId },
   );
   return d.team.members.nodes
     .filter((m) => m.active)
-    .map(({ id, name, displayName, url }) => ({ id, name, displayName, url }))
+    .map(({ id, name, displayName, url, avatarUrl }) => ({
+      id,
+      name,
+      displayName,
+      url,
+      avatarUrl: avatarUrl ?? undefined,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

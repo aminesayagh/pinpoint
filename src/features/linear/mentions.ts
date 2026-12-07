@@ -8,6 +8,8 @@ export interface Member {
   name: string;
   /** Linear's username, unique in the workspace: what "@" inserts. */
   displayName: string;
+  /** Their picture, when they have one. */
+  avatarUrl?: string;
   /** Profile link: a plain link to it in Markdown becomes a mention in Linear. */
   url: string;
 }

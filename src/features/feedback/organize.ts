@@ -64,7 +64,7 @@ export type SortBy = 'position' | 'order';
 
 export interface Group<T> {
   key: string;
-  /** "/checkout" or "Desktop". */
+  /** The page's title ("Checkout"), or "Desktop". */
   label: string;
   items: T[];
 }
@@ -77,6 +77,8 @@ const firstCommented = <T extends Comment>(items: T[], key: (c: T) => string) =>
 };
 
 export const pageOf = (c: Comment) => pageKey(c.page_url ?? '');
+/** A page as the reviewer knows it: its title, or its short address when it has none. */
+export const pageTitle = (c: Comment) => c.page_title?.trim() || shortPage(pageOf(c));
 const sizeOf = (c: Comment) => sizeLabel(c.metadata.viewport_width);
 
 /**
@@ -95,7 +97,7 @@ export function groupComments<T extends Comment>(
       : [...firstCommented(list, (c) => `${pageOf(c)} ${sizeOf(c)}`).values()].flatMap(byPosition);
   return [...firstCommented(items, group === 'page' ? pageOf : sizeOf)].map(([key, list]) => ({
     key,
-    label: group === 'page' ? shortPage(key) : key,
+    label: group === 'page' ? pageTitle(list[0]!) : key, // a group has a comment at least
     items: order(list),
   }));
 }

@@ -1,21 +1,13 @@
 import { LogOut, Ellipsis } from 'lucide-react';
-import {
-  Button,
-  Description,
-  Dropdown,
-  Input,
-  Label,
-  Tabs,
-  TextField,
-  Tooltip,
-} from '@heroui/react';
-import { useEffect, useState } from 'react';
+import { Button, Description, Dropdown, Input, Label, TextField, Tooltip } from '@heroui/react';
+import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {
   saveUser,
   SETTING,
   updateConfigurationSettings,
   type ConfigurationSetting,
+  type SettingInput,
   type SettingType,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
@@ -30,10 +22,20 @@ import {
 } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
 import { AllowedSites } from './SiteAccess';
+import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
 
-/** Settings, in two tabs: Issues (team and field values, UC-134, UC-104) and Account (UC-01, UC-04). */
-export function LinearSettings({ tab = 'issues' }: { tab?: 'issues' | 'account' }) {
+/** A request from the settings menu to export or import the settings file; `at` tells two apart. */
+export type FileRequest = { kind: 'export' | 'import'; at: number };
+
+/** Settings: Issues (team and field values, UC-134, UC-104) or Account (UC-01, UC-04). */
+export function LinearSettings({
+  tab = 'issues',
+  file,
+}: {
+  tab?: 'issues' | 'account';
+  file?: FileRequest;
+}) {
   const board = useBoard();
   const config = useConfiguration();
   const [viewer, setViewer] = useState<Named>();
@@ -59,60 +61,62 @@ export function LinearSettings({ tab = 'issues' }: { tab?: 'issues' | 'account' 
   }, [board?.refresh_token]);
 
   if (!board || !config) return null;
-  if (!board.connected || error?.kind === 'auth') return <ConnectForm error={error} />;
+  // Mounted whatever the connection: Export needs none, and a request from the menu runs at once,
+  // while Chrome still counts the click for the file picker.
+  const settingsFile = <ConfigurationFile config={config} teams={teams} request={file} />;
+  if (!board.connected || error?.kind === 'auth')
+    return (
+      <>
+        {settingsFile}
+        <ConnectForm error={error} />
+      </>
+    );
 
   return (
-    // The footer menu opens one tab or the other (MAS-215); the reviewer can still switch.
-    <Tabs key={tab} defaultSelectedKey={tab}>
-      <Tabs.ListContainer>
-        <Tabs.List aria-label="Settings">
-          <Tabs.Tab id="issues">
-            Issues
-            <Tabs.Indicator />
-          </Tabs.Tab>
-          <Tabs.Tab id="account">
-            Account
-            <Tabs.Indicator />
-          </Tabs.Tab>
-        </Tabs.List>
-      </Tabs.ListContainer>
-      <Tabs.Panel id="issues" className="flex flex-col gap-4 pt-3">
-        {error && <p className="text-sm text-danger">{error.message}</p>}
-        {viewer ? (
-          <IssuesTab config={config} teams={teams} />
-        ) : (
-          !error && <p className="text-sm">Connecting to Linear…</p>
-        )}
-      </Tabs.Panel>
-      <Tabs.Panel id="account" className="flex flex-col gap-4 pt-3">
-        <section className="flex items-center justify-between gap-2">
-          <p className="text-sm">
-            {viewer ? (
-              <>
-                Connected to Linear as <strong>{viewer.name}</strong>.
-              </>
-            ) : error ? (
-              <span className="text-danger">{error.message}</span>
-            ) : (
-              'Connecting to Linear…'
-            )}
-          </p>
-          <Tooltip delay={300}>
-            <Button
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              aria-label="Disconnect Linear"
-              onPress={() => void disconnectLinear()}
-            >
-              <LogOut size={16} />
-            </Button>
-            <Tooltip.Content>Disconnect Linear</Tooltip.Content>
-          </Tooltip>
-        </section>
-        <AllowedSites />
-      </Tabs.Panel>
-    </Tabs>
+    // The settings menu of the footer opens one screen or the other: no tabs (MAS-228).
+    <div className="flex flex-col gap-4">
+      {settingsFile}
+      {tab === 'issues' && (
+        <>
+          {error && <p className="text-sm text-danger">{error.message}</p>}
+          {viewer ? (
+            <IssuesTab config={config} teams={teams} />
+          ) : (
+            !error && <p className="text-sm">Connecting to Linear…</p>
+          )}
+        </>
+      )}
+      {tab === 'account' && (
+        <>
+          <section className="flex items-center justify-between gap-2">
+            <p className="text-sm">
+              {viewer ? (
+                <>
+                  Connected to Linear as <strong>{viewer.name}</strong>.
+                </>
+              ) : error ? (
+                <span className="text-danger">{error.message}</span>
+              ) : (
+                'Connecting to Linear…'
+              )}
+            </p>
+            <Tooltip delay={300}>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label="Disconnect Linear"
+                onPress={() => void disconnectLinear()}
+              >
+                <LogOut size={16} />
+              </Button>
+              <Tooltip.Content>Disconnect Linear</Tooltip.Content>
+            </Tooltip>
+          </section>
+          <AllowedSites />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -227,6 +231,132 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
         </>
       )}
       <TitleTemplate configurationId={config.id} template={config.titleTemplate} />
+    </>
+  );
+}
+
+/**
+ * Export settings and Import settings, from the settings menu of the footer: export the settings
+ * to a file (UC-135), or replace them with a file's, after a confirmation that names what isn't
+ * on the reviewer's board (UC-136).
+ */
+function ConfigurationFile({
+  config,
+  teams,
+  request,
+}: {
+  config: Config;
+  teams: Team[];
+  request?: FileRequest;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [incoming, setIncoming] = useState<{ settings: SettingInput[]; rejected: string[] }>();
+  const [error, setError] = useState<string>();
+
+  function exportFile() {
+    const url = URL.createObjectURL(new Blob([toFile(config.rows)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), {
+      href: url,
+      download: 'pinpoint-configuration.json',
+    });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // Each request from the menu runs once: export downloads the file, import opens the picker.
+  const done = useRef<number>(undefined);
+  useEffect(() => {
+    if (!request || done.current === request.at) return;
+    done.current = request.at;
+    if (request.kind === 'export') exportFile();
+    else picker.current?.click();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
+  }, [request]);
+
+  async function read(file: File) {
+    setError(undefined);
+    try {
+      const settings = fromFile(await file.text());
+      const team = settings.find((s) => s.field === 'team')?.value as string | undefined;
+      const rejected: string[] = [];
+      let keep = settings;
+      if (team && !teams.some((t) => t.id === team)) {
+        rejected.push('its team');
+        // Projects and labels belong to that team: they go with it.
+        keep = settings.filter((s) => s.type === SETTING.title_template);
+      } else if (!team) {
+        // No team to check them against: projects and labels are left out.
+        keep = settings.filter((s) => {
+          if (s.field !== 'project' && s.field !== 'label') return true;
+          rejected.push(`a ${FIELD_NAMES[s.field].toLowerCase()}`);
+          return false;
+        });
+      } else {
+        const o = await getTeamOptions(await linearToken(), team);
+        keep = settings.filter((s) => {
+          if (s.type === SETTING.title_template || s.field === 'team') return true;
+          if (isKnown({ field: s.field!, value: String(s.value) }, o)) return true;
+          rejected.push(`a ${FIELD_NAMES[s.field as Field].toLowerCase()}`);
+          return false;
+        });
+      }
+      setIncoming({ settings: keep, rejected });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <>
+      <input
+        ref={picker}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = ''; // the same file can be picked again
+          if (file) void read(file);
+        }}
+      />
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {incoming && (
+        <section
+          role="alertdialog"
+          aria-labelledby="import-title"
+          className="flex flex-col gap-2 rounded-lg border border-default p-3 text-sm"
+        >
+          <p id="import-title" className="font-semibold">
+            Replace your settings with this file?
+          </p>
+          {incoming.rejected.length > 0 && (
+            <p className="text-warning">
+              Not on your board, so left out: {incoming.rejected.join(', ')}. Pick a replacement
+              below once it is imported.
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" onPress={() => setIncoming(undefined)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onPress={() =>
+                void updateConfigurationSettings(config.id, () => incoming.settings).then(
+                  () => setIncoming(undefined),
+                  (e: Error) => setError(`Could not save: ${e.message}`),
+                )
+              }
+            >
+              Replace
+            </Button>
+          </div>
+        </section>
+      )}
     </>
   );
 }

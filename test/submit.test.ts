@@ -96,14 +96,16 @@ test('each comment becomes one issue, with its screenshot and context', async ()
   assert.equal(create.variables.input.priority, 3);
   const text: string = create.variables.input.description;
   assert.ok(
-    text.startsWith(
-      'Problem 1\n\n![Screenshot of the element](https://uploads.linear.app/shot.png)',
+    // MAS-220: the words, where it is, then what it looks like.
+    /^Problem 1\n\n\*\*Page:\*\* .+ · Desktop, \d+×\d+\n\n!\[Screenshot of the element\]\(https:\/\/uploads\.linear\.app\/shot\.png\)/.test(
+      text,
     ),
   );
   assert.match(
     text,
-    /\+\+\+ Technical context[\s\S]*`main > button`[\s\S]*Shop review, comment #1[\s\S]*\+\+\+$/,
+    /\+\+\+ Technical context[\s\S]*`main > button`[\s\S]*comment #1[\s\S]*\+\+\+$/,
   );
+  assert.doesNotMatch(text, /Review session/, 'the parent issue already names the session');
   const shot = await db.getMedia(after[0]!.id, db.MEDIA_TYPE.element_screenshot);
   assert.equal(shot, undefined, 'once in Linear, nothing stays in the browser');
 });
@@ -384,7 +386,7 @@ test('a recording that ends after its session was sent or deleted is not kept', 
   assert.deepEqual(await db.listSessionVideos(s.id), []);
 });
 
-test('pasted images keep their order and go before the screenshots, as reference images', async () => {
+test('pasted images keep their order and come after the element screenshot, as reference images', async () => {
   const s = await db.createSession({ name: 'Images' });
   await db.addComment(
     {
@@ -408,7 +410,7 @@ test('pasted images keep their order and go before the screenshots, as reference
   const { description } = JSON.parse(body).variables.input as { description: string };
   assert.match(
     description,
-    /Compare with the mockup\n\n!\[Reference image 1\]\(.+\)\n\n!\[Reference image 2\]\(.+\)\n\n!\[Screenshot of the element\]/,
+    /!\[Screenshot of the element\]\(.+\)\n\n!\[Reference image 1\]\(.+\)\n\n!\[Reference image 2\]/,
   );
   assert.ok(
     linear.calls.some((x) => x.body?.includes('pinpoint-1-image-2.jpeg')),

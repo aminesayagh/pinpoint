@@ -7,10 +7,16 @@
 import { Ellipsis, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Button, Dropdown, Label, Tooltip } from '@heroui/react';
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
-import { appear, CommentField, frameHeight } from '@/features/feedback/CommentField';
-import { useImageInput } from '@/features/feedback/PastedImages';
+import {
+  appear,
+  CommentField,
+  frameHeight,
+  viewerFrame,
+  watchFloating,
+} from '@/features/feedback/CommentField';
+import { PastedImages, useImageInput } from '@/features/feedback/PastedImages';
 import {
   addComment,
   deleteComment,
@@ -29,7 +35,7 @@ import { useLive } from '@/lib/useLive';
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
 const toPage = (m: { size: number } | 'close' | 'full' | 'fit') =>
   parent.postMessage({ pinpoint: m }, '*');
-const onViewer = (open: boolean) => toPage(open ? 'full' : 'fit');
+const onViewer = viewerFrame;
 const report = () => toPage({ size: frameHeight(PAD) });
 
 /** The page focuses the frame: hand it on to the first field or button, unless one has it. */
@@ -66,12 +72,13 @@ export function CommentCard({ id }: { id: string }) {
     const resize = new ResizeObserver(report);
     resize.observe(document.body);
     // The menu is drawn outside the card (a portal), so its arrival doesn't resize the body.
-    const added = new MutationObserver(() => requestAnimationFrame(report));
-    added.observe(document.body, { childList: true });
+    // Floating parts (menus, the emoji picker) don't resize the body: measure when they come, and
+    // again once their opening animation has ended.
+    const stopFloating = watchFloating(report);
     window.addEventListener('focus', focusFirst);
     return () => {
       resize.disconnect();
-      added.disconnect();
+      stopFloating();
       window.removeEventListener('focus', focusFirst);
     };
   }, []);
@@ -246,6 +253,8 @@ export function CommentCard({ id }: { id: string }) {
             </span>
           )}
         </div>
+        {/* Above the text, as in the comment field: the images don't move when editing. */}
+        <SavedImages commentId={x.id} />
         <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
       </motion.div>
     );
@@ -373,7 +382,7 @@ function Reply({
       .finally(() => setSaving(false));
   };
   return (
-    <div className="flex items-start gap-2.5">
+    <div className="mt-1 flex items-start gap-2.5">
       <span className="mt-1">
         <Avatar name={user?.name} url={user?.avatar_url} />
       </span>
@@ -389,6 +398,22 @@ function Reply({
         // Esc empties the reply first; on an empty one, the card's Esc closes the card.
         onEscape={() => (text ? onChange('') : toPage('close'))}
       />
+    </div>
+  );
+}
+
+/** The images saved with a comment or an answer, above its text: shown, opened full screen. */
+function SavedImages({ commentId }: { commentId: string }) {
+  const images = useLive(() => listCommentImages(commentId), commentId).value;
+  // Every reload brings new copies of the same files: keep the first while the images are the
+  // same, or each thumbnail would load again and flash.
+  const ids = images?.map((m) => m.id).join() ?? '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same images, the same files
+  const files = useMemo(() => images?.map((m) => m.file) ?? [], [ids]);
+  if (!files.length) return null;
+  return (
+    <div className="pb-1 pl-[38px]">
+      <PastedImages images={files} onViewer={onViewer} />
     </div>
   );
 }

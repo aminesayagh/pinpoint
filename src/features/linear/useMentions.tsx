@@ -1,3 +1,4 @@
+import { Avatar } from '@/components/Avatar';
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
@@ -133,12 +134,13 @@ export function useMentions(
             id={`${id}-${i}`}
             role="option"
             aria-selected={i === active}
-            className={`flex cursor-pointer items-baseline gap-2 rounded-lg px-2 py-1.5 ${i === active ? 'bg-default/60' : ''}`}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 ${i === active ? 'bg-default/60' : ''}`}
             // Keep the focus in the text box.
             onMouseDown={(e) => e.preventDefault()}
             onMouseEnter={() => setIndex(i)}
             onClick={() => pick(m)}
           >
+            <Avatar name={m.name} url={m.avatarUrl} size={22} />
             <span className="truncate text-foreground">{m.name}</span>
             <span className="truncate text-xs text-muted">@{m.displayName}</span>
           </li>

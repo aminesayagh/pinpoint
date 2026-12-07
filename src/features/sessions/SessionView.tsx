@@ -1,38 +1,52 @@
-import { Pause, Play } from 'lucide-react';
-import { Button } from '@heroui/react';
 import { Header } from '@/components/Header';
+import type { SettingsKey } from '@/components/SettingsMenu';
 import { ago } from '@/lib/time';
 import { useEffect, useState } from 'react';
 import { SESSION_STATUS, getSession, listComments, setSessionStatus } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
-import { SendBar, SendScreen } from '@/features/linear/SendScreen';
+import { SendScreen } from '@/features/linear/SendScreen';
 import { Capture } from '@/features/selection/Capture';
 import { SiteAccess } from '@/features/linear/SiteAccess';
-import { sessionName, STATUS_LABEL } from './SessionList';
-import { useSwitch } from './Switch';
+import { SessionFooter } from './SessionFooter';
 
-export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
+export function SessionView({
+  id,
+  onBack,
+  onSettings,
+}: {
+  id: string;
+  onBack: () => void;
+  onSettings: (key: SettingsKey) => void;
+}) {
   const session = useLive(() => getSession(id), id);
   const items = useLive(() => listComments(id), id);
   const s = session.value;
   const [error, setError] = useState<string>();
-  const { ask, dialog } = useSwitch(id);
   const [sending, setSending] = useState(false);
+  // The header's right side, where the session's actions show (header.session).
+  const [actions, setActions] = useState<HTMLElement | null>(null);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.error && session.value === undefined && items.value !== undefined;
   useEffect(() => {
     if (gone) onBack();
   }, [gone, onBack]);
+  // No pause (MAS-228): the session shown in the panel is the one in progress, the one that takes
+  // the comments, the right-click menu and the console. Opening it makes it so.
+  // Once, when it opens: a panel in another window that opens another session takes the role then,
+  // and the two windows must not take it back from each other.
+  useEffect(() => {
+    void getSession(id)
+      .then((x) => {
+        if (x?.status === SESSION_STATUS.paused)
+          return setSessionStatus(id, SESSION_STATUS.in_progress);
+      })
+      .catch((e: Error) => setError(`Could not open the session: ${e.message}`));
+  }, [id]);
+
   if (!s)
     return session.error ? <p className="text-sm text-danger">{session.error.message}</p> : null;
-
-  const run = (action: () => Promise<unknown>) => () =>
-    void action().then(
-      () => setError(undefined),
-      (e: Error) => setError(`Could not save: ${e.message}`),
-    );
 
   const sent = items.value?.some((i) => i.status === 'sent');
 
@@ -47,47 +61,17 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
     );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-4">
       <Header
-        title={sessionName(s)}
+        title={s.name}
         subtitle={
-          s.status === SESSION_STATUS.ended && s.ended_at
-            ? `Ended · ${sent ? 'sent ' : ''}${ago(s.ended_at)}`
-            : STATUS_LABEL[s.status]
+          s.status === SESSION_STATUS.ended &&
+          s.ended_at &&
+          `Ended · ${sent ? 'sent ' : ''}${ago(s.ended_at)}`
         }
         onBack={onBack}
-        action={
-          s.status === SESSION_STATUS.in_progress ? (
-            <Button
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              aria-label="Pause the session"
-              onPress={run(() => setSessionStatus(id, SESSION_STATUS.paused))}
-            >
-              <Pause size={16} />
-            </Button>
-          ) : (
-            s.status === SESSION_STATUS.paused && (
-              <Button
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                aria-label="Resume the session"
-                onPress={() =>
-                  ask(
-                    run(() => setSessionStatus(id, SESSION_STATUS.in_progress)),
-                    'Pause and resume',
-                  )
-                }
-              >
-                <Play size={16} />
-              </Button>
-            )
-          )
-        }
+        action={<div ref={setActions} className="flex items-center gap-1" />}
       />
-      {dialog}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -96,18 +80,24 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       {s.status !== SESSION_STATUS.ended && (
         <SiteAccess>
           {(allowed) => (
-            // Mounted while paused too: a selection or a comment box open on the page keeps
-            // working. New ones wait for Resume, in the header.
             <Capture
               sessionId={id}
               allowed={allowed}
               paused={s.status !== SESSION_STATUS.in_progress}
+              actions={actions}
             />
           )}
         </SiteAccess>
       )}
       {items.value && <FeedbackList items={items.value} />}
-      {items.value && <SendBar session={s} items={items.value} onOpen={() => setSending(true)} />}
+      {items.value && (
+        <SessionFooter
+          session={s}
+          items={items.value}
+          onSend={() => setSending(true)}
+          onSettings={onSettings}
+        />
+      )}
     </div>
   );
 }

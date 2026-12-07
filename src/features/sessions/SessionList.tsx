@@ -1,44 +1,23 @@
-import { Ellipsis, Settings } from 'lucide-react';
-import { Button, ButtonGroup, Dropdown, Label, Tabs, Tooltip } from '@heroui/react';
-import { useEffect, useState } from 'react';
-import { environment } from '@/lib/environment';
+import { Ellipsis } from 'lucide-react';
+import { Button, Dropdown, Label, Tabs } from '@heroui/react';
+import { useState } from 'react';
 import {
   commentCounts,
-  createSession,
   deleteSession,
   listSessions,
   SESSION_STATUS,
-  SETTING,
   type SessionView,
-  type SessionStatus,
 } from '@/lib/db';
-import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
 import { stopRecording } from '@/features/selection/useRecording';
-import { useDestination } from '@/features/linear/useDestination';
 import { ago } from '@/lib/time';
-import { getIssues, issueFilter, type BoardIssue } from '@/features/linear/api';
-import { linearToken } from '@/features/linear/oauth';
-import { SearchSelect } from '@/features/linear/SearchSelect';
-import { useSwitch } from './Switch';
 
-export const STATUS_LABEL: Record<SessionStatus, string> = {
-  [SESSION_STATUS.in_progress]: 'In progress',
-  [SESSION_STATUS.paused]: 'Paused',
-  [SESSION_STATUS.ended]: 'Ended',
-};
-
+/** A session shows no name until it gets one (UC-05), as a commit with no message yet. */
 export function sessionName(s: SessionView) {
-  return s.name || `Review of ${new Date(s.created_at).toLocaleString()}`;
+  return s.name ?? '';
 }
 
-export function SessionList({
-  onOpen,
-  onSettings,
-}: {
-  onOpen: (id: string) => void;
-  onSettings: () => void;
-}) {
+export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
   const sessions = useLive(listSessions);
   const counts = useLive(commentCounts).value;
   const open = sessions.value?.filter((s) => s.status !== SESSION_STATUS.ended) ?? [];
@@ -46,7 +25,6 @@ export function SessionList({
 
   return (
     <div className="flex flex-col gap-6">
-      <NewSession onCreated={onOpen} onSettings={onSettings} />
       {sessions.error && (
         <p className="text-sm text-danger">
           Could not read saved sessions: {sessions.error.message}
@@ -108,11 +86,11 @@ function Group({
                   className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-default/40"
                   onClick={() => onOpen(s.id)}
                 >
-                  <span className="text-sm font-medium">{sessionName(s)}</span>
-                  <span className="text-xs text-muted">
+                  {s.name && <span className="text-sm font-medium">{s.name}</span>}
+                  <span className={s.name ? 'text-xs text-muted' : 'text-sm'}>
                     {s.status === SESSION_STATUS.ended && s.ended_at
                       ? `Ended · sent ${ago(s.ended_at)}`
-                      : `${STATUS_LABEL[s.status]} · ${c?.total ?? 0} comments${c?.sent ? ` · ${c.sent} sent to Linear` : ''}`}
+                      : plural(c?.total ?? 0, 'comment')}
                   </span>
                 </button>
                 <Dropdown>
@@ -120,7 +98,7 @@ function Group({
                     isIconOnly
                     size="sm"
                     variant="ghost"
-                    aria-label={`More actions for ${sessionName(s)}`}
+                    aria-label={`More actions for ${s.name || 'this session'}`}
                   >
                     <Ellipsis size={16} />
                   </Button>
@@ -162,117 +140,7 @@ function Group({
   );
 }
 
-function NewSession({
-  onCreated,
-  onSettings,
-}: {
-  onCreated: (id: string) => void;
-  onSettings: () => void;
-}) {
-  const board = useBoard();
-  const config = useConfiguration();
-  const [issueId, setIssueId] = useState('');
-  // Kept with the filter they were listed for: after a change, the old list is never offered.
-  const [listed, setListed] = useState<{ key: string; issues: BoardIssue[] }>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const destination = useDestination(config?.teamId, config?.projectId);
-  const { ask, dialog } = useSwitch();
-  const connected = !!board?.connected;
-  const filterKey = JSON.stringify(config && [config.teamId, config.rows]);
-
-  // UC-68: the board's issues that match the filter.
-  useEffect(() => {
-    if (!connected || !config) return;
-    let live = true;
-    const filter = issueFilter(
-      config.teamId,
-      config.rows.filter((r) => r.type === SETTING.issue_filter),
-    );
-    linearToken()
-      .then((t) => getIssues(t, filter))
-      .then(
-        (list) => live && setListed({ key: filterKey, issues: list }),
-        (e: Error) => live && setError(`Could not list the issues: ${e.message}`),
-      );
-    return () => void (live = false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the filter is in filterKey
-  }, [connected, filterKey]);
-
-  if (!board) return null;
-  if (!connected) {
-    return (
-      <section className="flex flex-col items-start gap-2">
-        <p className="text-sm">Connect Linear before starting a review.</p>
-        <Button size="sm" onPress={onSettings}>
-          Open settings
-        </Button>
-      </section>
-    );
-  }
-
-  const issues = listed && listed.key === filterKey ? listed.issues : undefined;
-  const picked = issues?.find((i) => i.id === issueId);
-  async function start() {
-    if (busy) return; // one session per click
-    setBusy(true);
-    try {
-      const s = await createSession({
-        parent: picked && {
-          id: picked.id,
-          external_id: picked.identifier,
-          title: picked.title,
-          url: picked.url,
-        },
-        metadata: environment(),
-      });
-      onCreated(s.id);
-    } catch (e) {
-      setError(`Could not save the session: ${(e as Error).message}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        ask(() => void start(), 'Pause and start');
-      }}
-    >
-      <SearchSelect
-        label="Issue"
-        placeholder="No issue"
-        items={[
-          { id: '', name: 'No issue' },
-          ...(issues ?? []).map((i) => ({ id: i.id, name: `${i.identifier} · ${i.title}` })),
-        ]}
-        selected={issueId}
-        onChange={setIssueId}
-      />
-      {dialog}
-      {error && <p className="text-sm text-danger">{error}</p>}
-      <ButtonGroup className="self-start">
-        <Button type="submit" isDisabled={busy}>
-          {picked ? `Start reviewing ${picked.identifier}` : 'Start review'}
-        </Button>
-        <Tooltip delay={300}>
-          <Button
-            isIconOnly
-            aria-label={`Change destination (now ${destination})`}
-            onPress={onSettings}
-          >
-            <ButtonGroup.Separator />
-            <Settings size={16} />
-          </Button>
-          <Tooltip.Content>Change destination · now {destination}</Tooltip.Content>
-        </Tooltip>
-      </ButtonGroup>
-    </form>
-  );
-}
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** UC-48: deleting asks first, and says what is lost. */
 function DeleteSession({
@@ -294,7 +162,7 @@ function DeleteSession({
       className="flex flex-col gap-2 border-t border-default p-3"
     >
       <p id={`delete-${session.id}`} className="text-sm font-semibold">
-        Delete {sessionName(session)}?
+        Delete {session.name || 'this session'}?
       </p>
       <p className="text-sm text-muted">
         {unsent === undefined

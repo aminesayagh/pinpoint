@@ -52,7 +52,14 @@ async function start(m: Extract<ToRecorder, { type: 'pinpoint:rec-start' }>) {
   stream.getVideoTracks()[0]?.addEventListener('ended', () => r.state !== 'inactive' && r.stop());
   r.start(1000);
   recorder = r;
-  state = { sessionId: m.sessionId, tabId: m.tabId, paused: false, elapsed: 0, at: Date.now() };
+  state = {
+    sessionId: m.sessionId,
+    tabId: m.tabId,
+    paused: false,
+    held: false,
+    elapsed: 0,
+    at: Date.now(),
+  };
   return state;
 }
 
@@ -64,6 +71,7 @@ browser.runtime.onMessage.addListener((message: ToRecorder, _sender, reply) => {
       start(message).then(reply, (e: Error) => reply({ error: e.message }));
       return true;
     case 'pinpoint:rec-pause':
+      if (state && message.byReviewer) state = { ...state, held: true };
       if (recorder?.state === 'recording' && state) {
         recorder.pause();
         state = { ...state, paused: true, elapsed: elapsed(), at: Date.now() };
@@ -71,7 +79,9 @@ browser.runtime.onMessage.addListener((message: ToRecorder, _sender, reply) => {
       reply(now());
       return;
     case 'pinpoint:rec-resume':
-      if (recorder?.state === 'paused' && state) {
+      if (state && message.byReviewer) state = { ...state, held: false };
+      // Only the reviewer resumes their own pause.
+      if (recorder?.state === 'paused' && state && !state.held && !message.keepPaused) {
         recorder.resume();
         state = { ...state, paused: false, at: Date.now() };
       }

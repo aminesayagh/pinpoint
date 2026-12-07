@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import { Button, Label, TextArea, TextField } from '@heroui/react';
 import { useMentions, useTeamMembers } from '@/features/linear/useMentions';
 import {
@@ -7,6 +8,7 @@ import {
   useImageInput,
 } from '@/features/feedback/PastedImages';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
@@ -19,6 +21,7 @@ import {
 import { reachPage } from '@/lib/sites';
 import { Thumbnail } from '@/features/feedback/Thumbnail';
 import { cropScreenshot, type ViewportRect } from './crop';
+import { RecordButton } from './RecordButton';
 import { useRecording } from './useRecording';
 
 // One action in a session: Add comment = select an element (click, or drag a box), then write.
@@ -41,10 +44,13 @@ export function Capture({
   sessionId,
   allowed,
   paused = false,
+  actions,
 }: {
   sessionId: string;
   allowed: boolean;
   paused?: boolean;
+  /** Where the header keeps the session's actions: the record button goes there. */
+  actions?: HTMLElement | null;
 }) {
   const pausedRef = useRef(paused);
   useEffect(() => {
@@ -198,65 +204,59 @@ export function Capture({
     return () => browser.runtime.onMessage.removeListener(onMessage);
   }, [addComment, saveComment]);
 
+  // In the header whatever the step: + (UC-11), and a recording that goes on while a comment is
+  // written (MAS-229, MAS-230).
+  const recordButton =
+    actions &&
+    createPortal(
+      <>
+        <Button
+          isIconOnly
+          size="sm"
+          variant="ghost"
+          aria-label="Add a comment"
+          isDisabled={!allowed || paused || state.step !== 'idle'}
+          onPress={() => void addComment()}
+        >
+          <Plus size={16} />
+        </Button>
+        <RecordButton recording={recording} isDisabled={!allowed || paused} />
+      </>,
+      actions,
+    );
+
   if (state.step === 'commenting') {
     return (
-      <CommentForm
-        shot={state.shot}
-        captureError={error}
-        onSave={async (description, images) => {
-          await saveComment(description, images);
-          closeComposer();
-        }}
-        onCancel={() => {
-          closeComposer();
-          setError(undefined);
-          setState({ step: 'idle' });
-        }}
-      />
+      <>
+        {recordButton}
+        <CommentForm
+          shot={state.shot}
+          captureError={error}
+          onSave={async (description, images) => {
+            await saveComment(description, images);
+            closeComposer();
+          }}
+          onCancel={() => {
+            closeComposer();
+            setError(undefined);
+            setState({ step: 'idle' });
+          }}
+        />
+      </>
     );
   }
 
   return (
     <section className="flex flex-col gap-2">
-      {state.step === 'selecting' ? (
+      {state.step === 'selecting' && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm">
           <span>Click an element, or drag a box to take the element around it. Esc cancels.</span>
           <Button size="sm" variant="ghost" onPress={cancel}>
             Cancel
           </Button>
         </div>
-      ) : (
-        <div className="flex items-center gap-2">
-          <Button isDisabled={!allowed || paused} onPress={() => void addComment()}>
-            Add comment
-          </Button>
-          {recording.recording ? (
-            <>
-              <span role="status" className="flex items-center gap-1.5 text-sm">
-                <span
-                  className={`size-2 rounded-full ${recording.paused ? 'bg-default' : 'bg-danger'}`}
-                />
-                {recording.label}
-                {recording.paused && ' (paused)'}
-              </span>
-              <Button size="sm" variant="secondary" onPress={recording.stop}>
-                Stop
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="secondary"
-              isDisabled={!allowed || paused || recording.busy}
-              onPress={recording.start}
-            >
-              Record
-            </Button>
-          )}
-        </div>
       )}
-      {!recording.recording && recording.saved && (
-        <p className="text-sm text-success">{recording.saved}</p>
-      )}
+      {recordButton}
       {recording.error && (
         <p role="alert" className="text-sm text-danger">
           {recording.error}
@@ -265,9 +265,6 @@ export function Capture({
       {state.step === 'idle' && state.saved && (
         <p className="text-sm text-success">Comment saved as draft.</p>
       )}
-      <p className="text-xs text-muted">
-        Shortcut: Alt+Shift+S, or right-click › Comment with Pinpoint
-      </p>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
