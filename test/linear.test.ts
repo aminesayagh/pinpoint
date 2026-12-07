@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gql, LinearError } from '../src/features/linear/api.ts';
-import { sitePattern } from '../src/lib/sites.ts';
+import { blockedByChrome, sitePattern } from '../src/lib/sites.ts';
 
 const answer = (status: number, body: unknown) =>
   (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
@@ -33,4 +33,21 @@ test('sitePattern covers the whole host, any port, http(s) only', () => {
   assert.equal(sitePattern('https://staging.example.com/x'), 'https://staging.example.com/*');
   assert.equal(sitePattern('chrome://extensions'), undefined);
   assert.equal(sitePattern(undefined), undefined);
+});
+
+test("Chrome's own pages and the Web Store are blocked; websites are not", () => {
+  for (const url of [
+    'chrome://extensions/',
+    'chrome-extension://abc/sidepanel.html',
+    'https://chromewebstore.google.com/detail/x',
+    'https://chrome.google.com/webstore/category',
+  ])
+    assert.ok(blockedByChrome(url), url);
+  for (const url of [
+    'https://acme.test/',
+    'http://localhost:3000/',
+    'https://google.com/',
+    undefined,
+  ])
+    assert.equal(blockedByChrome(url), false, url);
 });

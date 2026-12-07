@@ -29,7 +29,7 @@ async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: numb
   return cropScreenshot(page, rect, viewportWidth);
 }
 
-export function Capture({ sessionId }: { sessionId: string }) {
+export function Capture({ sessionId, allowed }: { sessionId: string; allowed: boolean }) {
   const [state, setState] = useState<State>({ step: 'idle' });
   const [error, setError] = useState<string>();
   const selectingTab = useRef<number>(undefined);
@@ -192,9 +192,15 @@ export function Capture({ sessionId }: { sessionId: string }) {
           </Button>
         </div>
       ) : (
-        <Button className="self-start" onPress={() => void addComment()}>
-          Add comment
-        </Button>
+        <div className="flex gap-2">
+          <Button isDisabled={!allowed} onPress={() => void addComment()}>
+            Add comment
+          </Button>
+          {/* ponytail: recording comes with MAS-76; the button holds its place on the card. */}
+          <Button variant="secondary" isDisabled>
+            Record
+          </Button>
+        </div>
       )}
       {state.step === 'idle' && state.saved && (
         <p className="text-sm text-success">Comment saved as draft.</p>

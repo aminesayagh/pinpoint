@@ -18,6 +18,7 @@ import { useDestination } from '@/features/linear/useDestination';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendToLinear } from '@/features/linear/SendToLinear';
 import { Capture } from '@/features/selection/Capture';
+import { SiteAccess } from '@/features/linear/SiteAccess';
 import { sessionName, STATUS_LABEL } from './SessionList';
 
 const STATUS_HELP: Record<SessionStatus, string> = {
@@ -133,7 +134,9 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           {error}
         </p>
       )}
-      {s.status === SESSION_STATUS.in_progress && <Capture sessionId={id} />}
+      {s.status === SESSION_STATUS.in_progress && (
+        <SiteAccess>{(allowed) => <Capture sessionId={id} allowed={allowed} />}</SiteAccess>
+      )}
       {items.value && <SendToLinear session={s} items={items.value} />}
       {items.value && <FeedbackList items={items.value} titleTemplate={config?.titleTemplate} />}
     </div>
