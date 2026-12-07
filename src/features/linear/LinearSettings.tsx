@@ -1,14 +1,5 @@
 import { LogOut, Ellipsis } from 'lucide-react';
-import {
-  Button,
-  Description,
-  Dropdown,
-  Input,
-  Label,
-  Tabs,
-  TextField,
-  Tooltip,
-} from '@heroui/react';
+import { Button, Description, Dropdown, Input, Label, TextField, Tooltip } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {
@@ -34,8 +25,17 @@ import { AllowedSites } from './SiteAccess';
 import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
 
-/** Settings, in two tabs: Issues (team and field values, UC-134, UC-104) and Account (UC-01, UC-04). */
-export function LinearSettings({ tab = 'issues' }: { tab?: 'issues' | 'account' }) {
+/** A request from the settings menu to export or import the settings file; `at` tells two apart. */
+export type FileRequest = { kind: 'export' | 'import'; at: number };
+
+/** Settings: Issues (team and field values, UC-134, UC-104) or Account (UC-01, UC-04). */
+export function LinearSettings({
+  tab = 'issues',
+  file,
+}: {
+  tab?: 'issues' | 'account';
+  file?: FileRequest;
+}) {
   const board = useBoard();
   const config = useConfiguration();
   const [viewer, setViewer] = useState<Named>();
@@ -64,57 +64,49 @@ export function LinearSettings({ tab = 'issues' }: { tab?: 'issues' | 'account' 
   if (!board.connected || error?.kind === 'auth') return <ConnectForm error={error} />;
 
   return (
-    // The footer menu opens one tab or the other (MAS-215); the reviewer can still switch.
-    <Tabs key={tab} defaultSelectedKey={tab}>
-      <Tabs.ListContainer>
-        <Tabs.List aria-label="Settings">
-          <Tabs.Tab id="issues">
-            Issues
-            <Tabs.Indicator />
-          </Tabs.Tab>
-          <Tabs.Tab id="account">
-            Account
-            <Tabs.Indicator />
-          </Tabs.Tab>
-        </Tabs.List>
-      </Tabs.ListContainer>
-      <Tabs.Panel id="issues" className="flex flex-col gap-4 pt-3">
-        {error && <p className="text-sm text-danger">{error.message}</p>}
-        {viewer ? (
-          <IssuesTab config={config} teams={teams} />
-        ) : (
-          !error && <p className="text-sm">Connecting to Linear…</p>
-        )}
-      </Tabs.Panel>
-      <Tabs.Panel id="account" className="flex flex-col gap-4 pt-3">
-        <section className="flex items-center justify-between gap-2">
-          <p className="text-sm">
-            {viewer ? (
-              <>
-                Connected to Linear as <strong>{viewer.name}</strong>.
-              </>
-            ) : error ? (
-              <span className="text-danger">{error.message}</span>
-            ) : (
-              'Connecting to Linear…'
-            )}
-          </p>
-          <Tooltip delay={300}>
-            <Button
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              aria-label="Disconnect Linear"
-              onPress={() => void disconnectLinear()}
-            >
-              <LogOut size={16} />
-            </Button>
-            <Tooltip.Content>Disconnect Linear</Tooltip.Content>
-          </Tooltip>
-        </section>
-        <AllowedSites />
-      </Tabs.Panel>
-    </Tabs>
+    // The settings menu of the footer opens one screen or the other: no tabs (MAS-228).
+    <div className="flex flex-col gap-4">
+      {tab === 'issues' && (
+        <>
+          {error && <p className="text-sm text-danger">{error.message}</p>}
+          {viewer ? (
+            <IssuesTab config={config} teams={teams} file={file} />
+          ) : (
+            !error && <p className="text-sm">Connecting to Linear…</p>
+          )}
+        </>
+      )}
+      {tab === 'account' && (
+        <>
+          <section className="flex items-center justify-between gap-2">
+            <p className="text-sm">
+              {viewer ? (
+                <>
+                  Connected to Linear as <strong>{viewer.name}</strong>.
+                </>
+              ) : error ? (
+                <span className="text-danger">{error.message}</span>
+              ) : (
+                'Connecting to Linear…'
+              )}
+            </p>
+            <Tooltip delay={300}>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label="Disconnect Linear"
+                onPress={() => void disconnectLinear()}
+              >
+                <LogOut size={16} />
+              </Button>
+              <Tooltip.Content>Disconnect Linear</Tooltip.Content>
+            </Tooltip>
+          </section>
+          <AllowedSites />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -156,7 +148,7 @@ function ConnectForm({ error }: { error?: LinearError }) {
 type Config = NonNullable<ReturnType<typeof useConfiguration>>;
 
 /** The team, the values every new issue gets, the filter and the title. Each change saves on its own. */
-function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
+function IssuesTab({ config, teams, file }: { config: Config; teams: Team[]; file?: FileRequest }) {
   const { teamId } = config;
   const [options, setOptions] = useState<{ teamId: string; projects: Named[]; labels: Named[] }>();
   const [error, setError] = useState<string>();
@@ -195,7 +187,7 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
 
   return (
     <>
-      <ConfigurationFile config={config} teams={teams} />
+      <ConfigurationFile config={config} teams={teams} request={file} />
       <SearchSelect
         label="Team"
         placeholder="Pick a team"
@@ -235,10 +227,19 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
 }
 
 /**
- * The ⋯ menu of the Issues tab: export the settings to a file (UC-135), or replace them with a
- * file's, after a confirmation that names what isn't on the reviewer's board (UC-136).
+ * Export settings and Import settings, from the settings menu of the footer: export the settings
+ * to a file (UC-135), or replace them with a file's, after a confirmation that names what isn't
+ * on the reviewer's board (UC-136).
  */
-function ConfigurationFile({ config, teams }: { config: Config; teams: Team[] }) {
+function ConfigurationFile({
+  config,
+  teams,
+  request,
+}: {
+  config: Config;
+  teams: Team[];
+  request?: FileRequest;
+}) {
   const picker = useRef<HTMLInputElement>(null);
   const [incoming, setIncoming] = useState<{ settings: SettingInput[]; rejected: string[] }>();
   const [error, setError] = useState<string>();
@@ -252,6 +253,16 @@ function ConfigurationFile({ config, teams }: { config: Config; teams: Team[] })
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+
+  // Each request from the menu runs once: export downloads the file, import opens the picker.
+  const done = useRef<number>(undefined);
+  useEffect(() => {
+    if (!request || done.current === request.at) return;
+    done.current = request.at;
+    if (request.kind === 'export') exportFile();
+    else picker.current?.click();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
+  }, [request]);
 
   async function read(file: File) {
     setError(undefined);
@@ -281,36 +292,17 @@ function ConfigurationFile({ config, teams }: { config: Config; teams: Team[] })
 
   return (
     <>
-      <div className="flex items-center justify-end">
-        <Dropdown>
-          <Button isIconOnly size="sm" variant="ghost" aria-label="More actions for the settings">
-            <Ellipsis size={16} />
-          </Button>
-          <Dropdown.Popover>
-            <Dropdown.Menu
-              onAction={(k) => (k === 'export' ? exportFile() : picker.current?.click())}
-            >
-              <Dropdown.Item id="export" textValue="Export">
-                <Label>Export</Label>
-              </Dropdown.Item>
-              <Dropdown.Item id="import" textValue="Import">
-                <Label>Import</Label>
-              </Dropdown.Item>
-            </Dropdown.Menu>
-          </Dropdown.Popover>
-        </Dropdown>
-        <input
-          ref={picker}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = ''; // the same file can be picked again
-            if (file) void read(file);
-          }}
-        />
-      </div>
+      <input
+        ref={picker}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = ''; // the same file can be picked again
+          if (file) void read(file);
+        }}
+      />
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}

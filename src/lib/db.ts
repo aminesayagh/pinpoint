@@ -363,18 +363,38 @@ export async function renameSession(id: string, name: string) {
   if (!session) return;
   const issues = tx.objectStore('issues');
   const issue = session.parent_issue_id ? await issues.get(session.parent_issue_id) : undefined;
-  if (issue && name) await issues.put({ ...issue, title: name });
+  if (issue && name && !issue.external_id) await issues.put({ ...issue, title: name });
   else if (issue && !issue.external_id) {
     // No name and not on the board yet: the session has no parent issue any more.
     await issues.delete(issue.id);
     const next = { ...session };
     delete next.parent_issue_id;
     await tx.objectStore('sessions').put(next);
-  } else if (!issue && name) {
+  } else if (name) {
+    // No parent issue yet, or an issue of the board picked before (UC-06): the name makes a new
+    // one. The board's issue itself is never renamed.
     const created: Issue = { id: crypto.randomUUID(), title: name };
     await issues.put(created);
     await tx.objectStore('sessions').put({ ...session, parent_issue_id: created.id });
   }
+  await tx.done;
+  changed();
+}
+
+/**
+ * UC-06: an issue of the board becomes the session's parent issue, at any time. A name given
+ * before, not on the board yet, is dropped for it.
+ */
+export async function setSessionParent(id: string, parent: Required<Issue>) {
+  const tx = (await db()).transaction(['sessions', 'issues'], 'readwrite');
+  const sessions = tx.objectStore('sessions');
+  const session = await sessions.get(id);
+  if (!session) return;
+  const issues = tx.objectStore('issues');
+  const old = session.parent_issue_id ? await issues.get(session.parent_issue_id) : undefined;
+  if (old && !old.external_id && old.id !== parent.id) await issues.delete(old.id);
+  await issues.put(parent);
+  await sessions.put({ ...session, parent_issue_id: parent.id });
   await tx.done;
   changed();
 }
