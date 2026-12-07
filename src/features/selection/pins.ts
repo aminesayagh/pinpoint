@@ -3,7 +3,7 @@
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Pin } from '@/lib/messages';
 
-const SIZE = 28;
+const SIZE = 32;
 const CARD = 300;
 const GAP = 8;
 const PAD = 12; // room for the card's shadow inside the frame
@@ -33,9 +33,12 @@ export function createPins() {
   // Fixed CSS only, as text: no markup is ever parsed in the page.
   const style = document.createElement('style');
   style.textContent = `
+      /* The number centered by its line box (the border's 2 px on each side taken out): a grid
+         left it a pixel or two off, depending on the font. */
       button { position: fixed; width: ${SIZE}px; height: ${SIZE}px; margin: 0; padding: 0;
-               display: grid; place-items: center; border: 2px solid white; border-radius: 50%;
-               background: #2563eb; color: white; font: 600 13px/1 system-ui, sans-serif;
+               box-sizing: border-box; display: block; text-align: center;
+               border: 2px solid white; border-radius: 50%; background: #2563eb; color: white;
+               font: 600 15px/${SIZE - 4}px system-ui, sans-serif; font-variant-numeric: tabular-nums;
                box-shadow: 0 2px 6px rgb(15 23 42 / 0.3); cursor: pointer; }
       /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
       button[aria-expanded='true'] { background: #1d4ed8; outline: 3px solid rgb(37 99 235 / 0.35); }

@@ -8,7 +8,7 @@ import { ArrowUp, AtSign, ImagePlus, Smile } from 'lucide-react';
 import { Button } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FromPage } from '@/lib/messages';
-import { useMentions, useTeamMembers } from '@/features/linear/useMentions';
+import { highlightMentions, useMentions, useTeamMembers } from '@/features/linear/useMentions';
 import {
   DropArea,
   IMAGE_TYPES,
@@ -57,7 +57,9 @@ export function Composer() {
   const [emoji, setEmoji] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const mentions = useMentions(useTeamMembers(), text, setText, box);
+  const members = useTeamMembers();
+  const mentions = useMentions(members, text, setText, box);
+  const backdrop = useRef<HTMLDivElement>(null);
   const imgs = useImageInput(); // UC-49: images pasted, dropped or picked, above the text
   const open = !!text || imgs.images.length > 0;
 
@@ -136,25 +138,39 @@ export function Composer() {
     );
 
   const textarea = (
-    <textarea
-      {...mentions.textarea}
-      rows={1}
-      aria-label="Comment"
-      placeholder="Add a comment"
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onPaste={imgs.onPaste}
-      onKeyDown={(e) => {
-        if (mentions.onKeyDown(e) || e.nativeEvent.isComposing) return;
-        if (e.key === 'Escape') cancel(); // Esc may close an IME candidate first
-        // Enter saves, Shift+Enter starts a new line.
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          submit();
+    // The text drawn twice: behind, with mentions in blue; in front, the box itself, its letters
+    // transparent, for the caret and the typing. A text box can't color part of its text.
+    <div className="relative grid min-w-0 flex-1">
+      <div
+        ref={backdrop}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 overflow-hidden leading-5 break-words whitespace-pre-wrap text-slate-900"
+      >
+        {highlightMentions(text, members)}
+      </div>
+      <textarea
+        {...mentions.textarea}
+        rows={1}
+        aria-label="Comment"
+        placeholder="Add a comment"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onPaste={imgs.onPaste}
+        onScroll={(e) =>
+          backdrop.current && (backdrop.current.scrollTop = e.currentTarget.scrollTop)
         }
-      }}
-      className="h-5 max-h-[140px] min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 text-slate-900 outline-none placeholder:text-slate-400"
-    />
+        onKeyDown={(e) => {
+          if (mentions.onKeyDown(e) || e.nativeEvent.isComposing) return;
+          if (e.key === 'Escape') cancel(); // Esc may close an IME candidate first
+          // Enter saves, Shift+Enter starts a new line.
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        className="relative h-5 max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-slate-900 outline-none placeholder:text-slate-400"
+      />
+    </div>
   );
   const sendButton = (
     <button
