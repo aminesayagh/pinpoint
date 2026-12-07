@@ -611,6 +611,56 @@ export async function deleteInteractions(sessionId: string) {
   await tx.done;
 }
 
+/** Console entries kept per session; past it, only errors, up to twice as many in all. */
+export const MAX_LOGS = 2000;
+const MAX_LOG_TEXT = 2000;
+
+/**
+ * UC-50: a console entry of a reviewed page goes to the session in progress; none in progress
+ * (paused, or no session), it's dropped. Past MAX_LOGS only errors are kept, and past twice that
+ * nothing: a page that throws in a loop can't fill the browser, nor make the file too big to send.
+ */
+export async function addSessionLog(
+  entry: Pick<SessionLog, 'level' | 'message' | 'page_url' | 'logged_at'>,
+) {
+  const tx = (await db()).transaction(['sessions', 'session_logs'], 'readwrite');
+  const s = (await tx.objectStore('sessions').getAll()).find(
+    (x) => x.status === SESSION_STATUS.in_progress,
+  );
+  if (!s) return tx.done;
+  const store = tx.objectStore('session_logs');
+  const count = await store.index('session_id').count(s.id);
+  if (count >= 2 * MAX_LOGS || (count >= MAX_LOGS && entry.level !== LOG_LEVEL.error))
+    return tx.done;
+  await store.add({
+    ...entry,
+    message: entry.message.slice(0, MAX_LOG_TEXT),
+    id: crypto.randomUUID(),
+    session_id: s.id,
+  });
+  return tx.done;
+}
+
+/** In the order they were printed. */
+export async function listSessionLogs(sessionId: string) {
+  const all = await (await db()).getAllFromIndex('session_logs', 'session_id', sessionId);
+  return all.sort((a, b) => a.logged_at.localeCompare(b.logged_at));
+}
+
+/** Only these: entries added meanwhile stay. */
+export async function deleteLogs(ids: string[]) {
+  const tx = (await db()).transaction('session_logs', 'readwrite');
+  for (const id of ids) await tx.store.delete(id);
+  await tx.done;
+}
+
+export async function deleteSessionLogs(sessionId: string) {
+  const tx = (await db()).transaction('session_logs', 'readwrite');
+  for (const key of await tx.store.index('session_id').getAllKeys(sessionId))
+    await tx.store.delete(key);
+  await tx.done;
+}
+
 /** UC-51: a recording of the session's tab, kept here until the session is sent. */
 export async function addSessionVideo(sessionId: string, file: Blob) {
   const d = await db();

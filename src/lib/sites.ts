@@ -67,21 +67,36 @@ export async function removeSiteAccess(url: string | undefined) {
 }
 
 export const CONTENT_SCRIPT = 'content-scripts/content.js';
+/** In the page's own world, from the start of each load: its console (UC-50). */
+const CONSOLE_SCRIPT = 'console.js';
+const IDS = ['pinpoint', 'pinpoint-console'];
 
-/** Registers the content script on every allowed site so it loads after each navigation. */
+/** Registers the content scripts on every allowed site so they load after each navigation. */
 export async function syncContentScript() {
   const matches = await grantedSites();
-  const existing = await browser.scripting.getRegisteredContentScripts({ ids: ['pinpoint'] });
-  if (existing.length) await browser.scripting.unregisterContentScripts({ ids: ['pinpoint'] });
+  const existing = await browser.scripting.getRegisteredContentScripts({ ids: IDS });
+  if (existing.length)
+    await browser.scripting.unregisterContentScripts({ ids: existing.map((s) => s.id) });
   if (matches.length) {
     await browser.scripting.registerContentScripts([
       { id: 'pinpoint', js: [CONTENT_SCRIPT], matches, runAt: 'document_idle' },
+      {
+        id: 'pinpoint-console',
+        js: [CONSOLE_SCRIPT],
+        matches,
+        runAt: 'document_start',
+        world: 'MAIN',
+      },
     ]);
   }
 }
 
 /** Injects the content script into an already open tab (registration only covers new loads). */
 export async function injectContentScript(tabId: number) {
+  // The console from now on; what the page printed before this stays out.
+  await browser.scripting
+    .executeScript({ target: { tabId }, files: [`/${CONSOLE_SCRIPT}`], world: 'MAIN' })
+    .catch(() => {});
   await browser.scripting.executeScript({
     target: { tabId },
     files: ['/content-scripts/content.js'],

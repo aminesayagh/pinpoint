@@ -4,13 +4,21 @@ import {
   type FromBackground,
 } from '@/lib/messages';
 import { hasSiteAccess, syncContentScript } from '@/lib/sites';
-import { addInteraction, getSession, SESSION_STATUS } from '@/lib/db';
+import { addInteraction, addSessionLog, getSession, LOG_LEVEL, SESSION_STATUS } from '@/lib/db';
 import type { FromPage, RecorderState, ToRecorder } from '@/lib/messages';
 
 export default defineBackground(() => {
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   browser.runtime.onMessage.addListener((m: FromPage) => {
     if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
+    // UC-50: the reviewed page's console, kept for the session in progress only.
+    if (m.type === 'pinpoint:log')
+      void addSessionLog({
+        level: LOG_LEVEL[m.entry.level],
+        message: m.entry.message,
+        page_url: m.entry.page_url,
+        logged_at: m.at,
+      }).catch(() => {});
   });
 
   // UC-51: a recording never covers a site the reviewer hasn't allowed, nor a session that isn't

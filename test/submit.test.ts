@@ -298,6 +298,55 @@ test('mentions become links in the prose only, never in code or in a link', asyn
   );
 });
 
+test('console entries: kept only for the session in progress, errors on their page in each issue, the whole log on the parent', async () => {
+  const { issueDescription, sendConsole } = await import('../src/features/linear/submit.ts');
+  const s = await db.createSession({ name: 'Console' });
+  const log = (level: number, message: string, page_url: string, logged_at: string) =>
+    db.addSessionLog({ level: level as 1, message, page_url, logged_at });
+  await log(
+    db.LOG_LEVEL.error,
+    'TypeError: x is undefined',
+    'https://shop.test/a',
+    '2026-01-01T00:00:01Z',
+  );
+  await log(db.LOG_LEVEL.warn, 'slow', 'https://shop.test/a', '2026-01-01T00:00:02Z');
+  await log(db.LOG_LEVEL.error, 'other page', 'https://shop.test/b', '2026-01-01T00:00:03Z');
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.paused);
+  await log(db.LOG_LEVEL.error, 'while paused', 'https://shop.test/a', '2026-01-01T00:00:04Z');
+  const logs = await db.listSessionLogs(s.id);
+  assert.equal(logs.length, 3, 'nothing while paused');
+
+  const c = { ...(await db.listComments(s.id))[0], page_url: 'https://shop.test/a' };
+  const errors = logs.filter((l) => l.level === db.LOG_LEVEL.error && l.page_url === c.page_url);
+  const text = issueDescription(
+    {
+      id: 'c',
+      sequence_number: 1,
+      content: { text: 'Broken' },
+      page_url: c.page_url,
+      metadata: { viewport_width: 1280, viewport_height: 800 },
+      created_at: '2026-01-01T00:00:05Z',
+      answers: [],
+    } as never,
+    s,
+    undefined,
+    undefined,
+    [],
+    errors,
+  );
+  assert.match(
+    text,
+    /Console errors on this page \(1\):\*\*\n\n```\nTypeError: x is undefined\n```/,
+  );
+  assert.doesNotMatch(text, /other page/);
+
+  const linear = fakeLinear(ok);
+  await sendConsole('key', s, 'parent-4', linear.fetchImpl);
+  const attach = linear.calls.find((x) => x.body?.includes('attachmentCreate'));
+  assert.match(attach!.body!, /"title":"Console log","subtitle":"3 entries, 2 errors"/);
+  assert.deepEqual(await db.listSessionLogs(s.id), []);
+});
+
 test('the tab recordings go to the parent issue, then are forgotten', async () => {
   const { sendVideos } = await import('../src/features/linear/submit.ts');
   const s = await db.createSession({ name: 'Recorded' });
