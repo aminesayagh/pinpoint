@@ -3,6 +3,12 @@
 // tab's stream.
 import type { RecorderState, ToRecorder } from './messages';
 
+/**
+ * Recording is hidden until it works reliably (MAS-229): no record button, no right-click item.
+ * ponytail: a constant, not a setting; set it to true to bring the feature back.
+ */
+export const RECORDING_ENABLED = false;
+
 export const toRecorder = (m: ToRecorder) =>
   browser.runtime.sendMessage(m).catch(() => undefined) as Promise<unknown>;
 

@@ -19,7 +19,7 @@ import {
   SESSION_STATUS,
 } from '@/lib/db';
 import type { FromPage, FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
-import { startRecording } from '@/lib/recorder';
+import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) =>
@@ -33,7 +33,9 @@ const syncMenu = async () => {
   const session = await inProgress().catch(() => false);
   // Not created yet, on the first run: onInstalled creates them, then syncs.
   await browser.contextMenus.update(MENU, { title: menuTitle(session) }).catch(() => {});
-  await browser.contextMenus.update(MENU_RECORD, { visible: session }).catch(() => {});
+  await browser.contextMenus
+    .update(MENU_RECORD, { visible: RECORDING_ENABLED && session })
+    .catch(() => {});
 };
 
 type TabLike = { id?: number; windowId: number; url?: string };

@@ -13,6 +13,7 @@ import {
 } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
 import { cropScreenshot, type ViewportRect } from './crop';
+import { RECORDING_ENABLED } from '@/lib/recorder';
 import { RecordButton } from './RecordButton';
 import { useRecording } from './useRecording';
 
@@ -204,7 +205,9 @@ export function Capture({
         >
           <Plus size={16} />
         </Button>
-        <RecordButton recording={recording} isDisabled={!allowed || paused} />
+        {RECORDING_ENABLED && (
+          <RecordButton recording={recording} isDisabled={!allowed || paused} />
+        )}
       </>,
       actions,
     );
