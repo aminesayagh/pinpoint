@@ -204,11 +204,20 @@ function answerRow(a: Comment, draft: boolean) {
     ),
     h('p', { class: 'text', textContent: a.content.text }),
   );
-  if (is('menu', a.id)) row.append(menu(a.id));
+  if (is('menu', a.id)) row.querySelector('.head')!.append(menu(a.id));
   return row;
 }
 
+/** The frame's height: the card, or a menu that floats past its bottom. */
+function size() {
+  const menus = [...document.querySelectorAll('.menu')].map(
+    (m) => m.getBoundingClientRect().bottom,
+  );
+  toPage({ size: Math.ceil(Math.max(document.body.offsetHeight, ...menus.map((b) => b + 12))) });
+}
+
 function render() {
+  queueMicrotask(size);
   card.replaceChildren();
   if (!comment) {
     card.append(h('p', { class: 'note', textContent: 'This comment no longer exists.' }));
@@ -253,24 +262,23 @@ function render() {
     return;
   }
 
-  card.append(
-    h(
-      'div',
-      { class: 'head' },
-      h('span', { textContent: `${c.sequence_number} · ${ago(c.created_at)}` }),
-      // Sent or waiting for a check: what is in Linear is no longer changed from here.
-      draft &&
-        iconButton(
-          'More actions',
-          ELLIPSIS,
-          () => go(is('menu', c.id) ? { kind: 'view' } : { kind: 'menu', of: c.id }),
-          is('menu', c.id),
-        ),
-    ),
+  const head = h(
+    'div',
+    { class: 'head' },
+    h('span', { textContent: `${c.sequence_number} · ${ago(c.created_at)}` }),
+    // Sent or waiting for a check: what is in Linear is no longer changed from here.
+    draft &&
+      iconButton(
+        'More actions',
+        ELLIPSIS,
+        () => go(is('menu', c.id) ? { kind: 'view' } : { kind: 'menu', of: c.id }),
+        is('menu', c.id),
+      ),
   );
+  if (is('menu', c.id)) head.append(menu(c.id));
+  card.append(head);
   if (is('editing', c.id)) card.append(...editor(c.id, c.content.text));
   else card.append(h('p', { class: 'text', textContent: c.content.text }));
-  if (is('menu', c.id)) card.append(menu(c.id));
 
   if (c.status === 'unconfirmed')
     card.append(
@@ -336,7 +344,7 @@ document.addEventListener('keydown', (e) => {
   if (state.kind === 'view') toPage('close');
   else go({ kind: 'view' });
 });
-new ResizeObserver(() => toPage({ size: document.body.offsetHeight })).observe(document.body);
+new ResizeObserver(size).observe(document.body);
 window.addEventListener('focus', () =>
   card.querySelector<HTMLElement>('textarea, button')?.focus(),
 );
