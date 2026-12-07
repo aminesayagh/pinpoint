@@ -231,6 +231,16 @@ export function CommentField({
               )}
             </motion.div>
             <AnimatePresence>
+              {mentions.list && (
+                <motion.div
+                  key="mentions"
+                  data-slot={FLOATING}
+                  className="absolute top-full left-0 z-20 mt-1 w-72 max-w-full origin-top-left"
+                  {...appear}
+                >
+                  {mentions.list}
+                </motion.div>
+              )}
               {emoji && (
                 <motion.div
                   key="emoji"
@@ -281,11 +291,6 @@ export function CommentField({
         {images?.dragging && (
           <motion.div key="drop" {...appear}>
             <DropArea />
-          </motion.div>
-        )}
-        {mentions.list && (
-          <motion.div key="mentions" {...appear}>
-            {mentions.list}
           </motion.div>
         )}
         {images?.error && (
