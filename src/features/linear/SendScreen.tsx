@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react';
 import { Header } from '@/components/Header';
 import {
   defaultConfigurationId,
-  endIfAllSent,
   getSession,
   renameSession,
+  SESSION_STATUS,
   SETTING,
   updateConfigurationSettings,
   type CommentView,
@@ -17,7 +17,7 @@ import { sendOrder } from '@/features/feedback/organize';
 import { getTeams, type LinearError, type Team } from './api';
 import { connectLinear, linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
-import { ensureParent, reconcile, sendBatch, sendTrail, type BatchResult } from './submit';
+import { ensureParent, finishSession, reconcile, sendBatch, type BatchResult } from './submit';
 
 type Step =
   | { name: 'preview' }
@@ -28,17 +28,46 @@ type Step =
   | { name: 'result'; result?: BatchResult };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const BAR =
+  'sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-1 border-t border-default bg-surface px-4 py-3 text-sm';
 
 /** The send bar, fixed at the bottom of the Session screen (UC-37). */
-export function SendBar({ items, onOpen }: { items: CommentView[]; onOpen: () => void }) {
+export function SendBar({
+  session,
+  items,
+  onOpen,
+}: {
+  session: SessionView;
+  items: CommentView[];
+  onOpen: () => void;
+}) {
   const connected = !!useBoard()?.connected;
+  const [error, setError] = useState<string>();
   const drafts = toSend(items).length;
   const unsure = items.filter((i) => i.status === 'unconfirmed').length;
-  if (!drafts && !unsure) return null;
+  if (!drafts && !unsure) {
+    // All in Linear, yet not ended: the trail couldn't be attached. Try again from here.
+    if (!items.length || session.status === SESSION_STATUS.ended || !connected) return null;
+    const retry = () =>
+      void linearToken()
+        .then((t) => finishSession(t, session.id))
+        .then(
+          () => setError(undefined),
+          (e: Error) => setError(e.message),
+        );
+    return (
+      <div className={BAR}>
+        {error && <p className="text-danger">{error}</p>}
+        <Button className="w-full" variant="secondary" onPress={retry}>
+          Attach the trail and end the session
+        </Button>
+      </div>
+    );
+  }
   return (
-    <div className="sticky bottom-0 -mx-4 -mb-4 border-t border-default bg-surface px-4 py-3">
+    <div className={BAR}>
       {!connected ? (
-        <p className="text-sm text-muted">Connect Linear in Settings to send these comments.</p>
+        <p className="text-muted">Connect Linear in Settings to send these comments.</p>
       ) : drafts ? (
         <Button className="w-full" onPress={onOpen}>
           Send {plural(drafts, 'comment')}
@@ -108,26 +137,16 @@ export function SendScreen({
   }
 
   /** Once all is in Linear, the trail goes to the parent issue and the session ends (UC-10). */
-  async function finish(token: string, parentId: string) {
-    const fresh = await getSession(session.id);
-    if (!fresh) return;
-    await endIfAllSent(session.id, () => sendTrail(token, fresh, parentId)).catch((e: Error) =>
-      setError(`The interaction trail couldn't be attached: ${e.message}`),
-    );
-  }
+  const finish = (token: string) =>
+    finishSession(token, session.id).catch((e: Error) => setError(e.message));
 
   async function send() {
     if (!teamId) return;
     setError(undefined);
     setStep({ name: 'sending', done: 0, total: batch.length });
     setShown((ids) => [...new Set([...ids, ...batch.map((c) => c.id)])]);
-    let token: string;
     try {
-      token = await linearToken();
-    } catch {
-      return setStep({ name: 'disconnected' });
-    }
-    try {
+      const token = await linearToken();
       if (!onBoard && name.trim() !== session.name) await renameSession(session.id, name.trim());
       const fresh = await getSession(session.id);
       if (!fresh) return onDone();
@@ -142,11 +161,12 @@ export function SendScreen({
       const result = await sendBatch(token, fresh, batch, { ...to, parentId }, (done, total) =>
         setStep({ name: 'sending', done, total }),
       );
-      await finish(token, parentId);
+      await finish(token);
       if (result.stoppedBy) setStep({ name: 'disconnected' });
       else if (result.failed) setStep({ name: 'resend', error: result.error });
       else setStep({ name: 'result', result });
     } catch (e) {
+      // Only a refused connection asks to connect again; anything else can be sent again.
       const err = e as LinearError;
       if (err.kind === 'auth') setStep({ name: 'disconnected' });
       else setStep({ name: 'resend', error: err.message });
@@ -165,6 +185,7 @@ export function SendScreen({
   const title = session.name ? `Send ${session.name}` : 'Send this review';
   const parentLine = onBoard && `${onBoard.external_id} · ${onBoard.title}`;
   const listed = (ids: string[]) => items.filter((i) => ids.includes(i.id));
+  const stopped = step.name === 'disconnected' || step.name === 'resend';
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -238,7 +259,7 @@ export function SendScreen({
         </section>
       )}
 
-      {step.name === 'resend' && (
+      {step.name === 'resend' && batch.length > 0 && (
         <section className="flex flex-col gap-2">
           <p className="font-medium">
             {batch.length === 1
@@ -252,6 +273,20 @@ export function SendScreen({
         </section>
       )}
 
+      {/* The not confirmed ones are named here too, not only once the others are sent. */}
+      {stopped && unsureIds.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {listed(unsureIds).map((r) => (
+            <Unconfirmed
+              key={r.id}
+              row={r}
+              titleTemplate={config?.titleTemplate}
+              onChecked={finish}
+            />
+          ))}
+        </ul>
+      )}
+
       {step.name === 'result' && (
         <Result
           rows={listed(shown)}
@@ -259,10 +294,7 @@ export function SendScreen({
           result={step.result}
           titleTemplate={config?.titleTemplate}
           onDone={onDone}
-          onChecked={async (token) => {
-            const fresh = await getSession(session.id);
-            if (fresh?.parent?.external_id) await finish(token, fresh.parent.id);
-          }}
+          onChecked={finish}
         />
       )}
     </div>
@@ -282,15 +314,19 @@ function Result({
   result?: BatchResult;
   titleTemplate?: string;
   onDone: () => void;
-  onChecked: (token: string) => Promise<void>;
+  onChecked: (token: string) => Promise<unknown>;
 }) {
   const sent = rows.filter((r) => r.status === 'sent');
   return (
     <section className="flex flex-col gap-3">
       {result && (
         <div>
-          <p className="font-medium">{plural(sent.length, 'issue')} created</p>
-          {parent && <p className="text-muted">in {parent}</p>}
+          <p className="font-medium">
+            {sent.length
+              ? `${plural(sent.length, 'issue')} created`
+              : 'Linear gave no clear answer.'}
+          </p>
+          {parent && sent.length > 0 && <p className="text-muted">in {parent}</p>}
         </div>
       )}
       <ul className="flex flex-col gap-2">
@@ -329,9 +365,10 @@ function Unconfirmed({
 }: {
   row: CommentView;
   titleTemplate?: string;
-  onChecked: (token: string) => Promise<void>;
+  onChecked: (token: string) => Promise<unknown>;
 }) {
   const [state, setState] = useState<'idle' | 'checking' | 'unclear' | 'error'>('idle');
+  const [failure, setFailure] = useState<string>();
   const label = `${row.sequence_number} · ${titleOf(row, titleTemplate)}`;
   if (row.status === 'draft')
     return (
@@ -348,7 +385,7 @@ function Unconfirmed({
         {state === 'unclear'
           ? 'Linear still gives no clear answer. Try again later.'
           : state === 'error'
-            ? 'Linear ended the connection. Connect again in Settings.'
+            ? failure
             : "We don't know if Linear got this one."}
       </span>
       <Button
@@ -363,7 +400,12 @@ function Unconfirmed({
             const found = await reconcile(token, row);
             if (found === 'created') await onChecked(token);
             setState(found === 'unclear' ? 'unclear' : 'idle');
-          } catch {
+          } catch (e) {
+            setFailure(
+              (e as LinearError).kind === 'auth'
+                ? 'Linear ended the connection. Connect again in Settings.'
+                : (e as Error).message,
+            );
             setState('error');
           }
         }}

@@ -266,3 +266,12 @@ test('a review without a board issue gets its parent created first, once', async
     /Name this review/,
   );
 });
+
+test("the parent issue is a folder: it takes neither the comments' priority nor labels", async () => {
+  const s = await db.createSession({ name: 'Folder' });
+  const linear = fakeLinear(ok);
+  const to = { teamId: 't', priority: 1, labelIds: ['bug'] };
+  await ensureParent('key', (await db.getSession(s.id))!, to, linear.fetchImpl);
+  const body = linear.calls.find((c) => c.body?.includes('issueCreate'))!.body!;
+  assert.doesNotMatch(body, /"priority"|"labelIds"/);
+});

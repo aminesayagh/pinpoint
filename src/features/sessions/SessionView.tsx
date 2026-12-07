@@ -109,7 +109,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         </SiteAccess>
       )}
       {items.value && <FeedbackList items={items.value} titleTemplate={config?.titleTemplate} />}
-      {items.value && <SendBar items={items.value} onOpen={() => setSending(true)} />}
+      {items.value && <SendBar session={s} items={items.value} onOpen={() => setSending(true)} />}
     </div>
   );
 }
