@@ -198,5 +198,6 @@ function useBoardIssues(
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the filter is in filterKey
   }, [connected, filterKey]);
-  return listed?.key === filterKey ? listed.issues : undefined;
+  // Before the configuration loads, both keys are undefined: no list yet, rather than a match.
+  return listed && listed.key === filterKey ? listed.issues : undefined;
 }
