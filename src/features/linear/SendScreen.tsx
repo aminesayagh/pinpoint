@@ -30,7 +30,7 @@ type Step =
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const BAR =
-  'sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-1 border-t border-default bg-surface px-4 py-3 text-sm';
+  'sticky bottom-0 -mx-1 -mb-1 flex flex-col gap-1 border-t border-default bg-surface px-4 py-3 text-sm';
 
 /** The send bar, fixed at the bottom of the Session screen (UC-37). */
 export function SendBar({

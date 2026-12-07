@@ -16,7 +16,7 @@ import { finishSession } from '@/features/linear/submit';
 import { stopRecording } from '@/features/selection/useRecording';
 
 const BAR =
-  'sticky bottom-0 -mx-4 -mb-4 mt-auto flex flex-col gap-1 border-t border-default bg-surface px-4 py-3 text-sm';
+  'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 border-t border-default bg-surface px-4 py-3 text-sm';
 
 /**
  * The footer of the Session screen (footer.session), like a commit box: the review's name, or an

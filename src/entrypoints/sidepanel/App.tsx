@@ -77,7 +77,7 @@ export default function App() {
 
   return (
     // Chrome already titles the panel "Pinpoint": the list has no header of its own (MAS-215).
-    <main className="flex min-h-dvh flex-col gap-4 p-4">
+    <main className="flex min-h-dvh flex-col gap-4 p-1">
       {view?.name === 'settings' && (
         <>
           <Header title={SETTINGS_TITLE[view.tab]} onBack={() => setView({ name: 'sessions' })} />
@@ -87,7 +87,7 @@ export default function App() {
       {view?.name === 'sessions' && (
         <>
           <SessionList onOpen={(id) => setView({ name: 'session', id })} />
-          <footer className="sticky bottom-0 -mx-4 -mb-4 mt-auto flex flex-col gap-1 border-t border-default bg-surface px-4 py-3">
+          <footer className="sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 border-t border-default bg-surface px-4 py-3">
             {error && (
               <p role="alert" className="text-sm text-danger">
                 {error}
