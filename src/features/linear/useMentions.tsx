@@ -81,6 +81,8 @@ export function useMentions(
 
   return {
     onKeyDown,
+    /** After text was put in by code (the @ button): looks at the caret again. */
+    track,
     textarea: {
       ref,
       onSelect: track,

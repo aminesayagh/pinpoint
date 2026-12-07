@@ -40,7 +40,8 @@ export type FromPage =
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
   | { type: 'pinpoint:selected'; context: PageContext; rect: ViewportRect }
   | { type: 'pinpoint:select-cancelled' }
-  | { type: 'pinpoint:compose-save'; text: string }
+  /** `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). */
+  | { type: 'pinpoint:compose-save'; text: string; images?: string[] }
   | { type: 'pinpoint:compose-cancel' }
   /** One step of the interaction trail (UC-108), kept by the background. */
   | { type: 'pinpoint:step'; page: PageState; step?: Step }
