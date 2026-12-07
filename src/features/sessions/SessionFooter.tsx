@@ -146,8 +146,9 @@ function NameField({
             }
           />
         </ComboBox.InputGroup>
-        <ComboBox.Popover>
-          <ListBox>
+        {/* About seven lines, then it scrolls: the list never covers the whole panel. */}
+        <ComboBox.Popover className="max-h-64">
+          <ListBox className="max-h-64 overflow-y-auto">
             {[
               ...(typed ? [{ id: NAME, label: `Name it “${typed}”`, text: typed }] : []),
               ...(issues ?? []).map((i) => ({
@@ -156,8 +157,10 @@ function NameField({
                 text: `${i.identifier} ${i.title}`,
               })),
             ].map((o) => (
-              <ListBox.Item key={o.id} id={o.id} textValue={o.text}>
-                {o.label}
+              <ListBox.Item key={o.id} id={o.id} textValue={o.text} className="text-xs">
+                <span className="truncate" title={o.label}>
+                  {o.label}
+                </span>
               </ListBox.Item>
             ))}
           </ListBox>
