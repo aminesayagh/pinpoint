@@ -1,6 +1,6 @@
 import { Ellipsis, Settings } from 'lucide-react';
-import { Button, ButtonGroup, Dropdown, Input, Label, TextField, Tooltip } from '@heroui/react';
-import { useState } from 'react';
+import { Button, ButtonGroup, Dropdown, Label, Tooltip } from '@heroui/react';
+import { useEffect, useState } from 'react';
 import { environment } from '@/lib/environment';
 import {
   commentCounts,
@@ -8,12 +8,16 @@ import {
   deleteSession,
   listSessions,
   SESSION_STATUS,
+  SETTING,
   type SessionView,
   type SessionStatus,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
 import { useDestination } from '@/features/linear/useDestination';
+import { getIssues, issueFilter, type BoardIssue } from '@/features/linear/api';
+import { linearToken } from '@/features/linear/oauth';
+import { SearchSelect } from '@/features/linear/SearchSelect';
 import { useSwitch } from './Switch';
 
 export const STATUS_LABEL: Record<SessionStatus, string> = {
@@ -141,13 +145,36 @@ function NewSession({
 }) {
   const board = useBoard();
   const config = useConfiguration();
-  const [name, setName] = useState('');
+  const [issueId, setIssueId] = useState('');
+  // Kept with the filter they were listed for: after a change, the old list is never offered.
+  const [listed, setListed] = useState<{ key: string; issues: BoardIssue[] }>();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const destination = useDestination(config?.teamId, config?.projectId);
   const { ask, dialog } = useSwitch();
+  const connected = !!board?.connected;
+  const filterKey = JSON.stringify(config && [config.teamId, config.rows]);
+
+  // UC-68: the board's issues that match the filter.
+  useEffect(() => {
+    if (!connected || !config) return;
+    let live = true;
+    const filter = issueFilter(
+      config.teamId,
+      config.rows.filter((r) => r.type === SETTING.issue_filter),
+    );
+    linearToken()
+      .then((t) => getIssues(t, filter))
+      .then(
+        (list) => live && setListed({ key: filterKey, issues: list }),
+        (e: Error) => live && setError(`Could not list the issues: ${e.message}`),
+      );
+    return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the filter is in filterKey
+  }, [connected, filterKey]);
 
   if (!board) return null;
-  if (!board.connected) {
+  if (!connected) {
     return (
       <section className="flex flex-col items-start gap-2">
         <p className="text-sm">Connect Linear before starting a review.</p>
@@ -158,12 +185,26 @@ function NewSession({
     );
   }
 
+  const issues = listed?.key === filterKey ? listed.issues : undefined;
+  const picked = issues?.find((i) => i.id === issueId);
   async function start() {
+    if (busy) return; // one session per click
+    setBusy(true);
     try {
-      const s = await createSession({ name: name.trim() || undefined, metadata: environment() });
+      const s = await createSession({
+        parent: picked && {
+          id: picked.id,
+          external_id: picked.identifier,
+          title: picked.title,
+          url: picked.url,
+        },
+        metadata: environment(),
+      });
       onCreated(s.id);
     } catch (e) {
       setError(`Could not save the session: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -175,14 +216,22 @@ function NewSession({
         ask(() => void start(), 'Pause and start');
       }}
     >
-      <TextField value={name} onChange={setName}>
-        <Label>New review session</Label>
-        <Input placeholder="Name (optional), e.g. Checkout on mobile" />
-      </TextField>
+      <SearchSelect
+        label="Issue"
+        placeholder="No issue"
+        items={[
+          { id: '', name: 'No issue' },
+          ...(issues ?? []).map((i) => ({ id: i.id, name: `${i.identifier} · ${i.title}` })),
+        ]}
+        selected={issueId}
+        onChange={setIssueId}
+      />
       {dialog}
       {error && <p className="text-sm text-danger">{error}</p>}
       <ButtonGroup className="self-start">
-        <Button type="submit">Start session</Button>
+        <Button type="submit" isDisabled={busy}>
+          {picked ? `Start reviewing ${picked.identifier}` : 'Start review'}
+        </Button>
         <Tooltip delay={300}>
           <Button
             isIconOnly

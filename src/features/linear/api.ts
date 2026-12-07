@@ -106,6 +106,40 @@ export async function getTeamOptions(token: string, teamId: string) {
   return { projects: d.team.projects.nodes.sort(byName), labels: d.issueLabels.nodes.sort(byName) };
 }
 
+export interface BoardIssue {
+  id: string;
+  identifier: string;
+  title: string;
+  url: string;
+}
+
+/** The board's filter for the issues list (UC-68): the team, then each filtered field. */
+export function issueFilter(
+  teamId: string | undefined,
+  rows: { field?: string; value: string | number }[],
+) {
+  const values = (f: string) => rows.filter((r) => r.field === f).map((r) => r.value);
+  const filter: Record<string, unknown> = {};
+  if (teamId) filter.team = { id: { eq: teamId } };
+  if (values('project').length) filter.project = { id: { in: values('project') } };
+  if (values('priority').length) filter.priority = { in: values('priority') };
+  if (values('label').length) filter.labels = { some: { id: { in: values('label') } } };
+  return filter;
+}
+
+/** The latest issues that match the filter. */
+export async function getIssues(token: string, filter: Record<string, unknown>) {
+  // ponytail: the 100 latest, searched in the select; a search on the board if lists grow past it.
+  const d = await gql<{ issues: { nodes: BoardIssue[] } }>(
+    token,
+    `query($filter: IssueFilter) {
+      issues(filter: $filter, first: 100, orderBy: updatedAt) { nodes { id identifier title url } }
+    }`,
+    { filter },
+  );
+  return d.issues.nodes;
+}
+
 export const PRIORITIES = [
   { value: 0, name: 'No priority' },
   { value: 1, name: 'Urgent' },
