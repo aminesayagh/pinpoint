@@ -52,6 +52,16 @@ test("Chrome's own pages and the Web Store are blocked; websites are not", () =>
     assert.equal(blockedByChrome(url), false, url);
 });
 
+test('more pages Chrome blocks: its other schemes, and the Web Store with a query', () => {
+  for (const url of [
+    'chrome-untrusted://terminal/',
+    'chrome-search://local-ntp/',
+    'https://chromewebstore.google.com?hl=fr',
+    'https://chrome.google.com/webstore#top',
+  ])
+    assert.ok(blockedByChrome(url), url);
+});
+
 test('the issues list filter: the team, then each filtered field', () => {
   assert.deepEqual(issueFilter(undefined, []), {});
   assert.deepEqual(

@@ -4,6 +4,7 @@
 import {
   confirmIssue,
   dropIssue,
+  getComment,
   getMedia,
   MEDIA_TYPE,
   requestIssue,
@@ -195,13 +196,16 @@ export async function sendBatch(
       if ((e as LinearError).kind === 'auth') return { ...result, stoppedBy: (e as Error).message };
       continue;
     }
-    const issue = await requestIssue(c.id, titleOf(c, to.titleTemplate));
+    // Read again: an edit, or an answer added, changed or split since the batch started counts,
+    // in the title and the text alike.
+    const fresh = (await getComment(c.id)) ?? c;
+    const issue = await requestIssue(c.id, titleOf(fresh, to.titleTemplate));
     let created: CreatedIssue;
     try {
       created = await createIssue(
         token,
         issue,
-        issueDescription(c, session, screenshotUrl),
+        issueDescription(fresh, session, screenshotUrl),
         to,
         fetchImpl,
       );

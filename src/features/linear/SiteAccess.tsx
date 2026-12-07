@@ -18,13 +18,21 @@ import { useActiveTab } from '@/lib/useActiveTab';
 export function SiteAccess({ children }: { children?: (allowed: boolean) => ReactNode }) {
   const inSession = !!children;
   const tab = useActiveTab();
-  const [allowed, setAllowed] = useState<boolean>();
+  // Kept with the page it was checked for: a new page isn't allowed until checked.
+  const [access, setAccess] = useState<{ url?: string; allowed: boolean }>();
+  const allowed = access?.url === tab?.url ? access?.allowed : undefined;
   const [error, setError] = useState<string>();
   const site = sitePattern(tab?.url);
 
   useEffect(() => {
     let live = true;
-    const check = () => void hasSiteAccess(tab?.url).then((a) => live && setAllowed(a));
+    let latest = 0; // only the last check counts: an older answer may come back later
+    const check = () => {
+      const n = ++latest;
+      void hasSiteAccess(tab?.url).then(
+        (a) => live && n === latest && setAccess({ url: tab?.url, allowed: a }),
+      );
+    };
     check();
     browser.permissions.onAdded.addListener(check);
     browser.permissions.onRemoved.addListener(check);
