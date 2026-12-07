@@ -22,7 +22,7 @@ import {
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 
-const PAD = 12; // the body's padding, kept under a menu that floats past the card
+const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
 const toPage = (m: { size: number } | 'close') => parent.postMessage({ pinpoint: m }, '*');
 
 /** The frame's height: the card, or an open menu that floats past its bottom. */

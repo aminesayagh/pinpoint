@@ -28,10 +28,11 @@ import {
   type Team,
 } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
+import { AllowedSites } from './SiteAccess';
 import { SearchSelect } from './SearchSelect';
 
 /** Settings, in two tabs: Issues (team and field values, UC-134, UC-104) and Account (UC-01, UC-04). */
-export function LinearSettings() {
+export function LinearSettings({ tab = 'issues' }: { tab?: 'issues' | 'account' }) {
   const board = useBoard();
   const config = useConfiguration();
   const [viewer, setViewer] = useState<Named>();
@@ -54,7 +55,8 @@ export function LinearSettings() {
   if (!board.connected || error?.kind === 'auth') return <ConnectForm error={error} />;
 
   return (
-    <Tabs>
+    // The footer menu opens one tab or the other (MAS-215); the reviewer can still switch.
+    <Tabs key={tab} defaultSelectedKey={tab}>
       <Tabs.ListContainer>
         <Tabs.List aria-label="Settings">
           <Tabs.Tab id="issues">
@@ -75,7 +77,7 @@ export function LinearSettings() {
           !error && <p className="text-sm">Connecting to Linear…</p>
         )}
       </Tabs.Panel>
-      <Tabs.Panel id="account" className="pt-3">
+      <Tabs.Panel id="account" className="flex flex-col gap-4 pt-3">
         <section className="flex items-center justify-between gap-2">
           <p className="text-sm">
             {viewer ? (
@@ -101,6 +103,7 @@ export function LinearSettings() {
             <Tooltip.Content>Disconnect Linear</Tooltip.Content>
           </Tooltip>
         </section>
+        <AllowedSites />
       </Tabs.Panel>
     </Tabs>
   );

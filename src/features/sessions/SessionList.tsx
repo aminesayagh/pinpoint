@@ -52,9 +52,6 @@ export function SessionList({
           Could not read saved sessions: {sessions.error.message}
         </p>
       )}
-      {sessions.value?.length === 0 && (
-        <p className="text-sm text-muted">No session yet. Start one to review a site.</p>
-      )}
       {/* UC-47: ended sessions have their own tab. */}
       <Tabs>
         <Tabs.ListContainer>

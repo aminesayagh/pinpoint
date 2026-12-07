@@ -3,6 +3,7 @@ import { Button, Tooltip } from '@heroui/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   blockedByChrome,
+  grantedSites,
   hasSiteAccess,
   injectContentScript,
   removeSiteAccess,
@@ -15,8 +16,7 @@ import { useActiveTab } from '@/lib/useActiveTab';
  * Shows whether Pinpoint may review the current tab's site, and asks for it. In a session it is
  * the first card (UC-03): the site, then the session's actions, which get `allowed`.
  */
-export function SiteAccess({ children }: { children?: (allowed: boolean) => ReactNode }) {
-  const inSession = !!children;
+export function SiteAccess({ children }: { children: (allowed: boolean) => ReactNode }) {
   const tab = useActiveTab();
   // Kept with the page it was checked for: a new page isn't allowed until checked.
   const [access, setAccess] = useState<{ url?: string; allowed: boolean }>();
@@ -55,15 +55,11 @@ export function SiteAccess({ children }: { children?: (allowed: boolean) => Reac
   }
 
   const host = site?.replace(/^https?:\/\//, '').replace(/\/\*$/, '');
+  const usable = !!site && !!allowed && !blockedByChrome(tab?.url);
   return (
-    <section
-      className={
-        inSession
-          ? 'flex flex-col gap-3 rounded-lg border border-default p-3'
-          : 'flex flex-col gap-2'
-      }
-    >
-      {!inSession && <h2 className="text-sm font-semibold">This site</h2>}
+    <section className="flex flex-col gap-3 rounded-lg border border-default p-3">
+      {/* Only while there is something to do: once a site is allowed, nothing is said about it
+          again (removing it is in Settings › Manage account). */}
       {blockedByChrome(tab?.url) ? (
         <p className="text-sm text-muted">
           Chrome doesn't let extensions work on this page. Open the site you're reviewing.
@@ -71,46 +67,66 @@ export function SiteAccess({ children }: { children?: (allowed: boolean) => Reac
       ) : !site ? (
         <p className="text-sm text-muted">Open a website (http or https) to review it.</p>
       ) : (
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm">
-            {inSession ? (
-              allowed ? (
-                <>
-                  Reviewing <strong>{host}</strong> in this tab.
-                </>
-              ) : (
-                <>
-                  Allow <strong>{host}</strong> to review it in this tab.
-                </>
-              )
-            ) : (
-              <>
-                <strong>{host}</strong>: {allowed ? 'Pinpoint can review it' : 'not allowed yet'}
-              </>
-            )}
-          </p>
-          {allowed ? (
-            <Tooltip delay={300}>
-              <Button
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                aria-label={`Remove access to ${host}`}
-                onPress={() => void removeSiteAccess(tab?.url)}
-              >
-                <CircleX size={16} />
-              </Button>
-              <Tooltip.Content>Remove access to {host}</Tooltip.Content>
-            </Tooltip>
-          ) : (
+        allowed === false && (
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm">
+              Allow <strong>{host}</strong> to review it in this tab.
+            </p>
             <Button size="sm" onPress={() => void allow()}>
               Allow
             </Button>
-          )}
-        </div>
+          </div>
+        )
       )}
       {error && <p className="text-sm text-danger">{error}</p>}
-      {children?.(!!site && !!allowed && !blockedByChrome(tab?.url))}
+      {children(usable)}
+    </section>
+  );
+}
+
+/** Settings › Manage account: the sites Pinpoint may review, each with its access to remove. */
+export function AllowedSites() {
+  const [sites, setSites] = useState<string[]>();
+  useEffect(() => {
+    const load = () => void grantedSites().then(setSites);
+    load();
+    browser.storage.local.onChanged.addListener(load);
+    browser.permissions.onRemoved.addListener(load);
+    return () => {
+      browser.storage.local.onChanged.removeListener(load);
+      browser.permissions.onRemoved.removeListener(load);
+    };
+  }, []);
+  if (!sites) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-semibold">Allowed sites</h2>
+      {sites.length === 0 ? (
+        <p className="text-sm text-muted">None yet. Pinpoint asks on a site the first time.</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {sites.map((site) => {
+            const host = site.replace(/^https?:\/\//, '').replace(/\/\*$/, '');
+            return (
+              <li key={site} className="flex items-center justify-between gap-2 text-sm">
+                {host}
+                <Tooltip delay={300}>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Remove access to ${host}`}
+                    onPress={() => void removeSiteAccess(site)}
+                  >
+                    <CircleX size={16} />
+                  </Button>
+                  <Tooltip.Content>Remove access to {host}</Tooltip.Content>
+                </Tooltip>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
