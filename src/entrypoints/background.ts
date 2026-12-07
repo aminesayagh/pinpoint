@@ -4,13 +4,21 @@ import {
   type FromBackground,
 } from '@/lib/messages';
 import { syncContentScript } from '@/lib/sites';
-import { addInteraction } from '@/lib/db';
+import { addInteraction, addSessionLog, LOG_LEVEL } from '@/lib/db';
 import type { FromPage } from '@/lib/messages';
 
 export default defineBackground(() => {
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   browser.runtime.onMessage.addListener((m: FromPage) => {
     if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
+    // UC-50: the reviewed page's console, kept for the session in progress only.
+    if (m.type === 'pinpoint:log')
+      void addSessionLog({
+        level: LOG_LEVEL[m.entry.level],
+        message: m.entry.message,
+        page_url: m.page_url,
+        logged_at: m.entry.at,
+      }).catch(() => {});
   });
 
   // Clicking the toolbar icon opens the side panel.

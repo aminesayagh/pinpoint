@@ -5,6 +5,10 @@ import {
   confirmIssue,
   deleteCommentMedia,
   deleteInteractions,
+  deleteSessionLogs,
+  listSessionLogs,
+  LOG_LEVEL,
+  type SessionLog,
   endIfAllSent,
   getSession,
   listInteractions,
@@ -19,7 +23,7 @@ import {
 } from '../../lib/db.ts';
 import { inProse, linkify, titleOf } from '../feedback/issue.ts';
 import { withMentions, type Member } from './mentions.ts';
-import { sendOrder, sizeLabel } from '../feedback/organize.ts';
+import { pageKey, sendOrder, sizeLabel } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
 import { gql, LinearError } from './api.ts';
 
@@ -87,6 +91,9 @@ export async function uploadFile(
 }
 
 const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
+/** A code block that no backtick in the text can close early. */
+const fence = (s: string) => `\`\`\`\n${s.replace(/`/g, "'")}\n\`\`\``;
+const MAX_ERRORS = 5;
 
 /** The issue text: the reviewer's words and screenshot first, technical details folded. */
 export function issueDescription(
@@ -95,6 +102,8 @@ export function issueDescription(
   screenshotUrl?: string,
   pageShotUrl?: string,
   members: Member[] = [],
+  /** The console errors of the comment's page, up to the comment (UC-50). */
+  errors: Pick<SessionLog, 'message'>[] = [],
 ) {
   const { metadata: m, element: e } = c;
   const text = (t: string) => inProse(linkify(t), (prose) => withMentions(prose, members));
@@ -114,6 +123,13 @@ export function issueDescription(
       `**Browser:** ${[browser, operating_system].filter(Boolean).join(' · ')}`,
     `**Captured:** ${new Date(c.created_at).toLocaleString()}`,
     `**Review session:** ${sessionName}, comment #${c.sequence_number}`,
+    errors.length &&
+      `**Console errors on this page (${errors.length}):**\n\n${fence(
+        errors
+          .slice(-MAX_ERRORS)
+          .map((x) => x.message.split('\n')[0])
+          .join('\n'),
+      )}${errors.length > MAX_ERRORS ? `\n\nThe last ${MAX_ERRORS}; all are in the parent issue's console log.` : ''}`,
   ].filter(Boolean);
   return [
     text(c.content.text),
@@ -228,11 +244,52 @@ export async function finishSession(token: string, sessionId: string) {
   if (!s) return false;
   const parentId = s.parent?.external_id ? s.parent.id : undefined;
   return endIfAllSent(sessionId, async () => {
-    if (!parentId) return deleteInteractions(sessionId);
+    if (!parentId) {
+      await deleteSessionLogs(sessionId);
+      return deleteInteractions(sessionId);
+    }
     await sendTrail(token, s, parentId).catch((e: Error) => {
       throw new Error(`The interaction trail couldn't be attached: ${e.message}`);
     });
+    await sendConsole(token, s, parentId).catch((e: Error) => {
+      throw new Error(`The console log couldn't be attached: ${e.message}`);
+    });
   });
+}
+
+const LEVEL_NAME: Record<number, string> = Object.fromEntries(
+  Object.entries(LOG_LEVEL).map(([name, n]) => [n, name.toUpperCase()]),
+);
+
+/** UC-50: the whole console log of the session goes to its parent issue as one file. */
+export async function sendConsole(
+  token: string,
+  session: Pick<SessionView, 'id'>,
+  issueId: string,
+  fetchImpl: typeof fetch = fetch,
+) {
+  const logs = await listSessionLogs(session.id);
+  if (!logs.length) return;
+  const errors = logs.filter((l) => l.level === LOG_LEVEL.error).length;
+  const lines = logs.map(
+    (l) => `${l.logged_at} ${LEVEL_NAME[l.level]?.padEnd(5)} ${l.page_url}\n  ${l.message}`,
+  );
+  const file = new Blob([lines.join('\n')], { type: 'text/plain' });
+  const url = await uploadFile(token, file, 'pinpoint-console.log', fetchImpl);
+  await gql(
+    token,
+    `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
+    {
+      input: {
+        issueId,
+        url,
+        title: 'Console log',
+        subtitle: `${logs.length} entries, ${errors} ${errors === 1 ? 'error' : 'errors'}`,
+      },
+    },
+    fetchImpl,
+  );
+  await deleteSessionLogs(session.id);
 }
 
 /**
@@ -288,6 +345,8 @@ export async function sendBatch(
 ): Promise<BatchResult> {
   const result: BatchResult = { created: 0, failed: 0, unknown: 0 };
   comments = [...comments].sort(sendOrder); // UC-109: sub-issues come in this order
+  // UC-50: read once; each issue takes the errors of its own page.
+  const logs = comments[0] ? await listSessionLogs(comments[0].session_id) : [];
   for (const [n, c] of comments.entries()) {
     onProgress?.(n, comments.length);
     const urls: string[] = [];
@@ -333,6 +392,12 @@ export async function sendBatch(
           urls[MEDIA_TYPE.element_screenshot],
           urls[MEDIA_TYPE.page_screenshot],
           to.members,
+          logs.filter(
+            (l) =>
+              l.level === LOG_LEVEL.error &&
+              pageKey(l.page_url) === pageKey(fresh.page_url ?? '') &&
+              l.logged_at <= fresh.created_at,
+          ),
         ),
         to,
         fetchImpl,

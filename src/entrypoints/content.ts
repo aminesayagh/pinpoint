@@ -2,7 +2,7 @@ import { createComposer } from '@/features/selection/composer';
 import { createPicker } from '@/features/selection/picker';
 import { createPins } from '@/features/selection/pins';
 import { recordTrail } from '@/features/selection/trail';
-import type { FromPage, ToPage } from '@/lib/messages';
+import type { ConsoleEntry, FromPage, ToPage } from '@/lib/messages';
 
 export default defineContentScript({
   // Registered at runtime, only on sites the reviewer allowed (see lib/sites.ts).
@@ -22,6 +22,15 @@ export default defineContentScript({
       (page, step) =>
         void browser.runtime.sendMessage({ type: 'pinpoint:step', page, step }).catch(() => {}),
     );
+    // UC-50: the page's console entries, from entrypoints/console.ts in the page's own world.
+    addEventListener('message', (e) => {
+      const entry = (e.data as { __pinpointConsole?: ConsoleEntry })?.__pinpointConsole;
+      if (e.source !== window || !entry) return;
+      void browser.runtime
+        .sendMessage({ type: 'pinpoint:log', entry, page_url: location.href } satisfies FromPage)
+        .catch(() => {});
+    });
+    window.postMessage({ __pinpointReady: true }, location.origin);
     const composer = createComposer();
     browser.runtime.onMessage.addListener((m: ToPage, _sender, reply) => {
       // Pins stay out of the screenshot: hidden from the selection until the comment box opens,

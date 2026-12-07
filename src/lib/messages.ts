@@ -43,7 +43,15 @@ export type FromPage =
   | { type: 'pinpoint:compose-save'; text: string }
   | { type: 'pinpoint:compose-cancel' }
   /** One step of the interaction trail (UC-108), kept by the background. */
-  | { type: 'pinpoint:step'; page: PageState; step?: Step };
+  | { type: 'pinpoint:step'; page: PageState; step?: Step }
+  | { type: 'pinpoint:log'; entry: ConsoleEntry; page_url: string };
+
+/** A console entry of the reviewed page (entrypoints/console.ts, UC-50). */
+export interface ConsoleEntry {
+  level: 'debug' | 'log' | 'info' | 'warn' | 'error';
+  message: string;
+  at: string;
+}
 
 /**
  * Background → side panel, through chrome.storage.session: the panel may still be opening when

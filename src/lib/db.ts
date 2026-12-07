@@ -611,6 +611,47 @@ export async function deleteInteractions(sessionId: string) {
   await tx.done;
 }
 
+/** At most this many console entries per session, each cut at MAX_LOG_TEXT characters. */
+export const MAX_LOGS = 2000;
+const MAX_LOG_TEXT = 2000;
+
+/**
+ * UC-50: a console entry of a reviewed page goes to the session in progress; none in progress
+ * (paused, or no session), it's dropped. Past MAX_LOGS, only errors are still kept.
+ */
+export async function addSessionLog(
+  entry: Pick<SessionLog, 'level' | 'message' | 'page_url' | 'logged_at'>,
+) {
+  const tx = (await db()).transaction(['sessions', 'session_logs'], 'readwrite');
+  const s = (await tx.objectStore('sessions').getAll()).find(
+    (x) => x.status === SESSION_STATUS.in_progress,
+  );
+  if (!s) return tx.done;
+  const store = tx.objectStore('session_logs');
+  const count = await store.index('session_id').count(s.id);
+  if (count >= MAX_LOGS && entry.level !== LOG_LEVEL.error) return tx.done;
+  await store.add({
+    ...entry,
+    message: entry.message.slice(0, MAX_LOG_TEXT),
+    id: crypto.randomUUID(),
+    session_id: s.id,
+  });
+  return tx.done;
+}
+
+/** In the order they were printed. */
+export async function listSessionLogs(sessionId: string) {
+  const all = await (await db()).getAllFromIndex('session_logs', 'session_id', sessionId);
+  return all.sort((a, b) => a.logged_at.localeCompare(b.logged_at));
+}
+
+export async function deleteSessionLogs(sessionId: string) {
+  const tx = (await db()).transaction('session_logs', 'readwrite');
+  for (const key of await tx.store.index('session_id').getAllKeys(sessionId))
+    await tx.store.delete(key);
+  await tx.done;
+}
+
 /** UC-64: once its issue is in Linear, the comment's media live there; nothing stays here. */
 export async function deleteCommentMedia(commentId: string) {
   const tx = (await db()).transaction('media', 'readwrite');

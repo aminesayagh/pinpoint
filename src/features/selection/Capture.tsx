@@ -139,7 +139,8 @@ export function Capture({
   // Messages from the page (element chosen, Esc) and from the keyboard shortcut.
   useEffect(() => {
     const onMessage = (m: FromPage | FromBackground, sender: Browser.runtime.MessageSender) => {
-      if (m.type === 'pinpoint:step') return; // the background keeps the trail
+      // The background keeps the trail and the console.
+      if (m.type === 'pinpoint:step' || m.type === 'pinpoint:log') return;
       if (m.type === 'pinpoint:shortcut-select') return void (!pausedRef.current && addComment());
       if (m.type === 'pinpoint:compose-save' || m.type === 'pinpoint:compose-cancel') {
         if (sender.tab?.id !== composeTab.current) return;
