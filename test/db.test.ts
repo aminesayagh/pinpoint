@@ -195,3 +195,20 @@ test('a session ends once every comment is sent, and then takes nothing new', as
   await assert.rejects(db.addComment({ ...page, ...text('Three'), session_id: s.id }), /ended/);
   await assert.rejects(db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress), /ended/);
 });
+
+test('the connected person is kept once per board, and forgotten on disconnect', async () => {
+  await db.saveUser({ id: 'u1', name: 'Amine', avatar_url: 'https://x/a.png' });
+  const first = await db.getUser();
+  assert.equal(first?.name, 'Amine');
+  assert.equal(first?.is_agent, false);
+  await db.saveUser({ id: 'u1', name: 'Amine S.' });
+  assert.equal(
+    (await db.getUser())?.created_at,
+    first?.created_at,
+    'the same person keeps their date',
+  );
+  await db.saveUser({ id: 'u2', name: 'Sara' });
+  assert.equal((await db.getUser())?.id, 'u2', 'another account replaces the first');
+  await db.deleteUsers();
+  assert.equal(await db.getUser(), undefined);
+});

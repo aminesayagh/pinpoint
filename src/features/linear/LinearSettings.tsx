@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {
+  saveUser,
   SETTING,
   updateConfigurationSettings,
   type ConfigurationSetting,
@@ -44,7 +45,13 @@ export function LinearSettings({ tab = 'issues' }: { tab?: 'issues' | 'account' 
     let live = true;
     linearToken()
       .then((t) => Promise.all([getViewer(t), getTeams(t)]))
-      .then(([v, t]) => live && (setViewer(v), setTeams(t), setError(undefined)))
+      .then(([v, t]) => {
+        void saveUser(v).catch(() => {}); // a new name or picture since last time
+        if (!live) return;
+        setViewer(v);
+        setTeams(t);
+        setError(undefined);
+      })
       .catch((e: LinearError) => live && (setViewer(undefined), setError(e)));
     return () => void (live = false);
     // A new sign-in or a refresh changes the refresh token: reload the account then.

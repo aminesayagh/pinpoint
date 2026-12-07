@@ -70,9 +70,14 @@ export interface Team extends Named {
   key: string;
 }
 
+/** The connected person, with their picture when they have one (MAS-221). */
 export async function getViewer(token: string) {
-  const d = await gql<{ viewer: Named }>(token, 'query { viewer { id name } }');
-  return d.viewer;
+  const d = await gql<{ viewer: Named & { avatarUrl?: string | null } }>(
+    token,
+    'query { viewer { id name avatarUrl } }',
+  );
+  const { id, name, avatarUrl } = d.viewer;
+  return { id, name, avatar_url: avatarUrl ?? undefined };
 }
 
 export async function getTeams(token: string) {

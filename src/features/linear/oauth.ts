@@ -1,8 +1,8 @@
 // Sign in to Linear with OAuth 2 and PKCE (MAS-191, UC-01, UC-133, UC-04).
 // PKCE needs no client secret: an extension can't hide one. Tokens stay on the board record
 // of the local database (MAS-211).
-import { getBoard, saveBoard } from '../../lib/db.ts';
-import { ENDED, LinearError } from './api.ts';
+import { deleteUsers, getBoard, saveBoard, saveUser } from '../../lib/db.ts';
+import { ENDED, getViewer, LinearError } from './api.ts';
 
 /** The Pinpoint OAuth application in Linear (Settings → API). Public, not a secret. */
 export const LINEAR_CLIENT_ID = 'd1648b7d4d26ce60f2ed968bd870e1c5';
@@ -101,6 +101,9 @@ export async function connectLinear() {
     code_verifier: verifier,
   });
   await withAuthLock(() => writeAuth(auth, true));
+  // Their name and picture, for comments and pins. ponytail: none if it fails; the settings
+  // read them again on their next opening.
+  await getViewer(auth.access_token).then(saveUser, () => {});
 }
 
 async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
@@ -184,6 +187,7 @@ export async function disconnectLinear() {
   // At once, so the panel shows it right away, even while a refresh holds the lock.
   const auth = await readAuth();
   await writeAuth(undefined, false);
+  await deleteUsers();
   // Again after any refresh in flight, in case it saved in the moment between its check and save.
   await withAuthLock(() => writeAuth(undefined, false));
   if (auth)

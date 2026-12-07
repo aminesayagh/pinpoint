@@ -141,11 +141,22 @@ export interface ConfigurationSetting {
   value: string | number;
 }
 
+/** The person connected to a board (MAS-221): their name and picture on comments and pins. */
+export interface User {
+  id: string;
+  name: string;
+  avatar_url?: string;
+  board_id: string;
+  is_agent: boolean;
+  created_at: string;
+}
+
 /** Pinpoint has one board for now. */
 export const BOARD_ID = 'linear';
 
 interface PinpointDB extends DBSchema {
   boards: { key: string; value: Board };
+  users: { key: string; value: User; indexes: { board_id: string } };
   configurations: { key: string; value: Configuration; indexes: { board_id: string } };
   configuration_settings: {
     key: string;
@@ -168,11 +179,11 @@ const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 export function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 4, {
+  dbPromise ??= openDB<PinpointDB>('pinpoint', 5, {
     upgrade(d, old) {
       // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
       // moved. Write a migration once Pinpoint has other users.
-      if (old < 4) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      if (old < 5) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
       createStores(d);
     },
     // Another page (panel or background) needs a newer version: let go, reopen on next use.
@@ -186,6 +197,7 @@ export function db() {
 
 function createStores(d: IDBPDatabase<PinpointDB>) {
   d.createObjectStore('boards', { keyPath: 'id' });
+  d.createObjectStore('users', { keyPath: 'id' }).createIndex('board_id', 'board_id');
   d.createObjectStore('configurations', { keyPath: 'id' }).createIndex('board_id', 'board_id');
   d.createObjectStore('configuration_settings', { keyPath: 'id' }).createIndex(
     'configuration_id',
@@ -797,6 +809,38 @@ export async function saveBoard(patch: Partial<Omit<Board, 'id' | 'name'>>) {
   const tx = d.transaction('boards', 'readwrite');
   const board = (await tx.store.get(BOARD_ID)) ?? { id: BOARD_ID, name: 'Linear' };
   await tx.store.put({ ...board, ...patch });
+  await tx.done;
+  changed();
+}
+
+// Users
+
+/** The person connected to the board, if any. */
+export async function getUser() {
+  return (await (await db()).getAllFromIndex('users', 'board_id', BOARD_ID))[0];
+}
+
+/** Saves the connected person, in place of any other on this board (one account at a time). */
+export async function saveUser(user: Pick<User, 'id' | 'name' | 'avatar_url'>) {
+  const tx = (await db()).transaction('users', 'readwrite');
+  const others = await tx.store.index('board_id').getAll(BOARD_ID);
+  const kept = others.find((u) => u.id === user.id);
+  for (const u of others) if (u.id !== user.id) await tx.store.delete(u.id);
+  await tx.store.put({
+    ...user,
+    board_id: BOARD_ID,
+    is_agent: false,
+    created_at: kept?.created_at ?? now(),
+  });
+  await tx.done;
+  changed();
+}
+
+/** On Disconnect: the person goes with the connection. */
+export async function deleteUsers() {
+  const tx = (await db()).transaction('users', 'readwrite');
+  for (const key of await tx.store.index('board_id').getAllKeys(BOARD_ID))
+    await tx.store.delete(key);
   await tx.done;
   changed();
 }
