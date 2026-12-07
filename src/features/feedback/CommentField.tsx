@@ -68,6 +68,14 @@ export function CommentField({
   const members = useTeamMembers();
   const mentions = useMentions(members, text, setText, box);
   const open = variant === 'edit' || !!text || !!images?.images.length;
+  // One floating list at a time: the mention list coming closes the emoji picker, and while the
+  // emoji picker is open the mention list waits (its keys too).
+  const mentioning = !!mentions.list;
+  const [wasMentioning, setWasMentioning] = useState(mentioning);
+  if (mentioning !== wasMentioning) {
+    setWasMentioning(mentioning);
+    if (mentioning) setEmoji(false);
+  }
   const shadow = inCard ? '' : 'shadow-lg';
 
   // Opening into the card, or back to one line once emptied, draws the text field anew: keep the
@@ -127,7 +135,7 @@ export function CommentField({
           backdrop.current && (backdrop.current.scrollTop = e.currentTarget.scrollTop)
         }
         onKeyDown={(e) => {
-          if (mentions.onKeyDown(e) || e.nativeEvent.isComposing) return;
+          if ((!emoji && mentions.onKeyDown(e)) || e.nativeEvent.isComposing) return;
           if (e.key === 'Escape') {
             e.stopPropagation(); // the field's own Esc, not the card's
             if (emoji) setEmoji(false);
@@ -231,7 +239,7 @@ export function CommentField({
               )}
             </motion.div>
             <AnimatePresence>
-              {mentions.list && (
+              {mentions.list && !emoji && (
                 <motion.div
                   key="mentions"
                   data-slot={FLOATING}
