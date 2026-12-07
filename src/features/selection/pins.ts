@@ -53,12 +53,11 @@ export function createPins() {
               opacity: 0; visibility: hidden; transform: scale(0.92); transform-origin: 22px 50%;
               transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
                           visibility 0s linear 180ms; }
-      /* No room on the right: the pill runs left, mirrored, so its picture still sits on the pin
-         and the text never runs under it. */
+      /* No room on the right: the pill runs left, its picture last, so the picture still sits on
+         the pin and the text never runs under it. */
       .pill.right { transform-origin: calc(100% - 22px) 50%; flex-direction: row-reverse;
                     padding: 7px 7px 7px 18px; }
-      .pill.right .lines { align-items: flex-end; text-align: right; }
-      .pill.right .who { flex-direction: row-reverse; }
+      /* The text stays left-aligned and stretched, so a long line still ends with "…". */
       .pill.on { opacity: 1; visibility: visible; transform: none;
                  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
       @media (prefers-reduced-motion: reduce) { .pill, .pill.on { transition: none; } }
