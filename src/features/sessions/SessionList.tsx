@@ -82,7 +82,8 @@ function Group({
   onOpen: (id: string) => void;
 }) {
   // Delete asks in the menu itself: "Are you sure?", then deletes; closing the menu cancels.
-  const [sure, setSure] = useState<string>();
+  // A second press within half a second is the same double-click, not a confirmation.
+  const [sure, setSure] = useState<{ id: string; at: number }>();
   const [error, setError] = useState<string>();
   if (!sessions.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
@@ -118,24 +119,26 @@ function Group({
                   <Dropdown.Popover>
                     <Dropdown.Menu
                       onAction={() =>
-                        sure !== s.id
-                          ? setSure(s.id)
-                          : // A recording of it stops first; its video is then dropped with it.
-                            void stopRecording(s.id)
-                              .then(() => deleteSession(s.id))
-                              .then(
-                                () => setError(undefined),
-                                (e: Error) => setError(`Could not delete: ${e.message}`),
-                              )
+                        sure?.id !== s.id
+                          ? setSure({ id: s.id, at: Date.now() })
+                          : Date.now() - sure.at < 500
+                            ? undefined
+                            : // A recording of it stops first; its video is then dropped with it.
+                              void stopRecording(s.id)
+                                .then(() => deleteSession(s.id))
+                                .then(
+                                  () => setError(undefined),
+                                  (e: Error) => setError(`Could not delete: ${e.message}`),
+                                )
                       }
                     >
                       <Dropdown.Item
                         id="delete"
                         textValue="Delete"
                         variant="danger"
-                        shouldCloseOnSelect={sure === s.id}
+                        shouldCloseOnSelect={sure?.id === s.id}
                       >
-                        <Label>{sure === s.id ? 'Are you sure?' : 'Delete'}</Label>
+                        <Label>{sure?.id === s.id ? 'Are you sure?' : 'Delete'}</Label>
                       </Dropdown.Item>
                     </Dropdown.Menu>
                   </Dropdown.Popover>

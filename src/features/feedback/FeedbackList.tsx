@@ -103,7 +103,11 @@ function usePins(items: CommentView[], tab?: Tab) {
     const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
       if (m.type !== 'pinpoint:area' || sender.tab?.id !== tab?.id) return;
       const c = items.find((i) => i.id === m.id);
-      if (c?.element) void updateComment(c.id, { element: { ...c.element, area: m.area } });
+      // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
+      if (c?.element)
+        void updateComment(c.id, { element: { ...c.element, area: m.area } }).catch(() =>
+          ask((n) => n + 1),
+        );
     };
     browser.runtime.onMessage.addListener(onMessage);
     return () => browser.runtime.onMessage.removeListener(onMessage);

@@ -1,5 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { Button, ButtonGroup, ComboBox, Input, ListBox, Popover } from '@heroui/react';
+import { Button, ButtonGroup, ComboBox, Input, ListBox, Popover, Spinner } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import {
   renameSession,
@@ -151,7 +151,12 @@ function NameField({
         }}
       >
         <ComboBox.InputGroup>
-          <Input placeholder="Name, or an issue" onBlur={() => !changed && setText(current)} />
+          <Input
+            placeholder="Name, or an issue"
+            // All selected: typing replaces the name, and the issues match what is typed.
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={() => !changed && setText(current)}
+          />
         </ComboBox.InputGroup>
         {/* As wide as the field, about ten lines, then it scrolls: it never spills out of the panel. */}
         <ComboBox.Popover className="max-h-64 w-(--trigger-width) max-w-(--trigger-width)">
@@ -230,8 +235,10 @@ function SendSettings({
   const config = useConfiguration(session.configuration_id);
   const teamId = config?.teamId;
   const [options, setOptions] = useState<Options>();
+  // Asked again on each opening while not listed yet: one failed request doesn't leave it empty.
+  const [opened, setOpened] = useState(0);
   useEffect(() => {
-    if (!connected || !teamId) return;
+    if (!connected || !teamId || options) return;
     let live = true;
     linearToken()
       .then((t) => getTeamOptions(t, teamId))
@@ -241,22 +248,20 @@ function SendSettings({
       );
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onError changes each render
-  }, [connected, teamId]);
+  }, [connected, teamId, opened]);
 
-  const mine = (r: ConfigurationSetting) =>
-    (r.type === SETTING.issue_value || r.type === SETTING.issue_filter) && r.field !== 'team';
-  const values = (config?.rows ?? [])
-    .filter((r) => r.type === SETTING.issue_value && r.field !== 'team')
-    .map(toValue);
+  const isValue = (r: ConfigurationSetting) => r.type === SETTING.issue_value && r.field !== 'team';
+  const values = (config?.rows ?? []).filter(isValue).map(toValue);
 
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => open && setOpened((n) => n + 1)}>
       <Button isIconOnly aria-label="This session's settings" isDisabled={!connected || !teamId}>
         <ButtonGroup.Separator />
         <SlidersHorizontal size={16} />
       </Button>
       <Popover.Content placement="top end" className="w-72 max-w-[calc(100vw-1rem)]">
         <Popover.Dialog>
+          {!options && <Spinner size="sm" />}
           {options && (
             <FieldValues
               add="Add field"
@@ -264,13 +269,17 @@ function SendSettings({
               options={options}
               onChange={(update) =>
                 updateConfigurationSettings(session.configuration_id, (rows) => {
-                  const next = update(
-                    rows
-                      .filter((r) => r.type === SETTING.issue_value && r.field !== 'team')
-                      .map(toValue),
-                  ).map(fromValue);
+                  const next = update(rows.filter(isValue).map(toValue)).map(fromValue);
+                  // A field set here also filters the parent list; the reviewer's other filters stay.
+                  const set = new Set(next.map((v) => v.field));
+                  const keptFilter = (r: ConfigurationSetting) =>
+                    r.type === SETTING.issue_filter && !set.has(r.field!);
                   return [
-                    ...rows.filter((r) => !mine(r)),
+                    ...rows.filter(
+                      (r) =>
+                        !isValue(r) &&
+                        (r.type !== SETTING.issue_filter || keptFilter(r) || r.field === 'team'),
+                    ),
                     ...next.map((v) => ({ type: SETTING.issue_value, ...v })),
                     ...next.map((v) => ({ type: SETTING.issue_filter, ...v })),
                   ];

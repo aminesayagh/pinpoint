@@ -1,6 +1,7 @@
 // Pins on the reviewed page (MAS-202, UC-74, UC-75): one numbered pin at the center of each saved
 // comment's rectangle (its element, for comments drawn before rectangles were saved); once its card
-// is open, the pin goes to the rectangle's top-right corner, and the rectangle shows, resizable, and the comment card next to a pin once it is clicked. The card is an
+// is open, the pin moves just past the rectangle's top-right corner, the rectangle shows with a
+// handle on each corner to resize it, and the comment card opens next to the pin. The card is an
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Area, FromPage, Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
@@ -147,7 +148,9 @@ export function createPins() {
   }
   function onResize(id: string, area: Area) {
     try {
-      void browser.runtime.sendMessage({ type: 'pinpoint:area', id, area } satisfies FromPage);
+      void browser.runtime
+        .sendMessage({ type: 'pinpoint:area', id, area } satisfies FromPage)
+        .catch(() => {});
     } catch {
       // The extension was reloaded: nothing to save into.
     }
@@ -249,8 +252,9 @@ export function createPins() {
       const width = document.documentElement.clientWidth;
       const height = document.documentElement.clientHeight;
       const isOpen = open?.id === pin.id && !button.hidden;
-      const x = isOpen ? r.right : r.left + r.width / 2;
-      const y = isOpen ? r.top : r.top + r.height / 2;
+      // Open: just past the corner, so the corner's handle stays free to drag.
+      const x = isOpen ? r.right + SIZE / 2 + 8 : r.left + r.width / 2;
+      const y = isOpen ? r.top - SIZE / 2 - 8 : r.top + r.height / 2;
       const start = Math.max(EDGE, Math.min(x - SIZE / 2, width - SIZE - EDGE));
       const step = k * (SIZE + 2);
       const left = start - step >= EDGE ? start - step : start + step;

@@ -143,7 +143,7 @@ export function createPicker(send: (m: FromPage) => void) {
         setTimeout(() => {
           const context = pageContext(el);
           // The drawn rectangle, from the element's corner: the pin goes to its center.
-          if (context.element && lastArea)
+          if (context.element && box && lastArea)
             context.element.area = {
               x: Math.round(lastArea.dx),
               y: Math.round(lastArea.dy),

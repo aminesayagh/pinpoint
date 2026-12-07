@@ -54,12 +54,13 @@ export function CommentCard({ id }: { id: string }) {
   const user = useLive(getUser).value;
   const [state, setState] = useState<State>({ kind: 'view' });
   const [error, setError] = useState('');
-  // Kept here, not in the reply box: the box is hidden while editing or deleting.
+  // Kept here, not in the reply box: the box is hidden while editing.
   const [replyText, setReplyText] = useState('');
   // Room under the card while a menu is open, so it opens below without being squeezed.
   const [menuOpen, setMenuOpen] = useState(false);
   // Delete asks in the menu itself: "Are you sure?", then deletes; closing the menu cancels.
-  const [sure, setSure] = useState<string>();
+  // A second press within half a second is the same double-click, not a confirmation.
+  const [sure, setSure] = useState<{ id: string; at: number }>();
 
   const go = (next: State) => (setState(next), setError(''));
   /** Runs a change; resolves true once saved, false after showing why it wasn't. */
@@ -123,18 +124,7 @@ export function CommentCard({ id }: { id: string }) {
           <X size={16} />
         </Button>
       </div>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.div
-          key="view"
-          className="flex flex-col gap-2.5"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.14 }}
-        >
-          {children}
-        </motion.div>
-      </AnimatePresence>
+      <div className="flex flex-col gap-2.5">{children}</div>
     </motion.div>
   );
   const errorLine = error && (
@@ -161,7 +151,8 @@ export function CommentCard({ id }: { id: string }) {
         <Dropdown.Menu
           onAction={(k) => {
             if (k === 'edit') return go({ kind: 'editing', of });
-            if (sure !== of) return setSure(of);
+            if (sure?.id !== of) return setSure({ id: of, at: Date.now() });
+            if (Date.now() - sure.at < 500) return;
             void run(
               () => deleteComment(of),
               () => (of === c?.id ? toPage('close') : go({ kind: 'view' })),
@@ -175,9 +166,9 @@ export function CommentCard({ id }: { id: string }) {
             id="delete"
             textValue="Delete"
             variant="danger"
-            shouldCloseOnSelect={sure === of}
+            shouldCloseOnSelect={sure?.id === of}
           >
-            <Label>{sure === of ? 'Are you sure?' : 'Delete'}</Label>
+            <Label>{sure?.id === of ? 'Are you sure?' : 'Delete'}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
