@@ -80,7 +80,11 @@ export default defineContentScript({
         pins.hide(false);
         const el = picker.selected();
         if (!el?.isConnected) return void reply(false);
-        composer.open(() => el.getBoundingClientRect(), picker.point);
+        // The ring goes around the captured rectangle, not the element behind it.
+        composer.open(() => {
+          const a = picker.area();
+          return a ? new DOMRect(a.x, a.y, a.width, a.height) : el.getBoundingClientRect();
+        }, picker.point);
       }
       if (m.type === 'pinpoint:compose-close') {
         composer.close();

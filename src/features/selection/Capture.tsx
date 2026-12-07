@@ -17,7 +17,7 @@ import { RECORDING_ENABLED } from '@/lib/recorder';
 import { RecordButton } from './RecordButton';
 import { useRecording } from './useRecording';
 
-// One action in a session: Add comment = select an element (click, or drag a box), then write.
+// One action in a session: Add comment = capture a part of the page (drag a rectangle), then write.
 type State =
   | { step: 'idle' }
   | { step: 'selecting' }
@@ -222,7 +222,7 @@ export function Capture({
     <section className="flex flex-col gap-2">
       {state.step === 'selecting' && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm">
-          <span>Click an element, or drag a box to take the element around it. Esc cancels.</span>
+          <span>Drag over what needs a change on the page. Esc cancels.</span>
           <Button size="sm" variant="ghost" onPress={cancel}>
             Cancel
           </Button>
