@@ -9,12 +9,13 @@ import {
   TextField,
   Tooltip,
 } from '@heroui/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {
   SETTING,
   updateConfigurationSettings,
   type ConfigurationSetting,
+  type SettingInput,
   type SettingType,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
@@ -28,6 +29,7 @@ import {
   type Team,
 } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
+import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
 
 /** Settings, in two tabs: Issues (team and field values, UC-134, UC-104) and Account (UC-01, UC-04). */
@@ -183,6 +185,7 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
 
   return (
     <>
+      <ConfigurationFile config={config} teams={teams} />
       <SearchSelect
         label="Team"
         placeholder="Pick a team"
@@ -217,6 +220,125 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
         </>
       )}
       <TitleTemplate configurationId={config.id} template={config.titleTemplate} />
+    </>
+  );
+}
+
+/**
+ * The ⋯ menu of the Issues tab: export the settings to a file (UC-135), or replace them with a
+ * file's, after a confirmation that names what isn't on the reviewer's board (UC-136).
+ */
+function ConfigurationFile({ config, teams }: { config: Config; teams: Team[] }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [incoming, setIncoming] = useState<{ settings: SettingInput[]; rejected: string[] }>();
+  const [error, setError] = useState<string>();
+
+  function exportFile() {
+    const url = URL.createObjectURL(new Blob([toFile(config.rows)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), {
+      href: url,
+      download: 'pinpoint-configuration.json',
+    });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function read(file: File) {
+    setError(undefined);
+    try {
+      const settings = fromFile(await file.text());
+      const team = settings.find((s) => s.field === 'team')?.value as string | undefined;
+      const rejected: string[] = [];
+      let keep = settings;
+      if (team && !teams.some((t) => t.id === team)) {
+        rejected.push('its team');
+        // Projects and labels belong to that team: they go with it.
+        keep = settings.filter((s) => s.type === SETTING.title_template);
+      } else if (team) {
+        const o = await getTeamOptions(await linearToken(), team);
+        keep = settings.filter((s) => {
+          if (s.type === SETTING.title_template || s.field === 'team') return true;
+          if (isKnown({ field: s.field!, value: String(s.value) }, o)) return true;
+          rejected.push(`a ${FIELD_NAMES[s.field as Field].toLowerCase()}`);
+          return false;
+        });
+      }
+      setIncoming({ settings: keep, rejected });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-end">
+        <Dropdown>
+          <Button isIconOnly size="sm" variant="ghost" aria-label="More actions for the settings">
+            <Ellipsis size={16} />
+          </Button>
+          <Dropdown.Popover>
+            <Dropdown.Menu
+              onAction={(k) => (k === 'export' ? exportFile() : picker.current?.click())}
+            >
+              <Dropdown.Item id="export" textValue="Export">
+                <Label>Export</Label>
+              </Dropdown.Item>
+              <Dropdown.Item id="import" textValue="Import">
+                <Label>Import</Label>
+              </Dropdown.Item>
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown>
+        <input
+          ref={picker}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = ''; // the same file can be picked again
+            if (file) void read(file);
+          }}
+        />
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {incoming && (
+        <section
+          role="alertdialog"
+          aria-labelledby="import-title"
+          className="flex flex-col gap-2 rounded-lg border border-default p-3 text-sm"
+        >
+          <p id="import-title" className="font-semibold">
+            Replace your settings with this file?
+          </p>
+          {incoming.rejected.length > 0 && (
+            <p className="text-warning">
+              Not on your board, so left out: {incoming.rejected.join(', ')}. Pick a replacement
+              below once it is imported.
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" onPress={() => setIncoming(undefined)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onPress={() =>
+                void updateConfigurationSettings(config.id, () => incoming.settings).then(
+                  () => setIncoming(undefined),
+                  (e: Error) => setError(`Could not save: ${e.message}`),
+                )
+              }
+            >
+              Replace
+            </Button>
+          </div>
+        </section>
+      )}
     </>
   );
 }
