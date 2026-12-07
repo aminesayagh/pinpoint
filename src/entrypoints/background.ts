@@ -4,7 +4,14 @@ import {
   type FromBackground,
 } from '@/lib/messages';
 import { environment } from '@/lib/environment';
-import { hasSiteAccess, syncContentScript } from '@/lib/sites';
+import {
+  blockedByChrome,
+  hasSiteAccess,
+  injectContentScript,
+  requestSiteAccess,
+  sitePattern,
+  syncContentScript,
+} from '@/lib/sites';
 import {
   addInteraction,
   addSessionLog,
@@ -92,16 +99,33 @@ export default defineBackground(() => {
   // in progress, it then starts selecting: a comment always starts with the reviewer's own
   // selection. Without one, it starts a session, as Start review does without an issue; the panel
   // opens on it. Not connected to Linear yet: the panel says to connect first.
+  // The site is allowed in the same click: without it, neither a session nor a comment can work
+  // there. Chrome asks only once for all sites; then it's just added to Pinpoint's list.
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId !== MENU || !tab?.windowId) return;
     void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-    void inProgress().then(async (yes) => {
-      if (yes) {
-        const request: ContextCommentRequest = { at: Date.now() };
-        return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
-      }
-      if ((await getBoard())?.connected_at) await createSession({ metadata: environment() });
-    });
+    const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;
+    // First, while the click still lets Chrome show its prompt (no prompt once all sites are
+    // granted). Injecting twice is harmless: the scripts check they are already there.
+    const allowed = site
+      ? requestSiteAccess(site.url).then((ok) =>
+          ok
+            ? injectContentScript(site.id!).then(
+                () => true,
+                () => true,
+              )
+            : false,
+        )
+      : Promise.resolve(false);
+    void allowed
+      .then(() => inProgress())
+      .then(async (yes) => {
+        if (yes) {
+          const request: ContextCommentRequest = { at: Date.now() };
+          return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+        }
+        if ((await getBoard())?.connected_at) await createSession({ metadata: environment() });
+      });
   });
 
   // Alt+Shift+S: open the side panel and ask it to start selecting in the current tab.
