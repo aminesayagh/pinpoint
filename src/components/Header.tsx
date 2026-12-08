@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
-import { Button } from '@heroui/react';
+import { IconButton } from './IconButton';
 import type { ReactNode } from 'react';
 
 /**
@@ -21,9 +21,9 @@ export function Header({
   return (
     <header className="flex min-h-12 items-center gap-2 border-b border-default pb-3">
       {onBack && (
-        <Button isIconOnly size="sm" variant="ghost" aria-label="Back" onPress={onBack}>
+        <IconButton label="Back" onPress={onBack}>
           <ChevronLeft size={16} />
-        </Button>
+        </IconButton>
       )}
       <div className="mr-auto flex min-w-0 flex-col">
         <h1 className="flex items-center gap-2 truncate text-base font-semibold">{title}</h1>

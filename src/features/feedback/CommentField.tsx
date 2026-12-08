@@ -1,4 +1,5 @@
 // The comment field (board: comment-field, MAS-222): one field for a new comment, in the comment
+import { Hint } from '@/components/IconButton';
 // box on the page and as the reply field of the comment card, and for editing a comment. A new
 // comment starts as one line and opens into a card once something is written: the text, then a
 // bar with emoji, mention and image, and the send button. Editing is the same card with × and ✓
@@ -211,15 +212,18 @@ export function CommentField({
     </div>
   );
   const sendButton = (
-    <button
-      type="button"
-      aria-label="Save comment"
-      disabled={!text.trim()}
-      onClick={onSubmit}
-      className="grid size-[26px] flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400"
-    >
-      <ArrowUp size={14} strokeWidth={2.5} />
-    </button>
+    // Left of the button: the one-line box's frame has no room above or below it.
+    <Hint plain label="Save comment" placement="left">
+      <button
+        type="button"
+        aria-label="Save comment"
+        disabled={!text.trim()}
+        onClick={onSubmit}
+        className="grid size-[26px] flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400"
+      >
+        <ArrowUp size={14} strokeWidth={2.5} />
+      </button>
+    </Hint>
   );
 
   return (
@@ -273,25 +277,27 @@ export function CommentField({
               )}
               {variant === 'edit' ? (
                 <span className="ml-auto flex gap-1.5">
-                  <button
-                    type="button"
-                    aria-label="Cancel"
-                    title="Cancel"
-                    onClick={onCancel}
-                    className="grid size-[26px] place-items-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100"
-                  >
-                    <X size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Save"
-                    title="Save"
-                    disabled={!text.trim()}
-                    onClick={onSubmit}
-                    className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400"
-                  >
-                    <Check size={14} strokeWidth={2.5} />
-                  </button>
+                  <Hint plain label="Cancel">
+                    <button
+                      type="button"
+                      aria-label="Cancel"
+                      onClick={onCancel}
+                      className="grid size-[26px] place-items-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100"
+                    >
+                      <X size={14} />
+                    </button>
+                  </Hint>
+                  <Hint plain label="Save">
+                    <button
+                      type="button"
+                      aria-label="Save"
+                      disabled={!text.trim()}
+                      onClick={onSubmit}
+                      className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400"
+                    >
+                      <Check size={14} strokeWidth={2.5} />
+                    </button>
+                  </Hint>
                 </span>
               ) : (
                 <span className="ml-auto">{sendButton}</span>
@@ -438,17 +444,18 @@ function Tool({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={active}
-      // Keep the focus (and the caret) in the text.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onPress}
-      className={`grid size-7 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 ${active ? 'bg-slate-100' : ''}`}
-    >
-      {children}
-    </button>
+    <Hint plain label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        // Keep the focus (and the caret) in the text.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onPress}
+        className={`grid size-7 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 ${active ? 'bg-slate-100' : ''}`}
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }

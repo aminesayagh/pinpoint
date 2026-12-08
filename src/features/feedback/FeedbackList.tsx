@@ -1,5 +1,6 @@
 import { Check, ListFilter } from 'lucide-react';
-import { Button, Card, Dropdown, Header, Label, Separator } from '@heroui/react';
+import { IconButton } from '@/components/IconButton';
+import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { getUser, updateComment, type CommentView } from '@/lib/db';
 import type { FromPage } from '@/lib/messages';
@@ -235,9 +236,9 @@ function Arrange({
   );
   return (
     <Dropdown>
-      <Button isIconOnly size="sm" variant="ghost" aria-label="Group and sort the comments">
+      <IconButton label="Group and sort" aria-label="Group and sort the comments">
         <ListFilter size={16} />
-      </Button>
+      </IconButton>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu
           onAction={(k) => {

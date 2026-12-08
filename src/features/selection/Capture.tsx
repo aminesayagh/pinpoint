@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import { IconButton } from '@/components/IconButton';
 import { Button } from '@heroui/react';
 import { fromDataUrl } from '@/features/feedback/PastedImages';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -251,16 +252,13 @@ export function Capture({
     <>
       {addSlot &&
         createPortal(
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label="Add a comment"
+          <IconButton
+            label="Add a comment"
             isDisabled={!allowed || paused || state.step !== 'idle'}
             onPress={() => void addComment()}
           >
             <Plus size={16} />
-          </Button>,
+          </IconButton>,
           addSlot,
         )}
       {RECORDING_ENABLED &&

@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react';
+import { Hint } from '@/components/IconButton';
 import { Button, ButtonGroup, ComboBox, Input, ListBox, Popover, Spinner } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import {
@@ -256,9 +257,12 @@ function SendSettings({
 
   return (
     <Popover onOpenChange={(open) => open && setOpened((n) => n + 1)}>
-      <Button isIconOnly aria-label="This session's settings" isDisabled={!connected || !teamId}>
-        <SlidersHorizontal size={16} />
-      </Button>
+      {/* No size or variant here: the ButtonGroup around it sets them. */}
+      <Hint label="This session's settings">
+        <Button isIconOnly aria-label="This session's settings" isDisabled={!connected || !teamId}>
+          <SlidersHorizontal size={16} />
+        </Button>
+      </Hint>
       <Popover.Content placement="top end" className="w-72 max-w-[calc(100vw-1rem)]">
         <Popover.Dialog>
           {!options && <Spinner size="sm" />}

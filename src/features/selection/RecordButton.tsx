@@ -1,4 +1,5 @@
 import { Circle, Pause } from 'lucide-react';
+import { IconButton } from '@/components/IconButton';
 import { Button } from '@heroui/react';
 import type { useRecording } from './useRecording';
 
@@ -15,16 +16,9 @@ export function RecordButton({
 }) {
   if (!r.recording)
     return (
-      <Button
-        isIconOnly
-        size="sm"
-        variant="ghost"
-        aria-label="Record this tab"
-        isDisabled={isDisabled || r.busy}
-        onPress={r.start}
-      >
+      <IconButton label="Record this tab" isDisabled={isDisabled || r.busy} onPress={r.start}>
         <Circle size={16} fill="currentColor" />
-      </Button>
+      </IconButton>
     );
   return (
     <Button
