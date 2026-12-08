@@ -5,35 +5,24 @@
 // itself, and the side panel follows through the database's change notification. It tells the page
 // script (pins.ts) its height and when to close.
 import { toPage } from '@/lib/framePort';
-import { Hint, IconButton } from '@/components/IconButton';
-import { MediaViewer } from '@/components/MediaViewer';
+import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
-import { Ellipsis, Play, Split, X } from 'lucide-react';
+import { Ellipsis, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
-import {
-  appear,
-  CommentField,
-  frameHeight,
-  viewerFrame,
-  watchFloating,
-} from '@/features/feedback/CommentField';
-import { PastedImages, useImageInput } from '@/features/feedback/PastedImages';
+import { appear, frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
+import { Editor, Reply, SavedImages } from '@/features/feedback/CommentParts';
 import {
   addComment,
   deleteComment,
   getComment,
   getUser,
-  getMedia,
-  listCommentImages,
-  MEDIA_TYPE,
   setCommentImages,
   splitAnswer,
   updateComment,
   type Comment,
-  type User,
 } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
@@ -191,6 +180,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             })
           }
           onCancel={() => go({ kind: 'view' })}
+          onViewer={onViewer}
         />
       </motion.div>
     ) : (
@@ -215,7 +205,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
         </div>
         <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
         {/* After the text, as in the comment field (MAS-240); the comment's screenshot first. */}
-        <SavedImages commentId={x.id} screenshot={!answer} />
+        <SavedImages commentId={x.id} screenshot={!answer} onViewer={onViewer} />
       </motion.div>
     );
 
@@ -243,6 +233,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
           user={user}
           text={replyText}
           onChange={setReplyText}
+          onEscape={() => toPage('close')}
+          onViewer={onViewer}
           // The card stays open, the reply field empty and ready for the next one.
           onSave={(text, images) =>
             run(
@@ -264,189 +256,5 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
         />
       )}
     </>,
-  );
-}
-
-/** Editing a comment or an answer, in place: the comment field, with × and ✓. */
-function Editor({
-  value,
-  commentId,
-  onSave,
-  onCancel,
-}: {
-  value: string;
-  commentId: string;
-  /** `images` unset: they couldn't be read, leave the stored ones as they are. */
-  onSave: (text: string, images?: Blob[]) => Promise<unknown>;
-  onCancel: () => void;
-}) {
-  const [text, setText] = useState(value);
-  const [saving, setSaving] = useState(false);
-  // Its images, to keep, remove or add to (UC-49, UC-105).
-  const imgs = useImageInput();
-  const { reset } = imgs;
-  // Saving waits for them: saved before, the comment would lose them all. Unreadable: the text
-  // saves alone, the stored images untouched.
-  const [loaded, setLoaded] = useState<'no' | 'yes' | 'failed'>('no');
-  useEffect(() => {
-    let live = true;
-    void listCommentImages(commentId).then(
-      (m) => live && (reset(m.map((x) => x.file)), setLoaded('yes')),
-      () => live && setLoaded('failed'),
-    );
-    return () => void (live = false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when editing starts
-  }, [commentId]);
-  const save = () => {
-    if (!text.trim() || saving || loaded === 'no') return; // once: a second Enter saves nothing twice
-    setSaving(true);
-    void onSave(text.trim(), loaded === 'yes' ? imgs.images : undefined).finally(() =>
-      setSaving(false),
-    );
-  };
-  return (
-    <CommentField
-      variant="edit"
-      inCard
-      images={imgs}
-      onViewer={onViewer}
-      text={text}
-      setText={setText}
-      onSubmit={save}
-      onEscape={onCancel}
-      onCancel={onCancel}
-    />
-  );
-}
-
-/** The reply row, under the comment: the picture, then the shared field, flat (board: comment-card). */
-function Reply({
-  user,
-  text,
-  onChange,
-  onSave,
-}: {
-  user?: User;
-  text: string;
-  onChange: (text: string) => void;
-  onSave: (text: string, images: Blob[]) => Promise<unknown>;
-}) {
-  const imgs = useImageInput();
-  const [saving, setSaving] = useState(false);
-  const save = () => {
-    if (!text.trim() || saving) return;
-    setSaving(true);
-    void onSave(text.trim(), imgs.images)
-      // Only once saved: a failed reply keeps its images, as it keeps its text.
-      .then((saved) => saved && imgs.clear())
-      .finally(() => setSaving(false));
-  };
-  return (
-    <div className="mt-1 flex items-start gap-2.5">
-      <span className="mt-1">
-        <Avatar name={user?.name} url={user?.avatar_url} />
-      </span>
-      <CommentField
-        variant="new"
-        inCard
-        placeholder="Reply"
-        text={text}
-        setText={onChange}
-        images={imgs}
-        onViewer={onViewer}
-        onSubmit={save}
-        // Esc empties the reply first; on an empty one, the card's Esc closes the card.
-        onEscape={() => (text ? onChange('') : toPage('close'))}
-      />
-    </div>
-  );
-}
-
-/**
- * The media saved with a comment or an answer, after its text: shown, opened full screen. The
- * comment's own screenshot first (`screenshot`), so the reviewer sees there is one.
- */
-function SavedImages({ commentId, screenshot }: { commentId: string; screenshot?: boolean }) {
-  const media = useLive(
-    async () => {
-      const shot = screenshot
-        ? await getMedia(commentId, MEDIA_TYPE.element_screenshot)
-        : undefined;
-      // MAS-239: a recorded comment's screenshot is its video's thumbnail.
-      const video = screenshot ? await getMedia(commentId, MEDIA_TYPE.video) : undefined;
-      const images = await listCommentImages(commentId);
-      return { video, shot, images: [video ? undefined : shot, ...images].filter((m) => !!m) };
-    },
-    `${commentId}${screenshot ? '+shot' : ''}`,
-  ).value;
-  // Every reload brings new copies of the same files: keep the first while the media are the
-  // same, or each thumbnail would load again and flash.
-  const ids = [media?.video, media?.shot, ...(media?.images ?? [])].map((m) => m?.id).join();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same media, the same files
-  const files = useMemo(() => media?.images.map((m) => m.file) ?? [], [ids]);
-  // The same for the recording: a new copy would start the playing video again.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same video, the same files
-  const [video, poster] = useMemo(() => [media?.video?.file, media?.shot?.file], [ids]);
-  if (!files.length && !video) return null;
-  return (
-    <div className="flex gap-1.5 pt-1 pl-[38px]">
-      {video && <VideoThumb video={video} poster={poster} />}
-      {!!files.length && <PastedImages images={files} onViewer={onViewer} />}
-    </div>
-  );
-}
-
-/**
- * MAS-239: a recorded box, the size of the images: the screenshot taken when it was drawn, with a
- * play mark. A click plays the video full screen, as an image opens.
- */
-function VideoThumb({ video, poster }: { video: Blob; poster?: Blob }) {
-  const url = useMemo(() => URL.createObjectURL(video), [video]);
-  const posterUrl = useMemo(() => poster && URL.createObjectURL(poster), [poster]);
-  useEffect(
-    () => () => {
-      URL.revokeObjectURL(url);
-      if (posterUrl) URL.revokeObjectURL(posterUrl);
-    },
-    [url, posterUrl],
-  );
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Hint plain label="Play the recording">
-        <button
-          type="button"
-          aria-label="Play the recording full screen"
-          className="relative grid size-12 flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black"
-          onClick={() => {
-            onViewer(true); // the frame takes the whole window while it plays
-            setOpen(true);
-          }}
-        >
-          {posterUrl && (
-            <img src={posterUrl} alt="" className="absolute inset-0 size-full object-cover" />
-          )}
-          <span className="relative grid size-6 place-items-center rounded-full bg-black/60 text-white">
-            <Play size={12} fill="currentColor" />
-          </span>
-        </button>
-      </Hint>
-      <MediaViewer
-        slides={[
-          {
-            type: 'video',
-            sources: [{ src: url, type: 'video/webm' }],
-            poster: posterUrl,
-            autoPlay: true,
-            controls: true,
-          },
-        ]}
-        index={open ? 0 : undefined}
-        onClose={() => {
-          setOpen(false);
-          onViewer(false);
-        }}
-      />
-    </>
   );
 }

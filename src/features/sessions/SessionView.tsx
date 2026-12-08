@@ -88,7 +88,13 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           )}
         </SiteAccess>
       )}
-      {items.value && <FeedbackList items={items.value} onActions={setAddSlot} />}
+      {items.value && (
+        <FeedbackList
+          items={items.value}
+          ended={s.status === SESSION_STATUS.ended}
+          onActions={setAddSlot}
+        />
+      )}
       {items.value && (
         <SessionFooter session={s} items={items.value} onSend={() => setSending(true)} />
       )}
