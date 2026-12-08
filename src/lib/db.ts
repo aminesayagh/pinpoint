@@ -86,7 +86,10 @@ export const MEDIA_TYPE = {
 } as const;
 export type MediaType = (typeof MEDIA_TYPE)[keyof typeof MEDIA_TYPE];
 
-/** A video belongs to the session; every other media to a comment. */
+/**
+ * A comment's media: its screenshots, images and recorded box (MAS-239, a video). A video with a
+ * session and no comment is the hidden whole-tab recording (MAS-76).
+ */
 export interface Media {
   id: string;
   comment_id?: string;
@@ -487,6 +490,8 @@ export async function addComment(
   pageShot?: Blob,
   /** UC-49: images the reviewer pasted or dropped, in their order. */
   images: Blob[] = [],
+  /** MAS-239: the recorded box. */
+  video?: Blob,
 ) {
   const session = await (await db()).get('sessions', data.session_id);
   if (session?.status === SESSION_STATUS.ended)
@@ -522,6 +527,13 @@ export async function addComment(
       comment_id: comment.id,
       file: pageShot,
       type: MEDIA_TYPE.page_screenshot,
+    });
+  if (video)
+    await tx.objectStore('media').add({
+      id: crypto.randomUUID(),
+      comment_id: comment.id,
+      file: video,
+      type: MEDIA_TYPE.video,
     });
   for (const [i, file] of images.entries())
     await tx.objectStore('media').add({

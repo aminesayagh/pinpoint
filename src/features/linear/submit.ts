@@ -111,6 +111,8 @@ export function issueDescription(
   errors: Pick<SessionLog, 'message'>[] = [],
   /** UC-49: the uploaded pasted images, in order. */
   imageUrls: string[] = [],
+  /** MAS-239: the uploaded recording of the box. */
+  videoUrl?: string,
 ) {
   const { metadata: m, element: e } = c;
   const text = (t: string) => inProse(linkify(t), (prose) => withMentions(prose, members));
@@ -131,6 +133,7 @@ export function issueDescription(
     text(c.content.text),
     c.page_url ? `**Page:** ${page} · ${size}` : `**Screen:** ${size}`,
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
+    videoUrl && `**Recording:** [the recorded box](${videoUrl})`,
     ...c.answers.map((a) => `**Answer:** ${text(a.content.text)}`),
     // UC-49: the reviewer's own images, after their words.
     ...imageUrls.map((u, i) => `![Reference image ${i + 1}](${u})`),
@@ -392,20 +395,16 @@ export async function sendBatch(
     onProgress?.(n, comments.length);
     const urls: string[] = [];
     for (const [type, name] of [
-      [MEDIA_TYPE.element_screenshot, 'element'],
-      [MEDIA_TYPE.page_screenshot, 'page'],
+      [MEDIA_TYPE.element_screenshot, 'element.png'],
+      [MEDIA_TYPE.page_screenshot, 'page.png'],
+      [MEDIA_TYPE.video, 'recording.webm'], // MAS-239: the recorded box
     ] as const) {
       try {
         const shot = await getMedia(c.id, type);
         if (!shot) continue;
         const url =
           shot.url ??
-          (await uploadFile(
-            token,
-            shot.file,
-            `pinpoint-${c.sequence_number}-${name}.png`,
-            fetchImpl,
-          ));
+          (await uploadFile(token, shot.file, `pinpoint-${c.sequence_number}-${name}`, fetchImpl));
         urls[type] = url;
         if (!shot.url) await saveMedia({ ...shot, url }).catch(() => {});
       } catch (e) {
@@ -467,6 +466,7 @@ export async function sendBatch(
               l.logged_at <= fresh.created_at,
           ),
           imageUrls,
+          urls[MEDIA_TYPE.video],
         ),
         to,
         fetchImpl,

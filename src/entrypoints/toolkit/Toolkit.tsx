@@ -5,11 +5,14 @@ import {
   Laptop,
   MessageSquare,
   Moon,
+  Pause,
   Pin,
+  Play,
   Smartphone,
   SquareDashedMousePointer,
   Sun,
   Tablet,
+  Video,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useFocusRing, useHover, useMove } from 'react-aria';
@@ -35,6 +38,7 @@ import {
 import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
+  REC_BOX_KEY,
   REVEAL_COMMENT_KEY,
   VIEW_LOST_KEY,
   VIEWS_KEY,
@@ -43,6 +47,8 @@ import {
   type RevealCommentRequest,
   type Screen,
   type ToBackground,
+  type FromPage,
+  type RecBoxState,
   type View,
   type ViewChange,
 } from '@/lib/messages';
@@ -122,7 +128,35 @@ export function Toolkit() {
   const [layout, setLayout] = useState<Layout>({ up: true });
   // The keyboard focus inside keeps it open; a click's focus doesn't (the bar closes as usual).
   const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
-  const open = hover || focused || !!ui.pinned || listOpen || dragging;
+  // MAS-239: a box being recorded on this tab (the side panel records it): the bar shows its
+  // time, Pause and Save, and stays open.
+  const [rec, setRec] = useState<RecBoxState>();
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!tab) return;
+    const read = () =>
+      void browser.storage.session.get(REC_BOX_KEY).then((v) => {
+        const r = v[REC_BOX_KEY] as RecBoxState | undefined;
+        setRec(r?.tabId === tab.id ? r : undefined);
+      });
+    read();
+    const onChanged = (changes: Record<string, unknown>) => REC_BOX_KEY in changes && read();
+    browser.storage.session.onChanged.addListener(onChanged);
+    return () => browser.storage.session.onChanged.removeListener(onChanged);
+  }, [tab]);
+  useEffect(() => {
+    if (!rec || rec.paused) return;
+    const t = setInterval(() => setTick(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [rec]);
+  const recCmd = (cmd: 'pause' | 'resume' | 'save') =>
+    void browser.runtime.sendMessage({ type: 'pinpoint:rec-box-cmd', cmd } satisfies FromPage);
+  const recTime = (() => {
+    if (!rec) return '';
+    const s = Math.floor((rec.elapsed + (rec.paused ? 0 : Math.max(0, tick - rec.at))) / 1000);
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  })();
+  const open = hover || focused || !!ui.pinned || listOpen || dragging || !!rec;
   // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
   // Opened by the bar itself, not by the frame's transparent margin around it…
   const { hoverProps: barHover } = useHover({ onHoverStart: () => setHover(true) });
@@ -440,7 +474,45 @@ export function Toolkit() {
                   </Hint>
                 </motion.div>
               )}
-              {open && (
+              {rec && (
+                <motion.div
+                  key="rec"
+                  layout="position"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={SPRING}
+                  className="flex items-center gap-1 whitespace-nowrap"
+                >
+                  <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm tabular-nums">
+                    <span
+                      aria-hidden
+                      className={`size-2 rounded-full bg-danger ${rec.paused ? 'opacity-40' : 'animate-pulse'}`}
+                    />
+                    <span aria-label="Recording time">{recTime}</span>
+                  </span>
+                  <Hint label={rec.paused ? 'Resume recording' : 'Pause recording'} placement={tip}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label={rec.paused ? 'Resume recording' : 'Pause recording'}
+                      onPress={() => recCmd(rec.paused ? 'resume' : 'pause')}
+                    >
+                      {rec.paused ? <Play size={16} /> : <Pause size={16} />}
+                    </Button>
+                  </Hint>
+                  <Hint
+                    label="Save, then write the comment · Esc on the page throws it away"
+                    placement={tip}
+                  >
+                    <Button size="sm" className="rounded-lg" onPress={() => recCmd('save')}>
+                      Save
+                    </Button>
+                  </Hint>
+                </motion.div>
+              )}
+              {open && !rec && (
                 <motion.div
                   key="tools"
                   layout="position"
@@ -449,7 +521,7 @@ export function Toolkit() {
                   transition={SPRING}
                   className="flex items-center gap-0.5 whitespace-nowrap"
                 >
-                  {/* The two ways to start a comment (UC-141): each starts the capture at once,
+                  {/* The ways to start a comment (UC-141, MAS-239): each starts the capture at once,
                       during which the bar is hidden; Esc leaves it. */}
                   <Hint label="Draw over what needs a change" placement={tip}>
                     <Button
@@ -475,6 +547,19 @@ export function Toolkit() {
                       onPress={() => capture('element')}
                     >
                       <SquareDashedMousePointer size={16} />
+                    </Button>
+                  </Hint>
+                  <Hint label="Record a box of the page" placement={tip}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label="Record a box of the page"
+                      isDisabled={!tab}
+                      onPress={() => capture('record')}
+                    >
+                      <Video size={16} />
                     </Button>
                   </Hint>
                   <Separator orientation="vertical" className="h-5" />

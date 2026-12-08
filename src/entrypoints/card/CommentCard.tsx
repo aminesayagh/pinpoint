@@ -365,23 +365,32 @@ function Reply({
  * comment's own screenshot first (`screenshot`), so the reviewer sees there is one.
  */
 function SavedImages({ commentId, screenshot }: { commentId: string; screenshot?: boolean }) {
-  const images = useLive(
-    async () =>
-      [
-        ...(screenshot ? [await getMedia(commentId, MEDIA_TYPE.element_screenshot)] : []),
-        ...(await listCommentImages(commentId)),
-      ].filter((m) => !!m),
+  const media = useLive(
+    async () => {
+      // MAS-239: a recorded comment shows its video in place of the screenshot.
+      const video = screenshot ? await getMedia(commentId, MEDIA_TYPE.video) : undefined;
+      const shot =
+        screenshot && !video ? await getMedia(commentId, MEDIA_TYPE.element_screenshot) : undefined;
+      return { video, images: [shot, ...(await listCommentImages(commentId))].filter((m) => !!m) };
+    },
     `${commentId}${screenshot ? '+shot' : ''}`,
   ).value;
-  // Every reload brings new copies of the same files: keep the first while the images are the
+  // Every reload brings new copies of the same files: keep the first while the media are the
   // same, or each thumbnail would load again and flash.
-  const ids = images?.map((m) => m.id).join() ?? '';
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same images, the same files
-  const files = useMemo(() => images?.map((m) => m.file) ?? [], [ids]);
-  if (!files.length) return null;
+  const ids = [media?.video, ...(media?.images ?? [])].map((m) => m?.id).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same media, the same files
+  const files = useMemo(() => media?.images.map((m) => m.file) ?? [], [ids]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same video, the same file
+  const video = useMemo(() => media?.video && URL.createObjectURL(media.video.file), [ids]);
+  useEffect(() => () => void (video && URL.revokeObjectURL(video)), [video]);
+  if (!files.length && !video) return null;
   return (
-    <div className="pt-1 pl-[38px]">
-      <PastedImages images={files} onViewer={onViewer} />
+    <div className="flex flex-col gap-1.5 pt-1 pl-[38px]">
+      {video && (
+        // Its own controls: play, and full screen.
+        <video src={video} controls muted className="max-h-48 w-full rounded-lg bg-black" />
+      )}
+      {!!files.length && <PastedImages images={files} onViewer={onViewer} />}
     </div>
   );
 }

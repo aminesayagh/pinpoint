@@ -13,9 +13,12 @@ import {
   type FromPage,
   type PageContext,
   type ToPage,
+  type RecBoxState,
+  REC_BOX_KEY,
   type View,
   VIEWS_KEY,
 } from '@/lib/messages';
+import { recordBox, type BoxRecording } from './boxRecorder';
 import { reachPage } from '@/lib/sites';
 import { cropScreenshot, type ViewportRect } from './crop';
 import { RECORDING_ENABLED } from '@/lib/recorder';
@@ -26,6 +29,8 @@ import { useRecording } from './useRecording';
 type State =
   | { step: 'idle' }
   | { step: 'selecting'; mode: CaptureMode }
+  /** MAS-239: the box is being recorded; Save opens the comment box on it. */
+  | { step: 'recording'; context: PageContext }
   | { step: 'commenting'; context: PageContext; shot?: Shot };
 
 type Shot = Awaited<ReturnType<typeof cropShot>>;
@@ -67,6 +72,16 @@ export function Capture({
   const shotPromise = useRef<Promise<Shot | undefined>>(Promise.resolve(undefined));
   // The raw screenshot, to cut again if the reviewer resizes the rectangle while writing.
   const rawShot = useRef<string>(undefined);
+  // MAS-239: the box recording in progress, and the video it gave, saved with the comment.
+  const rec = useRef<{
+    recording: BoxRecording;
+    tabId: number;
+    rect: ViewportRect;
+    context: PageContext;
+    dataUrl?: string;
+    state: RecBoxState;
+  }>(undefined);
+  const video = useRef<Blob>(undefined);
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
@@ -93,6 +108,12 @@ export function Capture({
     () => () => {
       if (composeTab.current)
         void toPage(composeTab.current, { type: 'pinpoint:compose-close' }).catch(() => {});
+      if (rec.current) {
+        rec.current.recording.discard();
+        void toPage(rec.current.tabId, { type: 'pinpoint:rec-box-end' }).catch(() => {});
+        void browser.storage.session.remove(REC_BOX_KEY);
+        rec.current = undefined;
+      }
     },
     [],
   );
@@ -117,7 +138,9 @@ export function Capture({
         shot?.image_blob,
         shot?.page,
         images,
+        video.current,
       );
+      video.current = undefined;
       setError(undefined);
       setState({ step: 'idle' }); // the new pin on the page shows it's saved
     },
@@ -172,6 +195,34 @@ export function Capture({
   // Messages from the page (element chosen, Esc) and from the keyboard shortcut.
   useEffect(() => {
     const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
+      // MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page, for this recording.
+      if (m.type === 'pinpoint:rec-box-cmd') {
+        const r = rec.current;
+        if (!r || sender.tab?.id !== r.tabId) return;
+        if (m.cmd === 'save' || m.cmd === 'discard') {
+          rec.current = undefined;
+          void browser.storage.session.remove(REC_BOX_KEY);
+          void toPage(r.tabId, { type: 'pinpoint:rec-box-end' }).catch(() => {});
+          if (m.cmd === 'discard') {
+            r.recording.discard();
+            return setState({ step: 'idle' });
+          }
+          return void r.recording.stop().then((blob) => {
+            video.current = blob;
+            return compose(r.tabId, r.dataUrl, r.rect, r.context);
+          });
+        }
+        const s = r.state;
+        if (m.cmd === 'pause' && !s.paused) {
+          r.recording.pause();
+          r.state = { ...s, paused: true, elapsed: s.elapsed + Date.now() - s.at, at: Date.now() };
+        } else if (m.cmd === 'resume' && s.paused) {
+          r.recording.resume();
+          r.state = { ...s, paused: false, at: Date.now() };
+        }
+        void browser.storage.session.set({ [REC_BOX_KEY]: r.state });
+        return;
+      }
       // The background keeps the trail and the console; the comments list saves a resize and
       // sends the pins.
       if (
@@ -209,6 +260,7 @@ export function Capture({
         if (sender.tab?.id !== composeTab.current) return;
         composeTab.current = undefined;
         if (m.type === 'pinpoint:compose-cancel') {
+          video.current = undefined;
           setError(undefined);
           return setState({ step: 'idle' });
         }
@@ -224,6 +276,8 @@ export function Capture({
       if (m.type !== 'pinpoint:selected' && m.type !== 'pinpoint:select-cancelled') return;
       if (!sender.tab?.id || sender.tab.id !== selectingTab.current) return;
       selectingTab.current = undefined;
+      const s = stateRef.current;
+      const mode = s.step === 'selecting' ? s.mode : 'area';
       if (m.type === 'pinpoint:select-cancelled') return setState({ step: 'idle' });
       const { id, windowId } = sender.tab;
       // The size the toolkit emulates on the tab, saved with the comment.
@@ -250,26 +304,60 @@ export function Capture({
         const dataUrl =
           emulated ??
           (await browser.tabs.captureVisibleTab(windowId, { format: 'png' }).catch(failed));
-        // 2. Right away, the comment box: it can no longer end up in the screenshot.
-        await toPage(id, { type: 'pinpoint:select-stop' }).catch(() => {});
-        if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) !== true) {
-          setError('Could not open the comment box on the page. Reload the page and try again.');
-          return setState({ step: 'idle' });
+        // MAS-239: the box is recorded first; Save opens the comment box (the screenshot, taken
+        // before, is the comment's thumbnail).
+        if (mode === 'record') {
+          await toPage(id, { type: 'pinpoint:select-stop' }).catch(() => {});
+          try {
+            const recording = await recordBox(id, m.rect);
+            const state: RecBoxState = { tabId: id, paused: false, elapsed: 0, at: Date.now() };
+            rec.current = {
+              recording,
+              tabId: id,
+              rect: m.rect,
+              context: m.context,
+              dataUrl,
+              state,
+            };
+            await browser.storage.session.set({ [REC_BOX_KEY]: state });
+            void toPage(id, { type: 'pinpoint:rec-box', rect: m.rect }).catch(() => {});
+            setState({ step: 'recording', context: m.context });
+          } catch (e) {
+            setError(`Could not record: ${(e as Error).message}`);
+            setState({ step: 'idle' });
+          }
+          return;
         }
-        composeTab.current = id;
-        rawShot.current = dataUrl;
-        // 3. The crop, while the reviewer starts typing.
-        const shot = dataUrl
-          ? cropShot(dataUrl, m.rect, m.context.viewport_width).catch(failed)
-          : Promise.resolve(undefined);
-        shotPromise.current = shot;
-        setState({ step: 'commenting', context: m.context });
-        const done = await shot;
-        setState((s) =>
-          s.step === 'commenting' && s.context === m.context ? { ...s, shot: done } : s,
-        );
+        await compose(id, dataUrl, m.rect, m.context, failed);
       })();
     };
+    /** 2. The comment box, then 3. the crop of the screenshot while the reviewer types. */
+    async function compose(
+      id: number,
+      dataUrl: string | undefined,
+      rect: ViewportRect,
+      context: PageContext,
+      failed: (e: unknown) => undefined = () => undefined,
+    ) {
+      // Right away, the comment box: it can no longer end up in the screenshot.
+      await toPage(id, { type: 'pinpoint:select-stop' }).catch(() => {});
+      if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) !== true) {
+        setError('Could not open the comment box on the page. Reload the page and try again.');
+        video.current = undefined;
+        return setState({ step: 'idle' });
+      }
+      composeTab.current = id;
+      rawShot.current = dataUrl;
+      const shot = dataUrl
+        ? cropShot(dataUrl, rect, context.viewport_width).catch(failed)
+        : Promise.resolve(undefined);
+      shotPromise.current = shot;
+      setState({ step: 'commenting', context });
+      const done = await shot;
+      setState((s) =>
+        s.step === 'commenting' && s.context === context ? { ...s, shot: done } : s,
+      );
+    }
     browser.runtime.onMessage.addListener(onMessage);
     return () => browser.runtime.onMessage.removeListener(onMessage);
   }, [addComment, saveComment]);
@@ -300,7 +388,7 @@ export function Capture({
 
   // The comment is written in the box floating on the page (MAS-75): the panel only keeps its
   // actions meanwhile.
-  if (state.step === 'commenting')
+  if (state.step === 'commenting' || state.step === 'recording')
     return (
       <>
         {recordButton}
@@ -321,7 +409,9 @@ export function Capture({
           <span>
             {state.mode === 'element'
               ? 'Click the element that needs a change on the page.'
-              : 'Drag over what needs a change on the page.'}{' '}
+              : state.mode === 'record'
+                ? 'Drag over what to record on the page.'
+                : 'Drag over what needs a change on the page.'}{' '}
             Esc cancels.
           </span>
           <Button size="sm" variant="ghost" onPress={cancel}>

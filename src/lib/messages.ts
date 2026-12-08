@@ -22,6 +22,9 @@ export type ToPage =
   | { type: 'pinpoint:select-stop' }
   | { type: 'pinpoint:compose' } // floating comment box next to the selected element
   | { type: 'pinpoint:compose-close' }
+  /** MAS-239: the box being recorded, outlined just outside it (so it isn't in the video). */
+  | { type: 'pinpoint:rec-box'; rect: { x: number; y: number; width: number; height: number } }
+  | { type: 'pinpoint:rec-box-end' }
   | { type: 'pinpoint:ping' }
   /**
    * The session's comments on this page, drawn as pins (UC-74). Reply: for each, whether the page
@@ -56,6 +59,8 @@ export interface Pin {
 
 /** Content script → side panel. */
 export type FromPage =
+  /** MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page (discard). */
+  | { type: 'pinpoint:rec-box-cmd'; cmd: 'pause' | 'resume' | 'save' | 'discard' }
   /** The page script is ready to draw pins: the side panel sends them now. */
   | { type: 'pinpoint:here' }
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
@@ -121,7 +126,18 @@ export interface ContextCommentRequest {
   /** From the toolkit's cursors; the right-click menu draws a rectangle. */
   mode?: CaptureMode;
 }
-export type CaptureMode = 'area' | 'element';
+/** `record` (MAS-239): a box is drawn, then what happens in it is recorded. */
+export type CaptureMode = 'area' | 'element' | 'record';
+
+/** MAS-239: the box recording in progress, kept by the side panel for the toolkit. */
+export const REC_BOX_KEY = 'pinpoint_rec_box';
+export interface RecBoxState {
+  tabId: number;
+  paused: boolean;
+  /** Time recorded before `at`, in ms; it runs from `at` while not paused. */
+  elapsed: number;
+  at: number;
+}
 
 /**
  * Toolkit → side panel, as above: a comment chosen in the toolkit's list (MAS-236). The panel

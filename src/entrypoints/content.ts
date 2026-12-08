@@ -1,4 +1,5 @@
 import { createComposer } from '@/features/selection/composer';
+import { createRecBox } from '@/features/selection/recBox';
 import { createPicker } from '@/features/selection/picker';
 import { createPins } from '@/features/selection/pins';
 import { createToolkit } from '@/features/selection/toolkit';
@@ -34,6 +35,7 @@ export default defineContentScript({
       picker.stop();
       composer.close();
       toolkit.remove();
+      recBox.hide();
       pins.set([]);
     };
     const check = () => {
@@ -59,6 +61,10 @@ export default defineContentScript({
       toExtension(m);
     };
     const picker = createPicker(send);
+    // MAS-239: the box being recorded; Esc throws the recording away.
+    const recBox = createRecBox(() =>
+      toExtension({ type: 'pinpoint:rec-box-cmd', cmd: 'discard' }),
+    );
     recordTrail((page, step) => toExtension({ type: 'pinpoint:step', page, step }));
     // UC-50: the page's console entries, from entrypoints/console.ts in the page's own world.
     // The time is this script's: strictly later each time, so entries keep the order printed.
@@ -105,6 +111,8 @@ export default defineContentScript({
           },
         );
       }
+      if (m.type === 'pinpoint:rec-box') recBox.show(m.rect);
+      if (m.type === 'pinpoint:rec-box-end') recBox.hide();
       if (m.type === 'pinpoint:compose-close') {
         composer.close();
         pins.hide(false);

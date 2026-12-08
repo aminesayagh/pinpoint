@@ -446,3 +446,34 @@ test('the images of an answer go into the issue, after those of the comment', as
   assert.match(description, /!\[Reference image 1\][^]*!\[Reference image 2\]/);
   assert.deepEqual(await db.listCommentImages(view!.answers[0]!.id), [], 'sent, then gone here');
 });
+
+test('MAS-239: a recorded comment keeps its video, and its issue links it', async () => {
+  const { issueDescription } = await import('../src/features/linear/submit.ts');
+  const s = await db.createSession({ name: 'Recorded' });
+  const c = await db.addComment(
+    {
+      session_id: s.id,
+      content: { text: 'It flickers' },
+      page_url: 'https://shop.test/a',
+      metadata: { viewport_width: 1280, viewport_height: 800 },
+    },
+    undefined,
+    undefined,
+    [],
+    new Blob(['webm'], { type: 'video/webm' }),
+  );
+  const video = await db.getMedia(c.id, db.MEDIA_TYPE.video);
+  assert.equal(video?.comment_id, c.id, 'the comment holds its video');
+  assert.equal((await db.listSessionVideos(s.id)).length, 0, 'not a session recording');
+  const text = issueDescription(
+    { ...c, answers: [] } as never,
+    s,
+    undefined,
+    undefined,
+    [],
+    [],
+    [],
+    'https://uploads.test/v.webm',
+  );
+  assert.match(text, /\*\*Recording:\*\* \[the recorded box\]\(https:\/\/uploads\.test\/v\.webm\)/);
+});
