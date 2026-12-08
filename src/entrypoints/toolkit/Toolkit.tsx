@@ -11,6 +11,7 @@ import {
   Sun,
   Tablet,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Button, ListBox, Separator, ToggleButton, Toolbar } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
@@ -33,6 +34,8 @@ import { pageTitle } from '@/features/feedback/organize';
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
 const UI_KEY = 'pinpoint_toolkit_ui';
+/** One motion for every change of the bar: quick, no bounce. */
+const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 type Ui = { pinned?: boolean; cursor?: CaptureMode };
 type Tab = { id: number; windowId: number };
 
@@ -60,6 +63,7 @@ export function Toolkit() {
   const [hover, setHover] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [settled, setSettled] = useState(false);
   const [error, setError] = useState<string>();
   // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<{ up: boolean; avail?: number }>({ up: true });
@@ -159,38 +163,50 @@ export function Toolkit() {
     el.addEventListener('pointercancel', end);
   }
 
-  const list = listOpen && (
-    <div className="w-72 rounded-xl border border-default bg-surface p-1 shadow-md">
-      {comments.length === 0 ? (
-        <p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>
-      ) : (
-        <ListBox
-          aria-label="The session's comments"
-          className="max-h-72 overflow-y-auto"
-          onAction={(id) => {
-            setListOpen(false);
-            toPanel(tab, REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
-              RevealCommentRequest,
-              'at'
-            >);
-          }}
+  // The list grows out of the bar, from its side.
+  const list = (
+    <AnimatePresence>
+      {listOpen && (
+        <motion.div
+          key="list"
+          initial={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
+          animate={{ opacity: 1, height: 'auto', y: 0 }}
+          exit={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
+          transition={SPRING}
+          className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
         >
-          {comments.map((c) => (
-            <ListBox.Item
-              key={c.id}
-              id={c.id}
-              textValue={c.content.text}
-              className="flex-col items-start gap-0 rounded-lg py-1"
+          {comments.length === 0 ? (
+            <p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>
+          ) : (
+            <ListBox
+              aria-label="The session's comments"
+              className="max-h-72 overflow-y-auto"
+              onAction={(id) => {
+                setListOpen(false);
+                toPanel(tab, REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
+                  RevealCommentRequest,
+                  'at'
+                >);
+              }}
             >
-              <span className="w-full truncate text-sm">
-                {c.sequence_number} · {c.content.text.split('\n')[0]}
-              </span>
-              <span className="w-full truncate text-xs text-muted">{pageTitle(c)}</span>
-            </ListBox.Item>
-          ))}
-        </ListBox>
+              {comments.map((c) => (
+                <ListBox.Item
+                  key={c.id}
+                  id={c.id}
+                  textValue={c.content.text}
+                  className="flex-col items-start gap-0 rounded-lg py-1"
+                >
+                  <span className="w-full truncate text-sm">
+                    {c.sequence_number} · {c.content.text.split('\n')[0]}
+                  </span>
+                  <span className="w-full truncate text-xs text-muted">{pageTitle(c)}</span>
+                </ListBox.Item>
+              ))}
+            </ListBox>
+          )}
+        </motion.div>
       )}
-    </div>
+    </AnimatePresence>
   );
 
   return (
@@ -221,81 +237,104 @@ export function Toolkit() {
           >
             <GripVertical size={16} />
           </span>
-          {!open ? (
-            <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm" title="Comments">
-              <MessageSquare size={16} />
-              <span className="tabular-nums">{comments.length}</span>
-            </span>
-          ) : (
-            <>
-              <Tool
-                label="Draw over what needs a change"
-                on={ui.cursor !== 'element'}
-                onPress={() => capture('area')}
+          {/* Opening, the count makes way for the tools: both slide their width, so the bar (and
+              its frame, which follows its size) grows and shrinks smoothly from its center. */}
+          <AnimatePresence initial={false}>
+            {!open && (
+              <motion.span
+                key="count"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: 'auto', opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={SPRING}
+                className="flex h-8 items-center gap-1.5 overflow-hidden px-1.5 text-sm whitespace-nowrap"
+                title="Comments"
               >
-                <Crop size={16} />
-              </Tool>
-              <Tool
-                label="Select a page element"
-                on={ui.cursor === 'element'}
-                onPress={() => capture('element')}
+                <MessageSquare size={16} className="shrink-0" />
+                <span className="tabular-nums">{comments.length}</span>
+              </motion.span>
+            )}
+            {open && (
+              <motion.div
+                key="tools"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: 'auto', opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={SPRING}
+                onAnimationStart={() => setSettled(false)}
+                onAnimationComplete={() => setSettled(true)}
+                // Wraps on a narrow page only once in place: wrapping while it slides would jump.
+                className={`flex items-center gap-1 ${settled ? 'flex-wrap justify-center' : 'overflow-hidden whitespace-nowrap'}`}
               >
-                <SquareDashedMousePointer size={16} />
-              </Tool>
-              <Separator orientation="vertical" className="h-5" />
-              <Tool label="Laptop size" on={!view.screen} onPress={() => screen(undefined)}>
-                <Laptop size={16} />
-              </Tool>
-              <Tool
-                label="Tablet size (768 × 1024)"
-                on={view.screen === 'tablet'}
-                onPress={() => screen('tablet')}
-              >
-                <Tablet size={16} />
-              </Tool>
-              <Tool
-                label="Phone size (390 × 844)"
-                on={view.screen === 'phone'}
-                onPress={() => screen('phone')}
-              >
-                <Smartphone size={16} />
-              </Tool>
-              <Separator orientation="vertical" className="h-5" />
-              <Hint label={dark ? 'Back to light' : 'Dark mode'}>
-                <Button
-                  isIconOnly
-                  size="sm"
-                  variant="ghost"
-                  aria-label={dark ? 'Back to light' : 'Dark mode'}
-                  onPress={toggleScheme}
+                <Tool
+                  label="Draw over what needs a change"
+                  on={ui.cursor !== 'element'}
+                  onPress={() => capture('area')}
                 >
-                  {dark ? <Sun size={16} /> : <Moon size={16} />}
-                </Button>
-              </Hint>
-              <Separator orientation="vertical" className="h-5" />
-              <Hint label="The session's comments">
-                <ToggleButton
-                  size="sm"
-                  variant="ghost"
-                  aria-label="The session's comments"
-                  isSelected={listOpen}
-                  onChange={setListOpen}
+                  <Crop size={16} />
+                </Tool>
+                <Tool
+                  label="Select a page element"
+                  on={ui.cursor === 'element'}
+                  onPress={() => capture('element')}
                 >
-                  <MessageSquare size={16} />
-                  <span className="tabular-nums">{comments.length}</span>
-                  <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
-                </ToggleButton>
-              </Hint>
-              <Separator orientation="vertical" className="h-5" />
-              <Tool
-                label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
-                on={!!ui.pinned}
-                onPress={() => saveUi({ ...ui, pinned: !ui.pinned })}
-              >
-                <Pin size={16} />
-              </Tool>
-            </>
-          )}
+                  <SquareDashedMousePointer size={16} />
+                </Tool>
+                <Separator orientation="vertical" className="h-5" />
+                <Tool label="Laptop size" on={!view.screen} onPress={() => screen(undefined)}>
+                  <Laptop size={16} />
+                </Tool>
+                <Tool
+                  label="Tablet size (768 × 1024)"
+                  on={view.screen === 'tablet'}
+                  onPress={() => screen('tablet')}
+                >
+                  <Tablet size={16} />
+                </Tool>
+                <Tool
+                  label="Phone size (390 × 844)"
+                  on={view.screen === 'phone'}
+                  onPress={() => screen('phone')}
+                >
+                  <Smartphone size={16} />
+                </Tool>
+                <Separator orientation="vertical" className="h-5" />
+                <Hint label={dark ? 'Back to light' : 'Dark mode'}>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label={dark ? 'Back to light' : 'Dark mode'}
+                    onPress={toggleScheme}
+                  >
+                    {dark ? <Sun size={16} /> : <Moon size={16} />}
+                  </Button>
+                </Hint>
+                <Separator orientation="vertical" className="h-5" />
+                <Hint label="The session's comments">
+                  <ToggleButton
+                    size="sm"
+                    variant="ghost"
+                    aria-label="The session's comments"
+                    isSelected={listOpen}
+                    onChange={setListOpen}
+                  >
+                    <MessageSquare size={16} />
+                    <span className="tabular-nums">{comments.length}</span>
+                    <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+                  </ToggleButton>
+                </Hint>
+                <Separator orientation="vertical" className="h-5" />
+                <Tool
+                  label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
+                  on={!!ui.pinned}
+                  onPress={() => saveUi({ ...ui, pinned: !ui.pinned })}
+                >
+                  <Pin size={16} />
+                </Tool>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </Toolbar>
       </div>
       {!layout.up && list}
