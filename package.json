@@ -13,7 +13,8 @@
     "format": "prettier --write .",
     "test": "node --experimental-strip-types --test test/*.test.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "windows": "bash scripts/windows.sh"
   },
   "packageManager": "pnpm@11.20.0",
   "dependencies": {
