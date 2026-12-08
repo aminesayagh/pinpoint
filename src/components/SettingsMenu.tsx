@@ -10,7 +10,8 @@ export type SettingsKey = 'issues' | 'account' | 'export' | 'import';
 export function SettingsMenu({ onAction }: { onAction: (key: SettingsKey) => void }) {
   return (
     <Dropdown>
-      <Button>
+      {/* Lighter than the main button beside it: Start session is the action, this is a menu. */}
+      <Button variant="secondary">
         <ButtonGroup.Separator />
         <Settings size={16} />
         Settings
