@@ -11,6 +11,7 @@ import {
   Sun,
   Tablet,
 } from 'lucide-react';
+import { Button, ListBox, Separator, ToggleButton, Toolbar } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
 import {
@@ -159,35 +160,44 @@ export function Toolkit() {
   }
 
   const list = listOpen && (
-    <ul className="max-h-72 w-72 overflow-y-auto rounded-lg border border-default bg-surface p-1 text-sm shadow-lg">
-      {comments.length === 0 && <li className="px-2 py-1.5 text-muted">No comments yet.</li>}
-      {comments.map((c) => (
-        <li key={c.id}>
-          <button
-            type="button"
-            className="flex w-full flex-col rounded-md px-2 py-1.5 text-left hover:bg-default/60"
-            onClick={() => {
-              setListOpen(false);
-              toPanel(tab, REVEAL_COMMENT_KEY, { id: c.id } satisfies Omit<
-                RevealCommentRequest,
-                'at'
-              >);
-            }}
-          >
-            <span className="truncate">
-              {c.sequence_number} · {c.content.text.split('\n')[0]}
-            </span>
-            <span className="truncate text-xs text-muted">{pageTitle(c)}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="w-72 rounded-xl border border-default bg-surface p-1 shadow-md">
+      {comments.length === 0 ? (
+        <p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>
+      ) : (
+        <ListBox
+          aria-label="The session's comments"
+          className="max-h-72 overflow-y-auto"
+          onAction={(id) => {
+            setListOpen(false);
+            toPanel(tab, REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
+              RevealCommentRequest,
+              'at'
+            >);
+          }}
+        >
+          {comments.map((c) => (
+            <ListBox.Item
+              key={c.id}
+              id={c.id}
+              textValue={c.content.text}
+              className="flex-col items-start gap-0 rounded-lg py-1"
+            >
+              <span className="w-full truncate text-sm">
+                {c.sequence_number} · {c.content.text.split('\n')[0]}
+              </span>
+              <span className="w-full truncate text-xs text-muted">{pageTitle(c)}</span>
+            </ListBox.Item>
+          ))}
+        </ListBox>
+      )}
+    </div>
   );
 
   return (
     <div
       ref={box}
-      className="flex w-max flex-col items-center gap-1 p-2"
+      // Room around the bar for its shadow, inside the frame.
+      className="flex w-max flex-col items-center gap-1 px-3 pt-2 pb-4"
       style={{ maxWidth: layout.avail }}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => {
@@ -196,91 +206,103 @@ export function Toolkit() {
       }}
     >
       {layout.up && list}
-      <div
-        ref={bar}
-        className="flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-lg border border-default bg-surface px-1 text-foreground shadow-lg"
-      >
-        <button
-          type="button"
-          title="Move the toolkit"
-          aria-label="Move the toolkit"
-          className="grid h-8 w-6 cursor-grab touch-none place-items-center text-muted active:cursor-grabbing"
-          onPointerDown={onGrip}
+      <div ref={bar}>
+        <Toolbar
+          aria-label="Pinpoint toolkit"
+          className="flex-wrap justify-center gap-1 rounded-xl border border-default bg-surface p-1 shadow-md"
         >
-          <GripVertical size={18} />
-        </button>
-        {!open ? (
-          <span className="flex items-center gap-1.5 px-1.5" title="Comments">
-            <MessageSquare size={18} />
-            <span className="tabular-nums">{comments.length}</span>
+          {/* A plain handle, not a button: it only drags, and HeroUI's buttons keep the pointer
+              events to themselves. */}
+          <span
+            title="Move the toolkit"
+            aria-hidden
+            className="grid h-8 w-6 cursor-grab touch-none place-items-center text-muted active:cursor-grabbing"
+            onPointerDown={onGrip}
+          >
+            <GripVertical size={16} />
           </span>
-        ) : (
-          <>
-            <Tool
-              label="Draw over what needs a change"
-              on={ui.cursor !== 'element'}
-              onPress={() => capture('area')}
-            >
-              <Crop size={18} />
-            </Tool>
-            <Tool
-              label="Select a page element"
-              on={ui.cursor === 'element'}
-              onPress={() => capture('element')}
-            >
-              <SquareDashedMousePointer size={18} />
-            </Tool>
-            <Divider />
-            <Tool label="Laptop size" on={!view.screen} onPress={() => screen(undefined)}>
-              <Laptop size={18} />
-            </Tool>
-            <Tool
-              label="Tablet size (768 × 1024)"
-              on={view.screen === 'tablet'}
-              onPress={() => screen('tablet')}
-            >
-              <Tablet size={18} />
-            </Tool>
-            <Tool
-              label="Phone size (390 × 844)"
-              on={view.screen === 'phone'}
-              onPress={() => screen('phone')}
-            >
-              <Smartphone size={18} />
-            </Tool>
-            <Divider />
-            <Tool label={dark ? 'Back to light' : 'Dark mode'} onPress={toggleScheme}>
-              {dark ? <Sun size={18} /> : <Moon size={18} />}
-            </Tool>
-            <Divider />
-            <button
-              type="button"
-              title="The session's comments"
-              aria-label="The session's comments"
-              aria-expanded={listOpen}
-              className={`flex h-8 items-center gap-1.5 rounded-md px-1.5 hover:bg-default/60 ${listOpen ? 'bg-default/60' : ''}`}
-              onClick={() => setListOpen(!listOpen)}
-            >
-              <MessageSquare size={18} />
+          {!open ? (
+            <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm" title="Comments">
+              <MessageSquare size={16} />
               <span className="tabular-nums">{comments.length}</span>
-              <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
-            </button>
-            <Divider />
-            <Tool
-              label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
-              on={!!ui.pinned}
-              onPress={() => saveUi({ ...ui, pinned: !ui.pinned })}
-            >
-              <Pin size={18} />
-            </Tool>
-          </>
-        )}
+            </span>
+          ) : (
+            <>
+              <Tool
+                label="Draw over what needs a change"
+                on={ui.cursor !== 'element'}
+                onPress={() => capture('area')}
+              >
+                <Crop size={16} />
+              </Tool>
+              <Tool
+                label="Select a page element"
+                on={ui.cursor === 'element'}
+                onPress={() => capture('element')}
+              >
+                <SquareDashedMousePointer size={16} />
+              </Tool>
+              <Separator orientation="vertical" className="h-5" />
+              <Tool label="Laptop size" on={!view.screen} onPress={() => screen(undefined)}>
+                <Laptop size={16} />
+              </Tool>
+              <Tool
+                label="Tablet size (768 × 1024)"
+                on={view.screen === 'tablet'}
+                onPress={() => screen('tablet')}
+              >
+                <Tablet size={16} />
+              </Tool>
+              <Tool
+                label="Phone size (390 × 844)"
+                on={view.screen === 'phone'}
+                onPress={() => screen('phone')}
+              >
+                <Smartphone size={16} />
+              </Tool>
+              <Separator orientation="vertical" className="h-5" />
+              <Hint label={dark ? 'Back to light' : 'Dark mode'}>
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="ghost"
+                  aria-label={dark ? 'Back to light' : 'Dark mode'}
+                  onPress={toggleScheme}
+                >
+                  {dark ? <Sun size={16} /> : <Moon size={16} />}
+                </Button>
+              </Hint>
+              <Separator orientation="vertical" className="h-5" />
+              <Hint label="The session's comments">
+                <ToggleButton
+                  size="sm"
+                  variant="ghost"
+                  aria-label="The session's comments"
+                  isSelected={listOpen}
+                  onChange={setListOpen}
+                >
+                  <MessageSquare size={16} />
+                  <span className="tabular-nums">{comments.length}</span>
+                  <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+                </ToggleButton>
+              </Hint>
+              <Separator orientation="vertical" className="h-5" />
+              <Tool
+                label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
+                on={!!ui.pinned}
+                onPress={() => saveUi({ ...ui, pinned: !ui.pinned })}
+              >
+                <Pin size={16} />
+              </Tool>
+            </>
+          )}
+        </Toolbar>
       </div>
       {!layout.up && list}
       {error && open && (
         <p
           role="alert"
-          className="max-w-72 rounded-md bg-surface px-2 py-1 text-xs text-danger shadow"
+          className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
         >
           {error}
         </p>
@@ -289,6 +311,17 @@ export function Toolkit() {
   );
 }
 
+/**
+ * The browser's own tooltip: it shows outside the frame, which is only as big as the bar (a
+ * HeroUI tooltip would be cut). On a wrapper: HeroUI's buttons don't pass `title` on.
+ */
+const Hint = ({ label, children }: { label: string; children: ReactNode }) => (
+  <span title={label} className="contents">
+    {children}
+  </span>
+);
+
+/** A tool that stays shown as chosen: HeroUI's toggle button, pressed again starts it again. */
 function Tool({
   label,
   on,
@@ -300,19 +333,18 @@ function Tool({
   onPress: () => void;
   children: ReactNode;
 }) {
-  // A native tooltip: it shows outside the frame, which is only as big as the bar.
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={on}
-      className={`grid size-8 place-items-center rounded-md ${on ? 'bg-foreground text-background' : 'hover:bg-default/60'}`}
-      onClick={onPress}
-    >
-      {children}
-    </button>
+    <Hint label={label}>
+      <ToggleButton
+        isIconOnly
+        size="sm"
+        variant="ghost"
+        aria-label={label}
+        isSelected={!!on}
+        onChange={onPress}
+      >
+        {children}
+      </ToggleButton>
+    </Hint>
   );
 }
-
-const Divider = () => <span className="mx-0.5 h-6 w-px bg-default" aria-hidden />;
