@@ -38,7 +38,7 @@ export type ToPage =
       current?: string;
     }
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
-  | { type: 'pinpoint:reveal'; id: string };
+  | { type: 'pinpoint:reveal'; id: string; edit?: boolean };
 
 export interface Pin {
   /** The comment's id: its card reads the comment itself. */

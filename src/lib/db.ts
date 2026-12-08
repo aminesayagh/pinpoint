@@ -627,6 +627,21 @@ export async function splitAnswer(id: string) {
  * Deletes a comment with its answers (UC-33), their media and local issue records. Never touches
  * the board.
  */
+/**
+ * The reviewer reordered comments in the side panel's list: each takes its new number (its #, on
+ * its pin and its issue). Sent comments are never renumbered.
+ */
+export async function renumberComments(numbers: { id: string; n: number }[]) {
+  const tx = (await db()).transaction('comments', 'readwrite');
+  for (const { id, n } of numbers) {
+    const c = await tx.store.get(id);
+    if (c && !c.issue_id && c.sequence_number !== n)
+      await tx.store.put({ ...c, sequence_number: n });
+  }
+  await tx.done;
+  changed();
+}
+
 export async function deleteComment(id: string) {
   const tx = (await db()).transaction(['comments', 'media', 'issues'], 'readwrite');
   const comments = tx.objectStore('comments');

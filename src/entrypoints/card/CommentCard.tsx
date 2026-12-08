@@ -50,11 +50,12 @@ function focusFirst() {
 /** What the card shows; `of` is the comment's id or one of its answers'. */
 type State = { kind: 'view' } | { kind: 'editing'; of: string };
 
-export function CommentCard({ id }: { id: string }) {
+/** `edit`: opened by the side panel's Edit, the comment is being edited from the start. */
+export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }) {
   const comment = useLive(() => getComment(id), id);
   // MAS-221: comments have no author of their own; the connected person wrote them.
   const user = useLive(getUser).value;
-  const [state, setState] = useState<State>({ kind: 'view' });
+  const [state, setState] = useState<State>(edit ? { kind: 'editing', of: id } : { kind: 'view' });
   const [error, setError] = useState('');
   // Kept here, not in the reply box: the box is hidden while editing.
   const [replyText, setReplyText] = useState('');

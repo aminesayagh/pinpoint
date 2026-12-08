@@ -477,3 +477,27 @@ test('MAS-239: a recorded comment keeps its video, and its issue links it', asyn
   );
   assert.match(text, /\*\*Recording:\*\* \[the recorded box\]\(https:\/\/uploads\.test\/v\.webm\)/);
 });
+
+test('reordering the list renumbers draft comments, never a sent one', async () => {
+  const s = await db.createSession({ name: 'Reorder' });
+  const add = (text: string) =>
+    db.addComment({
+      session_id: s.id,
+      content: { text },
+      page_url: 'https://shop.test/a',
+      metadata: { viewport_width: 1280, viewport_height: 800 },
+    });
+  const a = await add('a'); // #1
+  const b = await add('b'); // #2
+  const sent = await add('sent'); // #3
+  await db.requestIssue(sent.id, 'x');
+  await db.renumberComments([
+    { id: b.id, n: 1 },
+    { id: a.id, n: 2 },
+    { id: sent.id, n: 9 },
+  ]);
+  const n = Object.fromEntries(
+    (await db.listComments(s.id)).map((c) => [c.content.text, c.sequence_number]),
+  );
+  assert.deepEqual(n, { a: 2, b: 1, sent: 3 });
+});

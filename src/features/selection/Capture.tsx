@@ -1,6 +1,6 @@
-import { Plus } from 'lucide-react';
+import { Crop, Plus, SquareDashedMousePointer, Video } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { Button } from '@heroui/react';
+import { Button, Dropdown, Label } from '@heroui/react';
 import { fromDataUrl } from '@/features/feedback/PastedImages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -370,13 +370,31 @@ export function Capture({
     <>
       {addSlot &&
         createPortal(
-          <IconButton
-            label="Add a comment"
-            isDisabled={!allowed || paused || state.step !== 'idle'}
-            onPress={() => void addComment()}
-          >
-            <Plus size={16} />
-          </IconButton>,
+          // The three ways to start a comment, as in the toolkit.
+          <Dropdown>
+            <IconButton
+              label="Add a comment"
+              isDisabled={!allowed || paused || state.step !== 'idle'}
+            >
+              <Plus size={16} />
+            </IconButton>
+            <Dropdown.Popover placement="bottom end">
+              <Dropdown.Menu onAction={(k) => void addComment(k as CaptureMode)}>
+                <Dropdown.Item id="area" textValue="Draw over what needs a change">
+                  <Crop size={16} />
+                  <Label>Draw over what needs a change</Label>
+                </Dropdown.Item>
+                <Dropdown.Item id="element" textValue="Select a page element">
+                  <SquareDashedMousePointer size={16} />
+                  <Label>Select a page element</Label>
+                </Dropdown.Item>
+                <Dropdown.Item id="record" textValue="Record a box of the page">
+                  <Video size={16} />
+                  <Label>Record a box of the page</Label>
+                </Dropdown.Item>
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown>,
           addSlot,
         )}
       {RECORDING_ENABLED &&

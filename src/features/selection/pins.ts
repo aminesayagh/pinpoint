@@ -296,7 +296,8 @@ export function createPins() {
     frameEl.hidden = true;
   }
 
-  function openCard(id: string) {
+  /** `edit`: the card opens with the comment being edited (the side panel's Edit). */
+  function openCard(id: string, edit = false) {
     close();
     const p = pins.find((x) => x.pin.id === id);
     if (!p) return;
@@ -305,7 +306,7 @@ export function createPins() {
     try {
       const toFrame = connectFrame(
         frame,
-        browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}`),
+        browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}${edit ? '&edit=1' : ''}`),
         (m) => fromCard(frame, toFrame, m),
       );
     } catch {
@@ -396,11 +397,11 @@ export function createPins() {
   return {
     set,
     /** Scrolls to a pin's element and opens its card (a row clicked in the side panel). */
-    reveal(id: string) {
+    reveal(id: string, edit = false) {
       const p = pins.find((x) => x.pin.id === id);
       if (!p?.el.isConnected) return false;
       p.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      openCard(id);
+      openCard(id, edit);
       return true;
     },
     /** Out of the way while an element is selected: the screenshot must not show them. */

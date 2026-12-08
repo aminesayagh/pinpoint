@@ -11,7 +11,10 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* Less motion when the reviewer's system asks for it. */}
     <MotionConfig reducedMotion="user">
-      <CommentCard id={new URLSearchParams(location.search).get('id') ?? ''} />
+      <CommentCard
+        id={new URLSearchParams(location.search).get('id') ?? ''}
+        edit={new URLSearchParams(location.search).has('edit')}
+      />
     </MotionConfig>
   </StrictMode>,
 );
