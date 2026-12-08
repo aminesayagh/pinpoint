@@ -41,13 +41,15 @@ export default defineConfig({
     // allowed sites and only works there (lib/sites.ts).
     optional_host_permissions: ['<all_urls>'],
     action: { default_title: 'Open Pinpoint' },
-    // The floating comment box is an extension frame on the reviewed page (composer.ts).
-    // use_dynamic_url: sites cannot probe a fixed URL to detect Pinpoint.
+    // The comment box, the card and the toolkit are extension frames on the reviewed page.
     web_accessible_resources: [
       {
         resources: ['composer.html', 'card.html', 'toolkit.html'],
         matches: ['<all_urls>'],
-        use_dynamic_url: true,
+        // No `use_dynamic_url`: Chrome stops debugging a tab when a frame loads from an extension
+        // address other than the debugging extension's, and the per-session address counts as
+        // one. That ended the phone and tablet sizes each time a comment box or card opened.
+        // The cost, accepted (2026-12-08): an allowed site that knows Pinpoint's id can detect it.
       },
     ],
     commands: {
