@@ -2,7 +2,15 @@ import { Check, ListFilter } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
-import { getMedia, getUser, MEDIA_TYPE, updateComment, type CommentView } from '@/lib/db';
+import {
+  getMedia,
+  getUser,
+  MEDIA_TYPE,
+  saveMedia,
+  updateComment,
+  type CommentView,
+} from '@/lib/db';
+import { cropScreenshot } from '@/features/selection/crop';
 import {
   REVEAL_COMMENT_KEY,
   VIEWS_KEY,
@@ -25,6 +33,23 @@ import {
 import { SavedThumbnail } from './Thumbnail';
 
 type Tab = { id: number; page: string };
+
+/** A resized comment's screenshot, cut again from the page's screenshot taken at capture. */
+async function recrop(c: CommentView, element: NonNullable<CommentView['element']>) {
+  const area = element.area;
+  const page = await getMedia(c.id, MEDIA_TYPE.page_screenshot);
+  const shot = await getMedia(c.id, MEDIA_TYPE.element_screenshot);
+  if (!area || !page || !shot) return;
+  const rect = {
+    x: element.x + area.x,
+    y: element.y + area.y,
+    width: area.width,
+    height: area.height,
+  };
+  const cut = await cropScreenshot(page.file, rect, c.metadata.viewport_width);
+  // A new image: uploaded again at the next sending.
+  await saveMedia({ ...shot, file: cut.image_blob, url: undefined });
+}
 
 /** The page in the active tab, to know which rows can be shown on it. */
 function useActivePage() {
@@ -149,10 +174,15 @@ function usePins(items: CommentView[], tab?: Tab) {
       if (m.type !== 'pinpoint:area') return;
       const c = items.find((i) => i.id === m.id);
       // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
-      if (c?.element)
-        void updateComment(c.id, { element: { ...c.element, area: m.area } }).catch(() =>
-          ask((n) => n + 1),
-        );
+      if (!c?.element) return;
+      const element = { ...c.element, area: m.area };
+      // Its screenshot is cut again to the new rectangle, from the page's screenshot taken at
+      // capture (where the element stood then), as while writing. Saved first: the comment's
+      // change then shows both.
+      void recrop(c, element)
+        .catch(() => {})
+        .then(() => updateComment(c.id, { element }))
+        .catch(() => ask((n) => n + 1));
     };
     browser.runtime.onMessage.addListener(onMessage);
     return () => browser.runtime.onMessage.removeListener(onMessage);
