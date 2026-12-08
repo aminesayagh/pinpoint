@@ -165,20 +165,6 @@ export interface ViewChange {
 }
 
 /** Toolkit and side panel → background. */
-export type ToBackground =
-  /** Reply: the sender's tab ({ id, windowId }). */
-  | { type: 'pinpoint:whoami' }
-  /** Shows the sender's tab this way. Reply: an error message, or nothing. */
-  | { type: 'pinpoint:view'; change: ViewChange }
-  /** A screenshot of an emulated tab, as Chrome draws it for the page. Reply: a data URL, or nothing. */
-  | { type: 'pinpoint:view-shot'; tabId: number }
-  /**
-   * Opens the side panel in the sender's window: the toolkit's frame, on a web page, has no
-   * `sidePanel` API. Sent within the press, which Chrome counts as the user's action. Reply: an
-   * error message, or nothing.
-   */
-  | { type: 'pinpoint:open-panel' };
-
 /** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
 export type ToRecorder =
   | { type: 'pinpoint:rec-start'; streamId: string; sessionId: string; tabId: number }

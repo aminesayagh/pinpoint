@@ -7,7 +7,6 @@ import { createPortal } from 'react-dom';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
   type CaptureMode,
-  type ToBackground,
   type FromPage,
   type PageContext,
   type ToPage,
@@ -15,6 +14,7 @@ import {
 } from '@/lib/messages';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
 import { contextComment, recBox, views } from '@/lib/store';
+import { toBackground } from '@/lib/background';
 import type { View } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
 import { cropScreenshot, type ViewportRect } from './crop';
@@ -314,9 +314,7 @@ export function Capture({
         };
         // 1. The raw screenshot, while nothing of Pinpoint is on the page. A tab shown at another
         // screen size (MAS-237) is taken as Chrome draws it for the page.
-        const emulated = (await browser.runtime
-          .sendMessage({ type: 'pinpoint:view-shot', tabId: id } satisfies ToBackground)
-          .catch(() => undefined)) as string | undefined;
+        const emulated = await toBackground('viewShot', id).catch(() => undefined);
         const dataUrl =
           emulated ??
           (await browser.tabs.captureVisibleTab(windowId, { format: 'png' }).catch(failed));

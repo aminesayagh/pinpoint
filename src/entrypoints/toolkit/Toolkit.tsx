@@ -39,12 +39,12 @@ import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
 import {
   type CaptureMode,
   type Screen,
-  type ToBackground,
   type FromPage,
   type View,
   type ViewChange,
 } from '@/lib/messages';
 import { fromPage, toPage } from '@/lib/framePort';
+import { toBackground } from '@/lib/background';
 import { useLive } from '@/lib/useLive';
 import {
   contextComment,
@@ -88,8 +88,6 @@ const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
 type Tab = { id: number; windowId: number };
 
-const toBackground = (m: ToBackground) => browser.runtime.sendMessage(m);
-
 /** The side panel does the work: opened now, in the click (Chrome allows it only then). */
 /**
  * Asks the side panel to act. It is opened first, within the press (Chrome allows it only during a
@@ -100,7 +98,7 @@ async function toPanel<T extends { at: number }>(
   request: Omit<T, 'at'>,
 ) {
   // Through the background: this frame, on a web page, has no `sidePanel` API.
-  const error = (await toBackground({ type: 'pinpoint:open-panel' })) as string | undefined;
+  const error = await toBackground('openPanel');
   if (error) throw new Error(error);
   await item.setValue({ ...request, at: Date.now() } as T);
 }
@@ -185,7 +183,7 @@ export function Toolkit() {
   useEffect(() => toPage({ top: tall }), [tall]);
 
   useEffect(() => {
-    void toBackground({ type: 'pinpoint:whoami' }).then((t: Tab | undefined) => setTab(t));
+    void toBackground('whoami').then(setTab, () => {});
     return fromPage((m) => {
       const layout = (m as { pinpointToolkit?: Layout })?.pinpointToolkit;
       if (layout) setLayout(layout);
@@ -251,7 +249,7 @@ export function Toolkit() {
   /** Resolves once the page shows the change; false if it failed (the error is shown). */
   function show(change: ViewChange) {
     setError(undefined);
-    return toBackground({ type: 'pinpoint:view', change }).then(
+    return toBackground('view', change).then(
       (e: string | undefined) => {
         setError(e && `Could not change the page: ${e}`);
         return !e;
