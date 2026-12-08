@@ -6,10 +6,11 @@
 // script (pins.ts) its height and when to close.
 import { toPage } from '@/lib/framePort';
 import { Hint, IconButton } from '@/components/IconButton';
+import { MediaViewer } from '@/components/MediaViewer';
 import { Ellipsis, Play, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import {
   appear,
@@ -409,8 +410,7 @@ function VideoThumb({ video, poster }: { video: Blob; poster?: Blob }) {
     },
     [url, posterUrl],
   );
-  const viewer = useRef<HTMLDialogElement>(null);
-  const [playing, setPlaying] = useState(false);
+  const [open, setOpen] = useState(false);
   return (
     <>
       <Hint plain label="Play the recording">
@@ -419,9 +419,8 @@ function VideoThumb({ video, poster }: { video: Blob; poster?: Blob }) {
           aria-label="Play the recording full screen"
           className="relative grid size-12 flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black"
           onClick={() => {
-            onViewer(true);
-            setPlaying(true);
-            viewer.current?.showModal();
+            onViewer(true); // the frame takes the whole window while it plays
+            setOpen(true);
           }}
         >
           {posterUrl && (
@@ -432,28 +431,22 @@ function VideoThumb({ video, poster }: { video: Blob; poster?: Blob }) {
           </span>
         </button>
       </Hint>
-      <dialog
-        ref={viewer}
-        className="m-0 h-dvh max-h-none w-dvw max-w-none items-center justify-center bg-transparent p-3 open:flex backdrop:bg-black/90"
+      <MediaViewer
+        slides={[
+          {
+            type: 'video',
+            sources: [{ src: url, type: 'video/webm' }],
+            poster: posterUrl,
+            autoPlay: true,
+            controls: true,
+          },
+        ]}
+        index={open ? 0 : undefined}
         onClose={() => {
-          setPlaying(false);
+          setOpen(false);
           onViewer(false);
         }}
-        onClick={(e) => e.target === e.currentTarget && viewer.current?.close()}
-        onKeyDown={(e) => {
-          // Esc closes the player only, not the card.
-          if (e.key === 'Escape') e.nativeEvent.stopImmediatePropagation();
-        }}
-      >
-        {playing && (
-          <video
-            src={url}
-            controls
-            autoPlay
-            className="max-h-full max-w-full rounded-lg bg-black shadow-2xl"
-          />
-        )}
-      </dialog>
+      />
     </>
   );
 }
