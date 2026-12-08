@@ -82,6 +82,7 @@ export function Toolkit() {
   const [listOpen, setListOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [settled, setSettled] = useState(false);
+  const [wrapped, setWrapped] = useState(false); // the tools on more than one row
   // The computer's own scheme, followed: it may switch at sunset while the page is open.
   const [osDark, setOsDark] = useState(systemDark.matches);
   useEffect(() => {
@@ -127,6 +128,7 @@ export function Toolkit() {
     const report = () => {
       const b = box.current!.getBoundingClientRect();
       const r = bar.current!.getBoundingClientRect();
+      setWrapped(r.height > 60); // one row is 42 px
       toPage({
         size: {
           width: Math.ceil(b.width),
@@ -276,7 +278,11 @@ export function Toolkit() {
                 key="count"
                 initial={{ width: 0, opacity: 0 }}
                 animate={{ width: 'auto', opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
+                // On rows, it closes at once: narrowing, it would wrap onto ever more rows and grow
+                // into a tall column before it went.
+                exit={
+                  wrapped ? { opacity: 0, transition: { duration: 0 } } : { width: 0, opacity: 0 }
+                }
                 transition={SPRING}
                 className="flex h-8 items-center gap-1.5 overflow-hidden px-1.5 text-sm whitespace-nowrap"
                 title="Comments"
