@@ -149,7 +149,13 @@ export type ToBackground =
   /** Shows the sender's tab this way. Reply: an error message, or nothing. */
   | { type: 'pinpoint:view'; view: View }
   /** A screenshot of an emulated tab, as Chrome draws it for the page. Reply: a data URL, or nothing. */
-  | { type: 'pinpoint:view-shot'; tabId: number };
+  | { type: 'pinpoint:view-shot'; tabId: number }
+  /**
+   * Opens the side panel in the sender's window: the toolkit's frame, on a web page, has no
+   * `sidePanel` API. Sent within the press, which Chrome counts as the user's action. Reply: an
+   * error message, or nothing.
+   */
+  | { type: 'pinpoint:open-panel' };
 
 /** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
 export type ToRecorder =

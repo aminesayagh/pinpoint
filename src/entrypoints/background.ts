@@ -100,6 +100,14 @@ export default defineBackground(() => {
       );
       return true;
     }
+    if (m.type === 'pinpoint:open-panel') {
+      if (!tab?.windowId) return void reply('no window');
+      void browser.sidePanel.open({ windowId: tab.windowId }).then(
+        () => reply(),
+        (e: Error) => reply(e.message),
+      );
+      return true;
+    }
     if (m.type === 'pinpoint:view-shot') {
       void viewShot(m.tabId).then(reply, () => reply());
       return true;

@@ -80,8 +80,10 @@ const toBackground = (m: ToBackground) => browser.runtime.sendMessage(m);
  * Asks the side panel to act. It is opened first, within the press (Chrome allows it only during a
  * user gesture); the request is written once it opens, never queued for a panel that won't come.
  */
-async function toPanel(tab: Tab, key: string, request: object) {
-  await browser.sidePanel.open({ windowId: tab.windowId });
+async function toPanel(key: string, request: object) {
+  // Through the background: this frame, on a web page, has no `sidePanel` API.
+  const error = (await toBackground({ type: 'pinpoint:open-panel' })) as string | undefined;
+  if (error) throw new Error(error);
   await browser.storage.session.set({ [key]: { at: Date.now(), ...request } });
 }
 
@@ -206,7 +208,7 @@ export function Toolkit() {
   function panel(key: string, request: object) {
     if (!tab) return; // the buttons wait for it
     setError(undefined);
-    toPanel(tab, key, request).catch((e: Error) =>
+    toPanel(key, request).catch((e: Error) =>
       setError(`Could not open the side panel: ${e.message}`),
     );
   }
