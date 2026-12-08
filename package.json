@@ -29,7 +29,6 @@
     "react": "^19.3.1",
     "react-aria": "^3.53.1",
     "react-dom": "^19.3.1",
-    "react-mentions-ts": "^6.0.0",
     "yet-another-react-lightbox": "^3.33.1"
   },
   "devDependencies": {
