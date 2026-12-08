@@ -79,10 +79,11 @@ export function SessionFooter({
           <NameField session={session} connected={connected} onError={setError} />
         )}
         <ButtonGroup className="shrink-0">
+          <SendSettings session={session} connected={connected} onError={setError} />
           <Button isDisabled={!connected || (!drafts && !unsure)} onPress={onSend}>
+            <ButtonGroup.Separator />
             {drafts || !unsure ? 'Send' : 'Check'}
           </Button>
-          <SendSettings session={session} connected={connected} onError={setError} />
         </ButtonGroup>
       </div>
     </footer>
@@ -256,7 +257,6 @@ function SendSettings({
   return (
     <Popover onOpenChange={(open) => open && setOpened((n) => n + 1)}>
       <Button isIconOnly aria-label="This session's settings" isDisabled={!connected || !teamId}>
-        <ButtonGroup.Separator />
         <SlidersHorizontal size={16} />
       </Button>
       <Popover.Content placement="top end" className="w-72 max-w-[calc(100vw-1rem)]">
