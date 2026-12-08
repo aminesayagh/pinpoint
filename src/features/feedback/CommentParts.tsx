@@ -115,20 +115,17 @@ export function Reply({
 }
 
 /**
- * The media saved with a comment or an answer, after its text: shown, opened full screen. The
- * comment's own screenshot first (`screenshot`), so the reviewer sees there is one. `large`: the
- * screenshot (or the recording) takes the whole width, the images follow (comment-item).
+ * The media saved with a comment or an answer, after its text: small squares, opened full
+ * screen. The comment's own screenshot first (`screenshot`), so the reviewer sees there is one.
  */
 export function SavedImages({
   commentId,
   screenshot,
-  large,
   onViewer,
   className = 'pt-1 pl-[38px]',
 }: {
   commentId: string;
   screenshot?: boolean;
-  large?: boolean;
   onViewer?: (open: boolean) => void;
   className?: string;
 }) {
@@ -154,23 +151,9 @@ export function SavedImages({
     [ids],
   );
   /* eslint-enable react-hooks/exhaustive-deps */
-  // Small: the screenshot is the first image, unless a recording stands for it.
-  const files = useMemo(
-    () => (large || video || !shot ? images : [shot, ...images]),
-    [large, video, shot, images],
-  );
-  if (!files.length && !video && !(large && shot)) return null;
-  if (large)
-    return (
-      <div className={`flex flex-col gap-1.5 ${className}`}>
-        {video ? (
-          <VideoThumb video={video} poster={shot} onViewer={onViewer} large />
-        ) : (
-          shot && <Shot image={shot} onViewer={onViewer} />
-        )}
-        {!!files.length && <PastedImages images={files} onViewer={onViewer} />}
-      </div>
-    );
+  // The screenshot is the first image, unless a recording stands for it.
+  const files = useMemo(() => (video || !shot ? images : [shot, ...images]), [video, shot, images]);
+  if (!files.length && !video) return null;
   return (
     <div className={`flex gap-1.5 ${className}`}>
       {video && <VideoThumb video={video} poster={shot} onViewer={onViewer} />}
@@ -179,44 +162,17 @@ export function SavedImages({
   );
 }
 
-/** A comment's screenshot, whole and at its size; a click shows it full screen. */
-function Shot({ image, onViewer }: { image: Blob; onViewer?: (open: boolean) => void }) {
-  const url = useMemo(() => URL.createObjectURL(image), [image]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        aria-label="Screenshot: open full screen"
-        className="block max-w-full cursor-zoom-in self-start overflow-hidden rounded-lg border border-default"
-        onClick={() => (onViewer?.(true), setOpen(true))}
-      >
-        {/* Whole, at its own size: never wider than the panel, nor taller than 12rem. */}
-        <img src={url} alt="" className="block max-h-48 max-w-full object-contain" />
-      </button>
-      <MediaViewer
-        slides={[{ src: url }]}
-        index={open ? 0 : undefined}
-        onClose={() => (setOpen(false), onViewer?.(false))}
-      />
-    </>
-  );
-}
-
 /**
  * MAS-239: a recorded box: the screenshot taken when it was drawn, with a play mark, the size of
- * the images (or the whole width, `large`). A click plays the video full screen.
+ * the images. A click plays the video full screen.
  */
 function VideoThumb({
   video,
   poster,
-  large,
   onViewer,
 }: {
   video: Blob;
   poster?: Blob;
-  large?: boolean;
   onViewer?: (open: boolean) => void;
 }) {
   const url = useMemo(() => URL.createObjectURL(video), [video]);
@@ -235,7 +191,7 @@ function VideoThumb({
         <button
           type="button"
           aria-label="Play the recording full screen"
-          className={`relative grid flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black ${large ? 'h-48 w-full' : 'size-12'}`}
+          className={`relative grid flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black size-12`}
           onClick={() => {
             onViewer?.(true); // a frame takes the whole window while it plays
             setOpen(true);

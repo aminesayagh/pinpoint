@@ -177,8 +177,8 @@ export function CommentItem({
             </motion.p>
           )}
         </AnimatePresence>
-        {/* After the text (MAS-240): the screenshot at its size, then the pasted images. */}
-        <SavedImages commentId={c.id} screenshot large className="" />
+        {/* After the text (MAS-240): small squares, the screenshot first, as in the card. */}
+        <SavedImages commentId={c.id} screenshot className="" />
         {/* Its answers: picture, name, time and tools, then the text, as in the card. */}
         <AnimatePresence initial={false} mode="popLayout">
           {c.answers.map((a) =>
