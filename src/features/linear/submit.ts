@@ -14,7 +14,7 @@ import {
   deleteMedia,
   deleteSessionVideos,
   listSessionVideos,
-  endIfAllSent,
+  allSent,
   getSession,
   listInteractions,
   dropIssue,
@@ -244,36 +244,38 @@ export async function ensureParent(
 }
 
 /**
- * UC-10: once every comment is in Linear, the trail goes to the parent issue and the session
- * ends. A failed attachment keeps the session open, to try again. No parent issue on the board
- * (sessions sent before MAS-206): the trail is forgotten. True if it ended.
+ * Once every comment is in Linear, the trail goes to the parent issue (UC-51). Sending no longer
+ * ends the session (MAS-253): it is ended already. A failed attachment throws, to try again. No
+ * parent issue on the board (sessions sent before MAS-206): the trail is forgotten. True once
+ * attached.
  */
 export async function finishSession(
   token: string,
   sessionId: string,
-  /** Run first, only when the session does end: a recording still running stops (UC-51). */
+  /** Run first, only once all is sent: a recording still running stops (UC-51). */
   stopRecording: () => Promise<unknown> = async () => {},
 ) {
   const s = await getSession(sessionId);
   if (!s) return false;
   const parentId = s.parent?.external_id ? s.parent.id : undefined;
-  return endIfAllSent(sessionId, async () => {
-    await stopRecording();
-    if (!parentId) {
-      await deleteSessionLogs(sessionId);
-      await deleteSessionVideos(sessionId);
-      return deleteInteractions(sessionId);
-    }
-    await sendTrail(token, s, parentId).catch((e: Error) => {
-      throw new Error(`The interaction trail couldn't be attached: ${e.message}`);
-    });
-    await sendConsole(token, s, parentId).catch((e: Error) => {
-      throw new Error(`The console log couldn't be attached: ${e.message}`);
-    });
-    await sendVideos(token, s, parentId).catch((e: Error) => {
-      throw new Error(`The recording couldn't be attached: ${e.message}`);
-    });
+  if (!(await allSent(sessionId))) return false;
+  await stopRecording();
+  if (!parentId) {
+    await deleteSessionLogs(sessionId);
+    await deleteSessionVideos(sessionId);
+    await deleteInteractions(sessionId);
+    return true;
+  }
+  await sendTrail(token, s, parentId).catch((e: Error) => {
+    throw new Error(`The interaction trail couldn't be attached: ${e.message}`);
   });
+  await sendConsole(token, s, parentId).catch((e: Error) => {
+    throw new Error(`The console log couldn't be attached: ${e.message}`);
+  });
+  await sendVideos(token, s, parentId).catch((e: Error) => {
+    throw new Error(`The recording couldn't be attached: ${e.message}`);
+  });
+  return true;
 }
 
 const LEVEL_NAME: Record<number, string> = Object.fromEntries(

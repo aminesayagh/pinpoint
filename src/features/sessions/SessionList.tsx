@@ -104,7 +104,7 @@ function Group({
                     <span className="text-sm">{s.name || suggestedName(s, c?.firstPage)}</span>
                     <span className="text-xs text-muted">
                       {s.status === SESSION_STATUS.ended && s.ended_at
-                        ? `Ended · sent ${ago(s.ended_at)}`
+                        ? `Ended ${ago(s.ended_at)} · ${plural(c?.total ?? 0, 'comment')}`
                         : plural(c?.total ?? 0, 'comment')}
                     </span>
                   </button>

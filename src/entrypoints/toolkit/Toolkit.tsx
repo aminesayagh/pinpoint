@@ -37,7 +37,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
+import { listComments, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
 import {
   type CaptureMode,
   type Screen,
@@ -50,6 +50,7 @@ import { toBackground } from '@/lib/background';
 import { useLive } from '@/lib/useLive';
 import {
   contextComment,
+  openSession,
   recBox,
   revealComment,
   toolkitUi,
@@ -243,6 +244,19 @@ export function Toolkit() {
     // With its window: only that window's side panel takes it (MAS-249).
     toPanel(item, { ...request, windowId: tab.windowId } as Omit<T, 'at'>).catch((e: Error) =>
       setError(`Could not open the side panel: ${e.message}`),
+    );
+  }
+  /**
+   * MAS-253: Done ends the session. The side panel opens on it (within the press, as Chrome
+   * requires), to send its comments; with no session in progress, the toolkit leaves the page.
+   */
+  function done() {
+    const s = live?.session;
+    if (!s) return;
+    setListOpen(false);
+    panel(openSession, { id: s.id });
+    void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
+      setError(`Could not end the session: ${e.message}`),
     );
   }
   function capture(cursor: CaptureMode) {
@@ -760,6 +774,12 @@ export function Toolkit() {
                       </Tool>
                     </>
                   )}
+                  <Separator orientation="vertical" className="h-5" />
+                  <Hint label="End the review, then send from the side panel" placement={tip}>
+                    <Button size="sm" className="rounded-lg" onPress={done}>
+                      Done
+                    </Button>
+                  </Hint>
                 </motion.div>
               )}
             </Toolbar>

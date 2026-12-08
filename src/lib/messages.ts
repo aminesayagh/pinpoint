@@ -135,6 +135,14 @@ export interface RecBoxState {
   at: number;
 }
 
+/** MAS-253: the toolkit's Done ended this session; the side panel opens on it. */
+export interface OpenSessionRequest {
+  at: number;
+  /** The window it comes from: only that window's side panel takes it (MAS-249). */
+  windowId?: number;
+  id: string;
+}
+
 export interface RevealCommentRequest {
   at: number;
   /** The window it comes from: only that window's side panel takes it (MAS-249). */

@@ -92,8 +92,11 @@ export function CommentItem({
   startEditing,
   onClose,
   onShow,
+  lead,
 }: {
   comment: CommentView;
+  /** In place of its number: its checkbox, in the ended session. */
+  lead?: ReactNode;
   /** Opened by the row's Edit: the comment is being edited from the start. */
   startEditing?: boolean;
   onClose: () => void;
@@ -141,7 +144,7 @@ export function CommentItem({
       {/* The header: its number (or ✓), the picture that closes it, the name, the time, ⋯. */}
       <div className="flex items-center gap-2">
         <span className="grid w-8 flex-none place-items-center">
-          <Lead comment={c} />
+          {lead ?? <Lead comment={c} />}
         </span>
         <button
           type="button"

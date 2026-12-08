@@ -2,7 +2,7 @@ import { Check, GripVertical, ListFilter } from 'lucide-react';
 import { Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
-import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
+import { Card, Checkbox, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import {
   getMedia,
@@ -188,8 +188,11 @@ function usePins(items: CommentView[], tab?: Tab) {
 export function FeedbackList({
   items,
   onActions,
+  select,
 }: {
   items: CommentView[];
+  /** MAS-254, the ended session: each unsent comment has a checkbox in place of its number. */
+  select?: { checked: Set<string>; onChange: (checked: Set<string>) => void };
   /** The place for the session's +, after the filter. */
   onActions?: (el: HTMLElement | null) => void;
 }) {
@@ -217,6 +220,24 @@ export function FeedbackList({
   }
   const [pending, setPending] = useState<CommentView>();
   const user = useLive(getUser).value;
+  const groups = groupComments(items, group, sort);
+  // Shift-click checks every comment between the last one clicked and this one, as listed.
+  const anchor = useRef<string>(undefined);
+  function check(id: string, on: boolean, shift: boolean) {
+    if (!select) return;
+    const order = groups
+      .flatMap((g) => g.items)
+      .filter((c) => c.status === 'draft')
+      .map((c) => c.id);
+    const [a, b] = [order.indexOf(anchor.current ?? ''), order.indexOf(id)];
+    const ids = shift && a >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [id];
+    const next = new Set(select.checked);
+    for (const x of ids)
+      if (on) next.add(x);
+      else next.delete(x);
+    anchor.current = id;
+    select.onChange(next);
+  }
 
   const reveal = (c: CommentView, tabId: number) =>
     void browser.tabs
@@ -301,7 +322,7 @@ export function FeedbackList({
           No comments yet. Press +, then drag over what needs a change on the page.
         </p>
       ) : (
-        groupComments(items, group, sort).map((g) => (
+        groups.map((g) => (
           <div key={g.key} className="flex flex-col gap-2">
             <h3 className="truncate text-xs text-muted" title={g.key}>
               {g.label}
@@ -329,6 +350,12 @@ export function FeedbackList({
                   detail={group === 'page' ? undefined : pageTitle(c)}
                   onShow={canShow(c) && (() => open(c))}
                   onDropped={() => dropped(g.items)}
+                  check={
+                    select && {
+                      on: select.checked.has(c.id),
+                      onChange: (on, shift) => check(c.id, on, shift),
+                    }
+                  }
                 />
               ))}
             </Reorder.Group>
@@ -398,9 +425,12 @@ function Row({
   detail,
   onShow,
   onDropped,
+  check,
 }: {
   comment: CommentView;
   user?: User;
+  /** The ended session: a checkbox in place of its number, and no reordering. */
+  check?: { on: boolean; onChange: (on: boolean, shift: boolean) => void };
   detail?: string;
   /** `false`: its page can't show it. */
   onShow: (() => void) | false;
@@ -409,6 +439,15 @@ function Row({
   const controls = useDragControls();
   const draft = c.status === 'draft';
   const [open, setOpen] = useState<'view' | 'edit'>();
+  const box = check && draft && (
+    <RowCheck
+      on={check.on}
+      label={`Check comment ${c.sequence_number}`}
+      onChange={check.onChange}
+    />
+  );
+  // Reordered by its handle while the session is in progress, a draft only.
+  const movable = draft && !check;
   // The reviewer's own words first; the issue title is for Linear.
   const title = c.content.text.split('\n')[0] ?? '';
   const time = c.issue?.external_id ? `Sent · ${c.issue.external_id}` : ago(c.created_at);
@@ -428,16 +467,19 @@ function Row({
             startEditing={open === 'edit'}
             onClose={() => setOpen(undefined)}
             onShow={onShow}
+            lead={box || undefined}
           />
         ) : (
           <>
             <div className="flex items-center gap-2">
               {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
               <span className="grid w-8 flex-none place-items-center">
-                <span className={draft ? 'group-hover/row:hidden' : ''}>
-                  <Lead comment={c} />
-                </span>
-                {draft && (
+                {box || (
+                  <span className={movable ? 'group-hover/row:hidden' : ''}>
+                    <Lead comment={c} />
+                  </span>
+                )}
+                {movable && (
                   // No tooltip: the grab cursor says it (the user's choice).
                   <button
                     type="button"
@@ -483,6 +525,42 @@ function Row({
         )}
       </Card>
     </Reorder.Item>
+  );
+}
+
+/**
+ * A row's checkbox (HeroUI), black when checked as the panel's chosen toggles. HeroUI's change
+ * carries no event: the Shift key is read as the click or the key comes.
+ */
+function RowCheck({
+  on,
+  label,
+  onChange,
+}: {
+  on: boolean;
+  label: string;
+  onChange: (on: boolean, shift: boolean) => void;
+}) {
+  const shift = useRef(false);
+  return (
+    <span
+      className="grid"
+      onPointerDownCapture={(e) => (shift.current = e.shiftKey)}
+      onKeyDownCapture={(e) => (shift.current = e.shiftKey)}
+    >
+      <Checkbox
+        isSelected={on}
+        aria-label={label}
+        onChange={(v) => onChange(v, shift.current)}
+        className="[--accent-foreground:var(--background)] [--accent:var(--foreground)]"
+      >
+        <Checkbox.Content>
+          <Checkbox.Control>
+            <Checkbox.Indicator />
+          </Checkbox.Control>
+        </Checkbox.Content>
+      </Checkbox>
+    </span>
   );
 }
 

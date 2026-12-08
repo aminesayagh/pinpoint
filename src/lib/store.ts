@@ -3,7 +3,13 @@
 // are the ones used before, so what is stored keeps working.
 import { useEffect, useState } from 'react';
 import { storage, type WxtStorageItem } from 'wxt/utils/storage';
-import type { ContextCommentRequest, RecBoxState, RevealCommentRequest, View } from './messages';
+import type {
+  ContextCommentRequest,
+  OpenSessionRequest,
+  RecBoxState,
+  RevealCommentRequest,
+  View,
+} from './messages';
 
 /** By tab id: the screen size and scheme the toolkit emulates (MAS-237), kept by the background. */
 export const views = storage.defineItem<Record<string, View>>('session:pinpoint_views', {
@@ -23,6 +29,8 @@ export const contextComment = storage.defineItem<ContextCommentRequest>(
 export const revealComment = storage.defineItem<RevealCommentRequest>(
   'session:pinpoint_reveal_comment',
 );
+/** A session to show, asked from the toolkit's Done: the panel takes it. */
+export const openSession = storage.defineItem<OpenSessionRequest>('session:pinpoint_open_session');
 /** Sites the reviewer allowed, as match patterns (`http://localhost/*`). See lib/sites.ts. */
 export const allowedSites = storage.defineItem<string[]>('local:allowed_sites', { fallback: [] });
 /** The toolkit's place on the page: from the window's bottom center to the bar's. */

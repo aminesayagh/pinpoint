@@ -9,6 +9,7 @@ import { createSession, listSessions, SESSION_STATUS, setSessionStatus } from '@
 import { environment } from '@/lib/environment';
 import { holdRecording } from '@/features/selection/useRecording';
 import { useLive } from '@/lib/useLive';
+import { openSession } from '@/lib/store';
 
 type SettingsTab = 'issues' | 'account';
 type View =
@@ -28,10 +29,25 @@ export default function App() {
     listSessions().then(
       (all) => {
         const active = all.find((s) => s.status === SESSION_STATUS.in_progress);
-        setView(active ? { name: 'session', id: active.id } : { name: 'sessions' });
+        // Unless a request (the toolkit's Done) chose already.
+        setView((v) => v ?? (active ? { name: 'session', id: active.id } : { name: 'sessions' }));
       },
-      () => setView({ name: 'sessions' }),
+      () => setView((v) => v ?? { name: 'sessions' }),
     );
+  }, []);
+
+  // MAS-253: the toolkit's Done ended a session: the panel shows it, to send its comments. Asked
+  // from this window only, 15 s at most (the panel may only be opening).
+  useEffect(() => {
+    const take = async () => {
+      const request = await openSession.getValue();
+      if (!request) return;
+      if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
+      await openSession.removeValue();
+      if (Date.now() - request.at < 15_000) setView({ name: 'session', id: request.id });
+    };
+    void take();
+    return openSession.watch(() => void take());
   }, []);
 
   // A session started elsewhere (the right-click menu, another window) opens here when the panel

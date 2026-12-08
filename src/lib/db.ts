@@ -341,9 +341,7 @@ async function activate(session: Session) {
 export async function setSessionStatus(id: string, status: SessionStatus) {
   const session = await (await db()).get('sessions', id);
   if (!session) return;
-  // UC-10: an ended session is final.
-  if (session.status === SESSION_STATUS.ended && status !== SESSION_STATUS.ended)
-    throw new Error("This session is ended: it can't be paused or resumed.");
+  // MAS-253: ending isn't final; Continue review brings an ended session back in progress.
   const next: Session = {
     ...session,
     status,
@@ -354,16 +352,10 @@ export async function setSessionStatus(id: string, status: SessionStatus) {
   changed();
 }
 
-/**
- * UC-10: sending ends the session, once every comment is in Linear. A refused or unconfirmed
- * one keeps it open, to send again or check. True if it ended.
- */
-export async function endIfAllSent(id: string, beforeEnding?: () => Promise<void>) {
+/** Every comment of the session is in Linear (and there is at least one). */
+export async function allSent(id: string) {
   const comments = await listComments(id);
-  if (!comments.length || comments.some((c) => c.status !== 'sent')) return false;
-  await beforeEnding?.(); // a failure there keeps the session open, to try again
-  await setSessionStatus(id, SESSION_STATUS.ended);
-  return true;
+  return comments.length > 0 && comments.every((c) => c.status === 'sent');
 }
 
 /** The name is the parent issue's title: renaming changes it, or records the issue. */
@@ -780,10 +772,10 @@ export async function deleteSessionLogs(sessionId: string) {
 /** UC-51: a recording of the session's tab, kept here until the session is sent. */
 export async function addSessionVideo(sessionId: string, file: Blob) {
   const d = await db();
-  // A recording that ends after its session was deleted or sent has nowhere to go: dropped,
-  // rather than kept here for good.
+  // A recording that ends after its session was deleted has nowhere to go: dropped. An ended
+  // session keeps it: its comments may not be sent yet (MAS-253).
   const session = await d.get('sessions', sessionId);
-  if (!session || session.status === SESSION_STATUS.ended) return;
+  if (!session) return;
   await d.put('media', {
     id: crypto.randomUUID(),
     session_id: sessionId,
