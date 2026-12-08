@@ -1,4 +1,4 @@
-// Images pasted or dropped into a comment (MAS-79, UC-49, UC-105, UC-57): above the text, three at
+// Images pasted or dropped into a comment (MAS-79, UC-49, UC-105, UC-57): after the text, three at
 // a time with ‹ ›; × removes one at once (nothing is uploaded before sending); a click opens the
 // full-screen viewer, which moves from one image to the next ("2 of 4").
 import { Hint, IconButton } from '@/components/IconButton';

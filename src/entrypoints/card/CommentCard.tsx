@@ -24,7 +24,9 @@ import {
   deleteComment,
   getComment,
   getUser,
+  getMedia,
   listCommentImages,
+  MEDIA_TYPE,
   setCommentImages,
   splitAnswer,
   updateComment,
@@ -209,9 +211,9 @@ export function CommentCard({ id }: { id: string }) {
             </span>
           )}
         </div>
-        {/* Above the text, as in the comment field: the images don't move when editing. */}
-        <SavedImages commentId={x.id} />
         <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
+        {/* After the text, as in the comment field (MAS-240); the comment's screenshot first. */}
+        <SavedImages commentId={x.id} screenshot={!answer} />
       </motion.div>
     );
 
@@ -358,9 +360,19 @@ function Reply({
   );
 }
 
-/** The images saved with a comment or an answer, above its text: shown, opened full screen. */
-function SavedImages({ commentId }: { commentId: string }) {
-  const images = useLive(() => listCommentImages(commentId), commentId).value;
+/**
+ * The media saved with a comment or an answer, after its text: shown, opened full screen. The
+ * comment's own screenshot first (`screenshot`), so the reviewer sees there is one.
+ */
+function SavedImages({ commentId, screenshot }: { commentId: string; screenshot?: boolean }) {
+  const images = useLive(
+    async () =>
+      [
+        ...(screenshot ? [await getMedia(commentId, MEDIA_TYPE.element_screenshot)] : []),
+        ...(await listCommentImages(commentId)),
+      ].filter((m) => !!m),
+    `${commentId}${screenshot ? '+shot' : ''}`,
+  ).value;
   // Every reload brings new copies of the same files: keep the first while the images are the
   // same, or each thumbnail would load again and flash.
   const ids = images?.map((m) => m.id).join() ?? '';
@@ -368,7 +380,7 @@ function SavedImages({ commentId }: { commentId: string }) {
   const files = useMemo(() => images?.map((m) => m.file) ?? [], [ids]);
   if (!files.length) return null;
   return (
-    <div className="pb-1 pl-[38px]">
+    <div className="pt-1 pl-[38px]">
       <PastedImages images={files} onViewer={onViewer} />
     </div>
   );
