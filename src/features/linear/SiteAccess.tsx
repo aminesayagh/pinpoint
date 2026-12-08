@@ -1,5 +1,6 @@
 import { CircleX } from 'lucide-react';
-import { Button, Card, Tooltip } from '@heroui/react';
+import { IconButton } from '@/components/IconButton';
+import { Button, Card } from '@heroui/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   blockedByChrome,
@@ -115,18 +116,12 @@ export function AllowedSites() {
             return (
               <li key={site} className="flex items-center justify-between gap-2 text-sm">
                 {host}
-                <Tooltip delay={300}>
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Remove access to ${host}`}
-                    onPress={() => void removeSiteAccess(site)}
-                  >
-                    <CircleX size={16} />
-                  </Button>
-                  <Tooltip.Content>Remove access to {host}</Tooltip.Content>
-                </Tooltip>
+                <IconButton
+                  label={`Remove access to ${host}`}
+                  onPress={() => void removeSiteAccess(site)}
+                >
+                  <CircleX size={16} />
+                </IconButton>
               </li>
             );
           })}

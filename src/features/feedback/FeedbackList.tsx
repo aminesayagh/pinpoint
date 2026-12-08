@@ -1,8 +1,15 @@
 import { Check, ListFilter } from 'lucide-react';
-import { Button, Card, Dropdown, Header, Label, Separator } from '@heroui/react';
-import { useEffect, useState } from 'react';
+import { IconButton } from '@/components/IconButton';
+import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
+import { useEffect, useRef, useState } from 'react';
 import { getUser, updateComment, type CommentView } from '@/lib/db';
-import type { FromPage } from '@/lib/messages';
+import {
+  REVEAL_COMMENT_KEY,
+  VIEWS_KEY,
+  type FromPage,
+  type RevealCommentRequest,
+  type View,
+} from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
 import {
@@ -10,6 +17,7 @@ import {
   pageKey,
   pageOf,
   pageTitle,
+  screenOf,
   sizeLabel,
   type GroupBy,
   type SortBy,
@@ -56,6 +64,21 @@ function usePins(items: CommentView[], tab?: Tab) {
   const user = useLive(getUser).value;
   const [answer, setAnswer] = useState<{ tab: Tab; ids: Set<string> }>();
   const [asked, ask] = useState(0);
+  // The screen size the toolkit emulates on this tab: pins are drawn for it, and again when it
+  // changes.
+  const [current, setCurrent] = useState<string>();
+  useEffect(() => {
+    if (!tab) return;
+    const read = () =>
+      void browser.storage.session.get(VIEWS_KEY).then((v) => {
+        const screen = (v[VIEWS_KEY] as Record<string, View> | undefined)?.[tab.id]?.screen;
+        setCurrent(screen && screenOf({ viewport_width: 0, viewport_height: 0, screen }));
+      });
+    read();
+    const onChanged = (changes: Record<string, unknown>) => VIEWS_KEY in changes && read();
+    browser.storage.session.onChanged.addListener(onChanged);
+    return () => browser.storage.session.onChanged.removeListener(onChanged);
+  }, [tab]);
   useEffect(() => {
     if (!tab) return;
     const here = items.filter((c) => c.element && pageOf(c) === tab.page);
@@ -66,17 +89,17 @@ function usePins(items: CommentView[], tab?: Tab) {
       n: c.sequence_number,
       selector: c.element!.selector,
       area: c.element!.area,
+      size: { width: c.element!.width, height: c.element!.height },
+      screen: screenOf(c.metadata),
       text: c.content.text.split('\n')[0],
       created_at: c.created_at,
       author,
     }));
     const check = () =>
-      browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins }).then(
+      browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins, current }).then(
         ({ found, width }: { found: boolean[]; width: number }) => {
           const ids = here
-            .filter(
-              (c, i) => !found[i] && sizeLabel(c.metadata.viewport_width) === sizeLabel(width),
-            )
+            .filter((c, i) => !found[i] && screenOf(c.metadata) === (current ?? sizeLabel(width)))
             .map((c) => c.id);
           if (live) setAnswer({ tab, ids: new Set(ids) });
         },
@@ -90,7 +113,7 @@ function usePins(items: CommentView[], tab?: Tab) {
       live = false;
       clearTimeout(later);
     };
-  }, [items, tab, asked, user]);
+  }, [items, tab, asked, user, current]);
   // The pins go only when the list closes or the tab changes. Clearing them on each change of
   // the comments closed the open card (a reply sent from it, for one).
   useEffect(() => {
@@ -101,7 +124,10 @@ function usePins(items: CommentView[], tab?: Tab) {
   // A rectangle resized on the page: saved with its comment.
   useEffect(() => {
     const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
-      if (m.type !== 'pinpoint:area' || sender.tab?.id !== tab?.id) return;
+      if (sender.tab?.id !== tab?.id) return;
+      // The page (re)loaded and its script is ready: its pins now, not at the next change.
+      if (m.type === 'pinpoint:here') return void ask((n) => n + 1);
+      if (m.type !== 'pinpoint:area') return;
       const c = items.find((i) => i.id === m.id);
       // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
       if (c?.element)
@@ -146,6 +172,30 @@ export function FeedbackList({
     setPending(c);
     void browser.tabs.update(tab?.id, { url: c.page_url }).catch(() => setPending(undefined));
   }
+
+  // A comment chosen in the toolkit's list (MAS-236): as if its row were pressed. The panel may
+  // only be opening: the request waits in session storage, 15 s at most.
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+  const ready = !!tab;
+  useEffect(() => {
+    if (!ready) return;
+    const take = async () => {
+      const stored = await browser.storage.session.get(REVEAL_COMMENT_KEY);
+      const request = stored[REVEAL_COMMENT_KEY] as RevealCommentRequest | undefined;
+      const c = request && items.find((i) => i.id === request.id);
+      if (!request || !c) return;
+      await browser.storage.session.remove(REVEAL_COMMENT_KEY);
+      if (Date.now() - request.at < 15_000) openRef.current(c);
+    };
+    void take();
+    const onChanged = (changes: Record<string, unknown>) =>
+      REVEAL_COMMENT_KEY in changes && void take();
+    browser.storage.session.onChanged.addListener(onChanged);
+    return () => browser.storage.session.onChanged.removeListener(onChanged);
+  }, [items, ready]);
 
   useEffect(() => {
     if (!pending) return;
@@ -235,9 +285,9 @@ function Arrange({
   );
   return (
     <Dropdown>
-      <Button isIconOnly size="sm" variant="ghost" aria-label="Group and sort the comments">
+      <IconButton label="Group and sort" aria-label="Group and sort the comments">
         <ListFilter size={16} />
-      </Button>
+      </IconButton>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu
           onAction={(k) => {

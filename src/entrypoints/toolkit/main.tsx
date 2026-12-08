@@ -1,0 +1,15 @@
+import '@/lib/scan'; // before React: see the file
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
+import '@/assets/tailwind.css';
+import { Toolkit } from './Toolkit';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    {/* Less motion when the reviewer's system asks for it. */}
+    <MotionConfig reducedMotion="user">
+      <Toolkit />
+    </MotionConfig>
+  </StrictMode>,
+);

@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Comment } from '../src/lib/db.ts';
-import { groupComments, pageKey, shortPage, sizeLabel } from '../src/features/feedback/organize.ts';
+import {
+  groupComments,
+  pageKey,
+  screenOf,
+  shortPage,
+  sizeLabel,
+} from '../src/features/feedback/organize.ts';
 
 let seq = 0;
 const item = (url: string, w: number, x?: number, y?: number) =>
@@ -52,4 +58,16 @@ test('a page group shows the page title, or its address when it has none', () =>
     groupComments([titled, untitled]).map((g) => g.label),
     ['Checkout', '/cart?step=2'],
   );
+});
+
+test('screenOf: the emulated size wins over the width (a site without a viewport tag)', () => {
+  const m = (viewport_width: number, screen?: 'tablet' | 'phone') => ({
+    viewport_width,
+    viewport_height: 800,
+    screen,
+  });
+  assert.equal(screenOf(m(980, 'phone')), 'Mobile');
+  assert.equal(screenOf(m(980, 'tablet')), 'Tablet');
+  assert.equal(screenOf(m(980)), 'Tablet');
+  assert.equal(screenOf(m(1440)), 'Desktop');
 });

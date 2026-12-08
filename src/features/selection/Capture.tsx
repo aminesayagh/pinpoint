@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import { IconButton } from '@/components/IconButton';
 import { Button } from '@heroui/react';
 import { fromDataUrl } from '@/features/feedback/PastedImages';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -6,10 +7,14 @@ import { createPortal } from 'react-dom';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
+  type CaptureMode,
   type ContextCommentRequest,
+  type ToBackground,
   type FromPage,
   type PageContext,
   type ToPage,
+  type View,
+  VIEWS_KEY,
 } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
 import { cropScreenshot, type ViewportRect } from './crop';
@@ -20,7 +25,7 @@ import { useRecording } from './useRecording';
 // One action in a session: Add comment = capture a part of the page (drag a rectangle), then write.
 type State =
   | { step: 'idle' }
-  | { step: 'selecting' }
+  | { step: 'selecting'; mode: CaptureMode }
   | { step: 'commenting'; context: PageContext; shot?: Shot };
 
 type Shot = Awaited<ReturnType<typeof cropShot>>;
@@ -92,6 +97,7 @@ export function Capture({
     [],
   );
 
+  const screen = useRef<View['screen']>(undefined);
   /** Saves the comment written in the box on the page. */
   const saveComment = useCallback(
     async (description: string, images: Blob[] = []) => {
@@ -106,7 +112,7 @@ export function Capture({
           element,
           page_url,
           page_title,
-          metadata: { viewport_width, viewport_height },
+          metadata: { viewport_width, viewport_height, screen: screen.current },
         },
         shot?.image_blob,
         shot?.page,
@@ -118,7 +124,7 @@ export function Capture({
     [sessionId],
   );
 
-  const addComment = useCallback(async () => {
+  const addComment = useCallback(async (mode: CaptureMode = 'area') => {
     setError(undefined);
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     try {
@@ -127,9 +133,9 @@ export function Capture({
           'Pinpoint needs access to this site. Open a website and allow it when Chrome asks.',
         );
       }
-      await toPage(tab.id, { type: 'pinpoint:select-start' });
+      await toPage(tab.id, { type: 'pinpoint:select-start', mode });
       selectingTab.current = tab.id;
-      setState({ step: 'selecting' });
+      setState({ step: 'selecting', mode });
     } catch (e) {
       setError(`Could not start selecting: ${(e as Error).message}`);
     }
@@ -144,7 +150,7 @@ export function Capture({
       if (!request || pausedRef.current || stateRef.current.step !== 'idle') return;
       await browser.storage.session.remove(CONTEXT_COMMENT_KEY);
       // Same as Add comment: the reviewer selects first, the comment comes after.
-      if (Date.now() - request.at < 15_000) void addComment();
+      if (Date.now() - request.at < 15_000) void addComment(request.mode);
     };
     void take();
     const onChanged = (changes: Record<string, unknown>) => {
@@ -164,8 +170,14 @@ export function Capture({
   // Messages from the page (element chosen, Esc) and from the keyboard shortcut.
   useEffect(() => {
     const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
-      // The background keeps the trail and the console; the comments list saves a resize.
-      if (m.type === 'pinpoint:step' || m.type === 'pinpoint:log' || m.type === 'pinpoint:area')
+      // The background keeps the trail and the console; the comments list saves a resize and
+      // sends the pins.
+      if (
+        m.type === 'pinpoint:step' ||
+        m.type === 'pinpoint:log' ||
+        m.type === 'pinpoint:area' ||
+        m.type === 'pinpoint:here'
+      )
         return;
       // Resized while writing: saved with this rectangle, and its screenshot cut again from the
       // one taken at capture (where the element stood then, plus the new offsets).
@@ -205,10 +217,21 @@ export function Capture({
             setState({ step: 'idle' });
           });
       }
+      // Only the end of a selection from here: the toolkit's frame, on the same tab, sends its own
+      // messages to the background (whoami, view, open-panel), which reach this listener too.
+      if (m.type !== 'pinpoint:selected' && m.type !== 'pinpoint:select-cancelled') return;
       if (!sender.tab?.id || sender.tab.id !== selectingTab.current) return;
       selectingTab.current = undefined;
       if (m.type === 'pinpoint:select-cancelled') return setState({ step: 'idle' });
       const { id, windowId } = sender.tab;
+      // The size the toolkit emulates on the tab, saved with the comment.
+      void browser.storage.session
+        .get(VIEWS_KEY)
+        .then(
+          (v) =>
+            (screen.current = (v[VIEWS_KEY] as Record<string, View> | undefined)?.[id]?.screen),
+        )
+        .catch(() => (screen.current = undefined));
       void (async () => {
         const failed = (e: unknown) => {
           // A failed screenshot must not cost the comment.
@@ -217,10 +240,14 @@ export function Capture({
           );
           return undefined;
         };
-        // 1. The raw screenshot, while nothing of Pinpoint is on the page.
-        const dataUrl = await browser.tabs
-          .captureVisibleTab(windowId, { format: 'png' })
-          .catch(failed);
+        // 1. The raw screenshot, while nothing of Pinpoint is on the page. A tab shown at another
+        // screen size (MAS-237) is taken as Chrome draws it for the page.
+        const emulated = (await browser.runtime
+          .sendMessage({ type: 'pinpoint:view-shot', tabId: id } satisfies ToBackground)
+          .catch(() => undefined)) as string | undefined;
+        const dataUrl =
+          emulated ??
+          (await browser.tabs.captureVisibleTab(windowId, { format: 'png' }).catch(failed));
         // 2. Right away, the comment box: it can no longer end up in the screenshot.
         await toPage(id, { type: 'pinpoint:select-stop' }).catch(() => {});
         if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) !== true) {
@@ -251,16 +278,13 @@ export function Capture({
     <>
       {addSlot &&
         createPortal(
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label="Add a comment"
+          <IconButton
+            label="Add a comment"
             isDisabled={!allowed || paused || state.step !== 'idle'}
             onPress={() => void addComment()}
           >
             <Plus size={16} />
-          </Button>,
+          </IconButton>,
           addSlot,
         )}
       {RECORDING_ENABLED &&
@@ -292,7 +316,12 @@ export function Capture({
     <section className="flex flex-col gap-2">
       {state.step === 'selecting' && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm">
-          <span>Drag over what needs a change on the page. Esc cancels.</span>
+          <span>
+            {state.mode === 'element'
+              ? 'Click the element that needs a change on the page.'
+              : 'Drag over what needs a change on the page.'}{' '}
+            Esc cancels.
+          </span>
           <Button size="sm" variant="ghost" onPress={cancel}>
             Cancel
           </Button>

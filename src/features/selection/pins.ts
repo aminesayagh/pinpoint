@@ -5,6 +5,8 @@
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Area, FromPage, Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
+import { sizeLabel } from '@/features/feedback/organize';
+import { connectFrame } from './connectFrame';
 import { addHandles, handleCss } from './resize';
 
 const SIZE = 32;
@@ -90,13 +92,15 @@ export function createPins() {
   frameEl.hidden = true;
   // Its corners resize it; saved (through the side panel) when released.
   const openPin = () => (open ? pins.find((x) => x.pin.id === open!.id) : undefined);
-  const areaOf = (p: { el: Element }, r: DOMRect): Area => {
+  // Saved in the element's size at capture, as drawn then: see boxOf.
+  const areaOf = (p: { pin: Pin; el: Element }, r: DOMRect): Area => {
     const el = p.el.getBoundingClientRect();
+    const [sx, sy] = scale(p, el);
     return {
-      x: Math.round(r.left - el.left),
-      y: Math.round(r.top - el.top),
-      width: Math.round(r.width),
-      height: Math.round(r.height),
+      x: Math.round((r.left - el.left) / sx),
+      y: Math.round((r.top - el.top) / sy),
+      width: Math.round(r.width / sx),
+      height: Math.round(r.height / sy),
     };
   };
   addHandles(
@@ -117,10 +121,22 @@ export function createPins() {
   root.append(frameEl);
 
   /** The pin's rectangle on screen now: its drawn area, or its whole element. */
+  // The rectangle was drawn on the element at its size then: when the element is now wider or
+  // taller (a resized window, another screen), the rectangle grows with it, as a share of it.
   function boxOf(p: { pin: Pin; el: Element }) {
     const r = p.el.getBoundingClientRect();
     const a = p.pin.area;
-    return a ? new DOMRect(r.left + a.x, r.top + a.y, a.width, a.height) : r;
+    if (!a) return r;
+    const [sx, sy] = scale(p, r);
+    return new DOMRect(r.left + a.x * sx, r.top + a.y * sy, a.width * sx, a.height * sy);
+  }
+  /** Now over then, for the element's width and height; 1 when unknown. */
+  function scale(p: { pin: Pin }, now: DOMRect): [number, number] {
+    const was = p.pin.size;
+    return [
+      was?.width && now.width ? now.width / was.width : 1,
+      was?.height && now.height ? now.height / was.height : 1,
+    ];
   }
 
   function onResize(id: string, area: Area) {
@@ -285,7 +301,11 @@ export function createPins() {
     const frame = document.createElement('iframe');
     frame.title = `Pinpoint comment ${p.pin.n}`;
     try {
-      frame.src = browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}`);
+      const toFrame = connectFrame(
+        frame,
+        browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}`),
+        (m) => fromCard(frame, toFrame, m),
+      );
     } catch {
       // The extension was reloaded: this copy of the script is cut off. Its pins go.
       set([]);
@@ -297,10 +317,10 @@ export function createPins() {
     frame.addEventListener('load', () => frame.focus());
   }
 
-  // From the card frame only: its height, and "close" after Esc or a delete.
-  window.addEventListener('message', (e) => {
-    if (!open || e.source !== open.frame.contentWindow) return;
-    const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
+  // From the open card's frame: its height, and "close" after Esc or a delete.
+  function fromCard(frame: HTMLIFrameElement, toFrame: (m: unknown) => void, data: unknown) {
+    if (open?.frame !== frame) return; // a card closed since
+    const m = data as { size: number } | 'close' | 'full' | 'fit';
     if (m === 'close') return close(); // the frame is gone: nothing left to size
     // The image viewer: the card's frame takes the whole window while it shows.
     if (m === 'full' || m === 'fit') {
@@ -310,21 +330,37 @@ export function createPins() {
         m === 'full' && !open.full
           ? { x: r.left, y: r.top, width: r.width }
           : { x: 0, y: 0, width: 0 };
-      open.frame.contentWindow?.postMessage({ pinpointOffset: at }, '*');
+      toFrame({ pinpointOffset: at });
       open.full = m === 'full';
       // A size measured while full counts the offset: kept for after.
     } else if (m?.size && !open.full) open.size = m.size;
     open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
     open.frame.style.width = open.full ? '100vw' : '';
-  });
+  }
   // A click elsewhere on the page closes the card; clicks inside the layer don't reach here.
   document.addEventListener('pointerdown', (e) => e.target !== layer && close(), true);
 
   /** Draws the pins; returns, for each, whether its element is on the page. */
-  function set(list: Pin[]) {
+  // A comment made at one screen size (laptop, tablet, phone) shows its pin only at that size:
+  // the page is laid out differently at another. Drawn again when the size changes.
+  // The side panel says the emulated size; otherwise the window's width does.
+  let all: Pin[] = [];
+  let emulated: string | undefined;
+  let shownAt = sizeLabel(innerWidth);
+  window.addEventListener('resize', () => {
+    if (emulated || sizeLabel(innerWidth) === shownAt) return;
+    set(all);
+  });
+
+  function set(list: Pin[], current?: string) {
+    all = list;
+    emulated = current;
+    shownAt = current ?? sizeLabel(innerWidth);
     for (const { button } of pins) button.remove();
     pins = [];
     const found = list.map((pin) => {
+      // Another size: not drawn, and not lost either.
+      if (pin.screen && pin.screen !== shownAt) return true;
       const el = find(pin.selector);
       if (!el) return false;
       const button = document.createElement('button');

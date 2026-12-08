@@ -2,6 +2,7 @@
 // never reach the page, so no site can take the focus or react to them. It sends the text to the
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
+import { toPage } from '@/lib/framePort';
 import { Button } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FromPage } from '@/lib/messages';
@@ -14,8 +15,6 @@ import {
 import { toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
 
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
-const toPage = (m: { size: number } | 'close' | 'full' | 'fit') =>
-  parent.postMessage({ pinpoint: m }, '*');
 const report = () => toPage({ size: frameHeight(PAD) });
 /**
  * Images travel to the side panel inside one message, which Chrome caps: past this together, the

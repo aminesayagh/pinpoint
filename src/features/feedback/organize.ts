@@ -79,7 +79,10 @@ const firstCommented = <T extends Comment>(items: T[], key: (c: T) => string) =>
 export const pageOf = (c: Comment) => pageKey(c.page_url ?? '');
 /** A page as the reviewer knows it: its title, or its short address when it has none. */
 export const pageTitle = (c: Comment) => c.page_title?.trim() || shortPage(pageOf(c));
-const sizeOf = (c: Comment) => sizeLabel(c.metadata.viewport_width);
+/** The screen size a comment was made at: the emulated one, or else the window's width. */
+export const screenOf = (m: Comment['metadata']) =>
+  m.screen === 'phone' ? 'Mobile' : m.screen === 'tablet' ? 'Tablet' : sizeLabel(m.viewport_width);
+const sizeOf = (c: Comment) => screenOf(c.metadata);
 
 /**
  * UC-26 to UC-30: by page (the default) or screen size, in the order they were first commented;

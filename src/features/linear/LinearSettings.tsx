@@ -1,14 +1,6 @@
 import { LogOut, Ellipsis } from 'lucide-react';
-import {
-  Button,
-  Card,
-  Description,
-  Dropdown,
-  Input,
-  Label,
-  TextField,
-  Tooltip,
-} from '@heroui/react';
+import { IconButton } from '@/components/IconButton';
+import { Button, Card, Description, Dropdown, Input, Label, TextField } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {
@@ -109,18 +101,9 @@ export function LinearSettings({
                 'Connecting to Linear…'
               )}
             </p>
-            <Tooltip delay={300}>
-              <Button
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                aria-label="Disconnect Linear"
-                onPress={() => void disconnectLinear()}
-              >
-                <LogOut size={16} />
-              </Button>
-              <Tooltip.Content>Disconnect Linear</Tooltip.Content>
-            </Tooltip>
+            <IconButton label="Disconnect Linear" onPress={() => void disconnectLinear()}>
+              <LogOut size={16} />
+            </IconButton>
           </section>
           <AllowedSites />
         </>
@@ -459,9 +442,9 @@ export function FieldValues({
               {FIELD_NAMES[r.field as Field]} · {r.item!.name}
             </span>
             <Dropdown>
-              <Button isIconOnly size="sm" variant="ghost" aria-label={`Change ${r.item!.name}`}>
+              <IconButton label={`Change ${r.item!.name}`}>
                 <Ellipsis size={16} />
-              </Button>
+              </IconButton>
               <Dropdown.Popover>
                 <Dropdown.Menu
                   onAction={(key) =>

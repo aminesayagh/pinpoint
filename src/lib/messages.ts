@@ -17,7 +17,8 @@ export interface PageContext {
 
 /** Side panel → content script. */
 export type ToPage =
-  | { type: 'pinpoint:select-start' }
+  /** `element`: a click selects a page element (MAS-235); otherwise a rectangle is drawn. */
+  | { type: 'pinpoint:select-start'; mode?: CaptureMode }
   | { type: 'pinpoint:select-stop' }
   | { type: 'pinpoint:compose' } // floating comment box next to the selected element
   | { type: 'pinpoint:compose-close' }
@@ -26,7 +27,12 @@ export type ToPage =
    * The session's comments on this page, drawn as pins (UC-74). Reply: for each, whether the page
    * still has its element, and the window width.
    */
-  | { type: 'pinpoint:pins'; pins: Pin[] }
+  | {
+      type: 'pinpoint:pins';
+      pins: Pin[];
+      /** The emulated screen size (`screenOf`), when there is one: the window's width may not say it. */
+      current?: string;
+    }
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
   | { type: 'pinpoint:reveal'; id: string };
 
@@ -37,6 +43,10 @@ export interface Pin {
   selector: string;
   /** The drawn rectangle, from the element's corner; without one, the element itself. */
   area?: Area;
+  /** The element's size when the comment was made: `area` is in it (pins.ts scales it). */
+  size?: { width: number; height: number };
+  /** The screen size the comment was made at (`screenOf`): its pin shows only at that size. */
+  screen?: string;
   /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
   text?: string;
   created_at?: string;
@@ -46,6 +56,8 @@ export interface Pin {
 
 /** Content script → side panel. */
 export type FromPage =
+  /** The page script is ready to draw pins: the side panel sends them now. */
+  | { type: 'pinpoint:here' }
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
   | { type: 'pinpoint:selected'; context: PageContext; rect: ViewportRect }
   | { type: 'pinpoint:select-cancelled' }
@@ -104,7 +116,61 @@ export function readConsoleEntry(detail: unknown): ConsoleEntry | undefined {
 export const CONTEXT_COMMENT_KEY = 'pinpoint_context_comment';
 export interface ContextCommentRequest {
   at: number;
+  /** From the toolkit's cursors; the right-click menu draws a rectangle. */
+  mode?: CaptureMode;
 }
+export type CaptureMode = 'area' | 'element';
+
+/**
+ * Toolkit → side panel, as above: a comment chosen in the toolkit's list (MAS-236). The panel
+ * opens its page if needed and its pin.
+ */
+export const REVEAL_COMMENT_KEY = 'pinpoint_reveal_comment';
+export interface RevealCommentRequest {
+  at: number;
+  id: string;
+}
+
+/** The screen sizes the toolkit emulates (MAS-237); laptop is the window as it is. */
+export const SCREENS = {
+  tablet: { width: 768, height: 1024, deviceScaleFactor: 2 },
+  phone: { width: 390, height: 844, deviceScaleFactor: 3 },
+} as const;
+export type Screen = keyof typeof SCREENS;
+/** How a tab is shown: its emulated size and color scheme (MAS-237, MAS-238). Unset: as it is. */
+export interface View {
+  screen?: Screen;
+  scheme?: 'light' | 'dark';
+  /**
+   * Set by the background: the emulated page is taller than the tab, so its bottom is out of
+   * view (the page keeps its real size); the toolkit goes to the top of the window.
+   */
+  tall?: boolean;
+}
+/** A change the toolkit asks for, on top of the tab's current view. `laptop`: no size emulated. */
+export interface ViewChange {
+  screen?: Screen | 'laptop';
+  scheme?: 'light' | 'dark';
+}
+/** The views of the tabs, by tab id, in session storage: kept by the background. */
+export const VIEWS_KEY = 'pinpoint_views';
+/** By tab id: why Chrome took the tab's view away and Pinpoint couldn't put it back. */
+export const VIEW_LOST_KEY = 'pinpoint_view_lost';
+
+/** Toolkit and side panel → background. */
+export type ToBackground =
+  /** Reply: the sender's tab ({ id, windowId }). */
+  | { type: 'pinpoint:whoami' }
+  /** Shows the sender's tab this way. Reply: an error message, or nothing. */
+  | { type: 'pinpoint:view'; change: ViewChange }
+  /** A screenshot of an emulated tab, as Chrome draws it for the page. Reply: a data URL, or nothing. */
+  | { type: 'pinpoint:view-shot'; tabId: number }
+  /**
+   * Opens the side panel in the sender's window: the toolkit's frame, on a web page, has no
+   * `sidePanel` API. Sent within the press, which Chrome counts as the user's action. Reply: an
+   * error message, or nothing.
+   */
+  | { type: 'pinpoint:open-panel' };
 
 /** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
 export type ToRecorder =

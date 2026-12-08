@@ -1,5 +1,6 @@
 import { Ellipsis } from 'lucide-react';
-import { Button, Card, Dropdown, Label, Tabs } from '@heroui/react';
+import { IconButton } from '@/components/IconButton';
+import { Card, Dropdown, Label, Tabs } from '@heroui/react';
 import { useState } from 'react';
 import {
   commentCounts,
@@ -109,14 +110,12 @@ function Group({
                     </span>
                   </button>
                   <Dropdown onOpenChange={(open) => open || setSure(undefined)}>
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="ghost"
+                    <IconButton
+                      label="More actions"
                       aria-label={`More actions for ${s.name || 'this session'}`}
                     >
                       <Ellipsis size={16} />
-                    </Button>
+                    </IconButton>
                     <Dropdown.Popover>
                       <Dropdown.Menu
                         onAction={() =>

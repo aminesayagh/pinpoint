@@ -5,6 +5,8 @@
 // instead. Emoji open in a picker of their own, under the bar, over what is below. What appears
 // after a change of state comes in smoothly (Motion), unless the reviewer's system asks for less
 // motion (MotionConfig in each frame).
+import { fromPage, toPage } from '@/lib/framePort';
+import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { EmojiPicker } from 'frimousse';
 import { AnimatePresence, motion } from 'motion/react';
@@ -33,12 +35,10 @@ export function frameHeight(pad: number) {
  */
 let viewerOpen = false;
 export function followOffset() {
-  window.addEventListener('message', (e) => {
-    if (e.source !== parent) return;
-    const o = (e.data as { pinpointOffset?: { x: number; y: number; width: number } })
-      ?.pinpointOffset;
+  fromPage((m) => {
+    const o = (m as { pinpointOffset?: { x: number; y: number; width: number } })?.pinpointOffset;
     if (!o) return;
-    // Only while this frame asked for the window: the page's own scripts post to it too.
+    // Only while this frame asked for the window: an answer may come after it closed.
     const moved = viewerOpen && (o.x || o.y);
     document.body.style.translate = moved ? `${o.x}px ${o.y}px` : '';
     // Its usual width, which the full-window frame would otherwise stretch.
@@ -49,7 +49,7 @@ export function followOffset() {
 /** The image viewer opened or closed: the frame asks the page for the whole window, or back. */
 export function viewerFrame(open: boolean) {
   viewerOpen = open;
-  parent.postMessage({ pinpoint: open ? 'full' : 'fit' }, '*');
+  toPage(open ? 'full' : 'fit');
 }
 
 /**
@@ -211,15 +211,18 @@ export function CommentField({
     </div>
   );
   const sendButton = (
-    <button
-      type="button"
-      aria-label="Save comment"
-      disabled={!text.trim()}
-      onClick={onSubmit}
-      className="grid size-[26px] flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400"
-    >
-      <ArrowUp size={14} strokeWidth={2.5} />
-    </button>
+    // Left of the button: the one-line box's frame has no room above or below it.
+    <Hint plain label="Save comment" placement="left">
+      <button
+        type="button"
+        aria-label="Save comment"
+        disabled={!text.trim()}
+        onClick={onSubmit}
+        className="grid size-[26px] flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400"
+      >
+        <ArrowUp size={14} strokeWidth={2.5} />
+      </button>
+    </Hint>
   );
 
   return (
@@ -273,25 +276,27 @@ export function CommentField({
               )}
               {variant === 'edit' ? (
                 <span className="ml-auto flex gap-1.5">
-                  <button
-                    type="button"
-                    aria-label="Cancel"
-                    title="Cancel"
-                    onClick={onCancel}
-                    className="grid size-[26px] place-items-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100"
-                  >
-                    <X size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Save"
-                    title="Save"
-                    disabled={!text.trim()}
-                    onClick={onSubmit}
-                    className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400"
-                  >
-                    <Check size={14} strokeWidth={2.5} />
-                  </button>
+                  <Hint plain label="Cancel">
+                    <button
+                      type="button"
+                      aria-label="Cancel"
+                      onClick={onCancel}
+                      className="grid size-[26px] place-items-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100"
+                    >
+                      <X size={14} />
+                    </button>
+                  </Hint>
+                  <Hint plain label="Save">
+                    <button
+                      type="button"
+                      aria-label="Save"
+                      disabled={!text.trim()}
+                      onClick={onSubmit}
+                      className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400"
+                    >
+                      <Check size={14} strokeWidth={2.5} />
+                    </button>
+                  </Hint>
                 </span>
               ) : (
                 <span className="ml-auto">{sendButton}</span>
@@ -438,17 +443,18 @@ function Tool({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={active}
-      // Keep the focus (and the caret) in the text.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onPress}
-      className={`grid size-7 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 ${active ? 'bg-slate-100' : ''}`}
-    >
-      {children}
-    </button>
+    <Hint plain label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        // Keep the focus (and the caret) in the text.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onPress}
+        className={`grid size-7 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 ${active ? 'bg-slate-100' : ''}`}
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }

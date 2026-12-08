@@ -4,9 +4,11 @@
 // picture, name and time, then the reply row. An extension frame: it reads and writes the comment
 // itself, and the side panel follows through the database's change notification. It tells the page
 // script (pins.ts) its height and when to close.
+import { toPage } from '@/lib/framePort';
+import { IconButton } from '@/components/IconButton';
 import { Ellipsis, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Button, Dropdown, Label, Tooltip } from '@heroui/react';
+import { Dropdown, Label } from '@heroui/react';
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import {
@@ -33,8 +35,6 @@ import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
-const toPage = (m: { size: number } | 'close' | 'full' | 'fit') =>
-  parent.postMessage({ pinpoint: m }, '*');
 const onViewer = viewerFrame;
 const report = () => toPage({ size: frameHeight(PAD) });
 
@@ -114,15 +114,9 @@ export function CommentCard({ id }: { id: string }) {
     >
       <div className="flex items-center justify-between">
         <h1 className="text-[15px] font-medium">Comment</h1>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          aria-label="Close"
-          onPress={() => toPage('close')}
-        >
+        <IconButton label="Close" onPress={() => toPage('close')}>
           <X size={16} />
-        </Button>
+        </IconButton>
       </div>
       <div className="flex flex-col gap-2.5">{children}</div>
     </motion.div>
@@ -144,9 +138,9 @@ export function CommentCard({ id }: { id: string }) {
 
   const menu = (of: string) => (
     <Dropdown onOpenChange={(open) => (setMenuOpen(open), open || setSure(undefined))}>
-      <Button isIconOnly size="sm" variant="ghost" aria-label="More actions">
+      <IconButton label="More actions">
         <Ellipsis size={16} />
-      </Button>
+      </IconButton>
       <Dropdown.Popover placement="bottom end" shouldFlip={false}>
         <Dropdown.Menu
           onAction={(k) => {
@@ -204,18 +198,12 @@ export function CommentCard({ id }: { id: string }) {
           {draft && (
             <span className="ml-auto flex flex-none gap-0.5">
               {answer && (
-                <Tooltip delay={300}>
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="ghost"
-                    aria-label="Make it its own issue"
-                    onPress={() => run(() => splitAnswer(x.id))}
-                  >
-                    <Split size={16} />
-                  </Button>
-                  <Tooltip.Content>Make it its own issue</Tooltip.Content>
-                </Tooltip>
+                <IconButton
+                  label="Make it its own issue"
+                  onPress={() => run(() => splitAnswer(x.id))}
+                >
+                  <Split size={16} />
+                </IconButton>
               )}
               {menu(x.id)}
             </span>

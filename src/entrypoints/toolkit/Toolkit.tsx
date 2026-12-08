@@ -1,0 +1,620 @@
+import {
+  ChevronDown,
+  Crop,
+  GripVertical,
+  Laptop,
+  MessageSquare,
+  Moon,
+  Pin,
+  Smartphone,
+  SquareDashedMousePointer,
+  Sun,
+  Tablet,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useFocusRing, useHover, useMove } from 'react-aria';
+import {
+  Button,
+  ListBox,
+  Separator,
+  ToggleButton,
+  Header,
+  ToggleButtonGroup,
+  Toolbar,
+  type Tooltip,
+} from '@heroui/react';
+import { Hint } from '@/components/IconButton';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
+import {
+  CONTEXT_COMMENT_KEY,
+  REVEAL_COMMENT_KEY,
+  VIEW_LOST_KEY,
+  VIEWS_KEY,
+  type CaptureMode,
+  type ContextCommentRequest,
+  type RevealCommentRequest,
+  type Screen,
+  type ToBackground,
+  type View,
+  type ViewChange,
+} from '@/lib/messages';
+import { fromPage, toPage } from '@/lib/framePort';
+import { useLive } from '@/lib/useLive';
+import { pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
+
+// The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
+// places it). Closed, it shows the grip and the comment count; hovering opens it, the pin keeps it
+// open. Its buttons work as the side panel's do: they open the panel when it is closed.
+
+const UI_KEY = 'pinpoint_toolkit_ui';
+/** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
+/** The toolkit's size for each of those names. */
+const SIZE_SCREEN: Record<string, Screen> = { Tablet: 'tablet', Mobile: 'phone' };
+const SCREEN_NAME: Record<string, string> = {
+  Desktop: 'Laptop',
+  Tablet: 'Tablet',
+  Mobile: 'Phone',
+};
+/**
+ * From the page: where the list opens, how wide the bar may be, whether the page is dark now (its
+ * own reading: the frame is forced to light), and whether the site has dark styles at all
+ * (undefined: it couldn't tell, some stylesheets being out of reach).
+ */
+type Layout = { up: boolean; avail?: number; dark?: boolean; darkStyles?: boolean };
+type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
+/** One motion for every change of the bar: quick, no bounce. */
+const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
+const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
+type Ui = { pinned?: boolean };
+type Tab = { id: number; windowId: number };
+
+const toBackground = (m: ToBackground) => browser.runtime.sendMessage(m);
+
+/** The side panel does the work: opened now, in the click (Chrome allows it only then). */
+/**
+ * Asks the side panel to act. It is opened first, within the press (Chrome allows it only during a
+ * user gesture); the request is written once it opens, never queued for a panel that won't come.
+ */
+async function toPanel(key: string, request: object) {
+  // Through the background: this frame, on a web page, has no `sidePanel` API.
+  const error = (await toBackground({ type: 'pinpoint:open-panel' })) as string | undefined;
+  if (error) throw new Error(error);
+  await browser.storage.session.set({ [key]: { at: Date.now(), ...request } });
+}
+
+async function inProgress() {
+  const s = (await listSessions()).find((x) => x.status === SESSION_STATUS.in_progress);
+  return { session: s, comments: s ? await listComments(s.id) : [] };
+}
+
+export function Toolkit() {
+  const live = useLive(inProgress).value;
+  const comments = live?.comments ?? [];
+  const [tab, setTab] = useState<Tab>();
+  const [view, setView] = useState<View>({});
+  const [ui, setUi] = useState<Ui>({});
+  const [hover, setHover] = useState(false);
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(closing.current), []);
+  // A tap or click elsewhere on the page takes the focus out of the frame: the bar closes (a tap
+  // that opened it has no "pointer left" to close it).
+  useEffect(() => {
+    const left = () => setHover(false);
+    window.addEventListener('blur', left);
+    return () => window.removeEventListener('blur', left);
+  }, []);
+  const [listOpen, setListOpen] = useState(false);
+  const listButton = useRef<HTMLSpanElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
+  const [lostError, setLostError] = useState<string>(); // a view Chrome took away
+  const error = commandError ?? lostError;
+  // From the page: where the list opens, and how wide the bar may be.
+  // From the page: where the list opens, and how wide the bar may be.
+  const [layout, setLayout] = useState<Layout>({ up: true });
+  // The keyboard focus inside keeps it open; a click's focus doesn't (the bar closes as usual).
+  const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
+  const open = hover || focused || !!ui.pinned || listOpen || dragging;
+  // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
+  // Opened by the bar itself, not by the frame's transparent margin around it…
+  const { hoverProps: barHover } = useHover({ onHoverStart: () => setHover(true) });
+  // …kept open while the pointer is anywhere in the frame (the list, the tooltips' room), and a
+  // moment after it left, so a pointer passing over an edge doesn't make it flicker.
+  const { hoverProps: frameHover } = useHover({
+    onHoverStart: () => clearTimeout(closing.current),
+    onHoverEnd: () => {
+      clearTimeout(closing.current);
+      closing.current = setTimeout(() => setHover(false), 300);
+    },
+  });
+  // The list closes with the bar, unless the bar stays open (pinned, or the keyboard in it).
+  if (listOpen && !hover && !focused && !ui.pinned) setListOpen(false);
+  // Tooltips toward the middle of the window, where the frame makes room for them.
+  const tip: Placement = layout.up ? 'top' : 'bottom';
+
+  // On the session's start and end only, not at every change of the database: the page script
+  // reads the site's stylesheets on "on".
+  const inSession = !!live?.session;
+  useEffect(() => toPage(inSession ? 'on' : 'off'), [inSession]);
+  // An emulated page taller than the tab: the page script puts the bar at the window's top.
+  const tall = !!view.tall;
+  useEffect(() => toPage({ top: tall }), [tall]);
+
+  useEffect(() => {
+    void toBackground({ type: 'pinpoint:whoami' }).then((t: Tab | undefined) => setTab(t));
+    void browser.storage.local.get(UI_KEY).then((v) => setUi((v[UI_KEY] as Ui) ?? {}));
+    return fromPage((m) => {
+      const layout = (m as { pinpointToolkit?: Layout })?.pinpointToolkit;
+      if (layout) setLayout(layout);
+    });
+  }, []);
+
+  // The tab's screen size and color scheme, as the background keeps them.
+  useEffect(() => {
+    if (!tab) return;
+    const read = () =>
+      void browser.storage.session.get([VIEWS_KEY, VIEW_LOST_KEY]).then((v) => {
+        setView((v[VIEWS_KEY] as Record<string, View> | undefined)?.[tab.id] ?? {});
+        // Chrome took the size or scheme away and it couldn't be put back: say why.
+        setLostError((v[VIEW_LOST_KEY] as Record<string, string> | undefined)?.[tab.id]);
+      });
+    read();
+    const onChanged = (changes: Record<string, unknown>) =>
+      (VIEWS_KEY in changes || VIEW_LOST_KEY in changes) && read();
+    browser.storage.session.onChanged.addListener(onChanged);
+    return () => browser.storage.session.onChanged.removeListener(onChanged);
+  }, [tab]);
+
+  // The frame takes the size of the bar and its list.
+  const box = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  // While the bar's layout animation runs, the frame keeps the larger size: shrinking at once,
+  // it would cut the bar still drawn at its old size.
+  const resizing = useRef(false);
+  const last = useRef({ width: 0, height: 0 });
+  const report = useRef(() => {});
+  const anchoredDown = useRef(layout.up);
+  useEffect(() => {
+    anchoredDown.current = layout.up;
+    report.current();
+  }, [layout.up]);
+  useLayoutEffect(() => {
+    report.current = () => {
+      // Layout sizes, not the drawn ones: Motion draws the animation with a transform.
+      const b = box.current!;
+      const r = bar.current!;
+      const width = resizing.current ? Math.max(last.current.width, b.offsetWidth) : b.offsetWidth;
+      const height = resizing.current
+        ? Math.max(last.current.height, b.offsetHeight)
+        : b.offsetHeight;
+      last.current = { width, height };
+      // Where the bar will be in a frame of this height: the box sits at its bottom when the bar
+      // is anchored to the window's bottom, at its top otherwise. Measured in the frame as it is
+      // now, it would pair the old frame's place with the new height, and the bar would jump.
+      const inBox = r.offsetTop - b.offsetTop;
+      const barTop = anchoredDown.current ? height - b.offsetHeight + inBox : inBox;
+      toPage({ size: { width, height, barTop, barHeight: r.offsetHeight } });
+    };
+    report.current();
+    const o = new ResizeObserver(() => report.current());
+    o.observe(box.current!);
+    return () => o.disconnect();
+  }, []);
+
+  function saveUi(next: Ui) {
+    setUi(next);
+    void browser.storage.local.set({ [UI_KEY]: next });
+  }
+
+  function panel(key: string, request: object) {
+    if (!tab) return; // the buttons wait for it
+    setError(undefined);
+    toPanel(key, request).catch((e: Error) =>
+      setError(`Could not open the side panel: ${e.message}`),
+    );
+  }
+  function capture(cursor: CaptureMode) {
+    setListOpen(false);
+    panel(CONTEXT_COMMENT_KEY, { mode: cursor } satisfies Omit<ContextCommentRequest, 'at'>);
+  }
+
+  /** Resolves once the page shows the change; false if it failed (the error is shown). */
+  function show(change: ViewChange) {
+    setError(undefined);
+    return toBackground({ type: 'pinpoint:view', change }).then(
+      (e: string | undefined) => {
+        setError(e && `Could not change the page: ${e}`);
+        return !e;
+      },
+      (e: Error) => {
+        setError(`Could not change the page: ${e.message}`);
+        return false;
+      },
+    );
+  }
+  const screen = (s?: Screen) => void show({ screen: s ?? 'laptop' });
+  // MAS-250: the chosen scheme, or the page's own (the computer's, as nothing is emulated). The
+  // choice stays explicit: "as the computer" can't be read from here while a scheme is emulated.
+  const dark = view.scheme ? view.scheme === 'dark' : !!layout.dark;
+  const toggleScheme = () => void show({ scheme: dark ? 'light' : 'dark' });
+  // A site without dark styles looks the same either way: the button would do nothing.
+  const noDarkMode = layout.darkStyles === false && !dark;
+
+  // The grip. The pointer: total distance from where the drag started, in screen pixels, since
+  // the frame moves with the bar (frame coordinates, as React Aria's useMove measures them, would
+  // shift under the pointer). Pointer capture keeps the events coming past the frame's edge.
+  const drag = useRef<{ id: number; x: number; y: number }>(undefined);
+  const pointer = {
+    onPointerDown(e: React.PointerEvent) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { id: e.pointerId, x: e.screenX, y: e.screenY };
+      setDragging(true);
+      toPage({ drag: 'start' });
+    },
+    onPointerMove(e: React.PointerEvent) {
+      const d = drag.current;
+      if (d?.id === e.pointerId) toPage({ drag: { dx: e.screenX - d.x, dy: e.screenY - d.y } });
+    },
+    // Up, cancelled or capture lost: ended once.
+    onLostPointerCapture() {
+      if (!drag.current) return;
+      drag.current = undefined;
+      setDragging(false);
+      toPage({ drag: 'end' });
+    },
+  };
+  // The arrow keys, once the grip has the focus: React Aria's useMove (Shift for bigger steps).
+  const keys = useRef({ x: 0, y: 0 });
+  const { moveProps } = useMove({
+    onMoveStart() {
+      keys.current = { x: 0, y: 0 };
+      toPage({ drag: 'start' });
+    },
+    onMove(e) {
+      const step = e.shiftKey ? 50 : 10;
+      keys.current = { x: keys.current.x + e.deltaX * step, y: keys.current.y + e.deltaY * step };
+      toPage({ drag: { dx: keys.current.x, dy: keys.current.y } });
+    },
+    onMoveEnd: () => toPage({ drag: 'end' }),
+  });
+
+  // The session's comments by the screen size they were made at, in the order sizes first appear.
+  const screens = [...Map.groupBy(comments, (c) => screenOf(c.metadata)).entries()];
+  const row = (c: (typeof comments)[number]) => (
+    <ListBox.Item
+      key={c.id}
+      id={c.id}
+      textValue={c.content.text}
+      className="flex-col items-start gap-0 rounded-lg py-1"
+    >
+      <span className="w-full truncate text-sm">
+        {c.sequence_number} · {c.content.text.split('\n')[0]}
+      </span>
+      <span className="w-full truncate text-xs text-muted">{pageTitle(c)}</span>
+    </ListBox.Item>
+  );
+
+  // The list grows out of the bar, from its side.
+  const list = (
+    <AnimatePresence>
+      {listOpen && (
+        <motion.div
+          key="list"
+          initial={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
+          animate={{ opacity: 1, height: 'auto', y: 0 }}
+          exit={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
+          transition={SPRING}
+          className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+        >
+          {comments.length === 0 ? (
+            <p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>
+          ) : (
+            <ListBox
+              aria-label="The session's comments"
+              className="max-h-72 overflow-y-auto"
+              onAction={(id) => {
+                setListOpen(false);
+                const reveal = () =>
+                  panel(REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
+                    RevealCommentRequest,
+                    'at'
+                  >);
+                // A comment made at another screen size has its pin only at that size: the page
+                // switches to it first.
+                const c = comments.find((x) => x.id === id);
+                const at = c && screenOf(c.metadata);
+                const now = view.screen
+                  ? screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen })
+                  : layout.avail && sizeLabel(layout.avail);
+                if (!at || !now || now === at) return reveal();
+                void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && reveal());
+              }}
+            >
+              {/* Comments at more than one screen size: a section per size, so the reviewer knows
+                  which ones the page at its current size shows. One size only: no heading. */}
+              {screens.length > 1
+                ? screens.map(([size, items]) => (
+                    <ListBox.Section key={size} id={size}>
+                      <Header className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted">
+                        {SCREEN_NAME[size] ?? size}
+                      </Header>
+                      {items.map(row)}
+                    </ListBox.Section>
+                  ))
+                : comments.map(row)}
+            </ListBox>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  return (
+    // The whole frame. The bar keeps its place in it, centered and on the side it is anchored to
+    // (the window's edge it is nearer): the frame keeps its larger size while the bar shrinks, and
+    // grows after the bar does, so a box at the frame's corner would jump.
+    <div className={`flex h-dvh w-full justify-center ${layout.up ? 'items-end' : 'items-start'}`}>
+      <div
+        ref={box}
+        // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
+        // the side where the window has room (the list's side): the tooltip, its gap and its shadow.
+        className={`flex w-max flex-col items-center gap-1 px-2 py-4 ${open ? (layout.up ? 'pt-16' : 'pb-16') : ''}`}
+        style={{ maxWidth: layout.avail }}
+        {...frameHover}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          if (listOpen) {
+            setListOpen(false);
+            listButton.current?.querySelector('button')?.focus(); // back to the button that opened it
+          } else {
+            setHover(false);
+            (document.activeElement as HTMLElement | null)?.blur();
+          }
+        }}
+        {...focusWithinProps}
+      >
+        {layout.up && list}
+        {/* Opening and closing, the bar takes its new size at once (and the frame with it), and
+          Motion's layout animation draws the change from the old size. Radius and shadow in
+          `style`, where Motion keeps them from stretching. */}
+        <motion.div
+          ref={bar}
+          layout
+          transition={SPRING}
+          onLayoutAnimationStart={() => (resizing.current = true)}
+          onLayoutAnimationComplete={() => {
+            resizing.current = false;
+            report.current();
+          }}
+          className="border border-default bg-surface"
+          style={{ borderRadius: 12, boxShadow: SHADOW }}
+        >
+          <div {...barHover} className="flex items-center pl-1">
+            {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. Outside
+                  the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
+                  they move the bar. */}
+            <Hint label="Move the toolkit" plain placement={tip}>
+              <button
+                type="button"
+                aria-label="Move the toolkit"
+                className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
+                {...pointer}
+                onKeyDown={moveProps.onKeyDown}
+              >
+                <GripVertical size={16} />
+              </button>
+            </Hint>
+            <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
+              {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
+              {/* MAS-247: the closed bar's count is a button, for the keyboard and for a tap: it
+                  opens the bar, which then stays open while the focus is in it. */}
+              {!open && (
+                <motion.div
+                  key="count"
+                  layout="position"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={SPRING}
+                >
+                  <Hint label="Open the toolkit" placement={tip}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg px-1.5"
+                      aria-label={`Open the toolkit, ${comments.length} comment${comments.length === 1 ? '' : 's'}`}
+                      aria-expanded={false}
+                      onPress={() => setHover(true)}
+                    >
+                      <MessageSquare size={16} className="shrink-0" />
+                      <span className="tabular-nums">{comments.length}</span>
+                    </Button>
+                  </Hint>
+                </motion.div>
+              )}
+              {open && (
+                <motion.div
+                  key="tools"
+                  layout="position"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={SPRING}
+                  className="flex items-center gap-0.5 whitespace-nowrap"
+                >
+                  {/* The two ways to start a comment (UC-141): each starts the capture at once,
+                      during which the bar is hidden; Esc leaves it. */}
+                  <Hint label="Draw over what needs a change" placement={tip}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label="Draw over what needs a change"
+                      isDisabled={!tab}
+                      onPress={() => capture('area')}
+                    >
+                      <Crop size={16} />
+                    </Button>
+                  </Hint>
+                  <Hint label="Select a page element" placement={tip}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label="Select a page element"
+                      isDisabled={!tab}
+                      onPress={() => capture('element')}
+                    >
+                      <SquareDashedMousePointer size={16} />
+                    </Button>
+                  </Hint>
+                  <Separator orientation="vertical" className="h-5" />
+                  <ToggleButtonGroup
+                    aria-label="Screen size"
+                    isDetached
+                    size="sm"
+                    selectionMode="single"
+                    disallowEmptySelection
+                    selectedKeys={[view.screen ?? 'laptop']}
+                    className="gap-1"
+                  >
+                    <Tool
+                      id="laptop"
+                      label="Laptop size"
+                      tip={tip}
+                      onPress={() => screen(undefined)}
+                    >
+                      <Laptop size={16} />
+                    </Tool>
+                    <Tool
+                      id="tablet"
+                      label="Tablet size (768 × 1024)"
+                      tip={tip}
+                      onPress={() => screen('tablet')}
+                    >
+                      <Tablet size={16} />
+                    </Tool>
+                    <Tool
+                      id="phone"
+                      label="Phone size (390 × 844)"
+                      tip={tip}
+                      onPress={() => screen('phone')}
+                    >
+                      <Smartphone size={16} />
+                    </Tool>
+                  </ToggleButtonGroup>
+                  <Separator orientation="vertical" className="h-5" />
+                  <Hint
+                    label={
+                      noDarkMode
+                        ? 'This site has no dark mode'
+                        : dark
+                          ? 'Back to light'
+                          : 'Dark mode'
+                    }
+                    placement={tip}
+                  >
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label={dark ? 'Back to light' : 'Dark mode'}
+                      isDisabled={noDarkMode}
+                      onPress={toggleScheme}
+                    >
+                      {dark ? <Sun size={16} /> : <Moon size={16} />}
+                    </Button>
+                  </Hint>
+                  <Separator orientation="vertical" className="h-5" />
+                  <span ref={listButton} className="contents">
+                    <Tool
+                      label="The session's comments"
+                      tip={tip}
+                      isSelected={listOpen}
+                      onChange={setListOpen}
+                      wide
+                    >
+                      <MessageSquare size={16} />
+                      <span className="tabular-nums">{comments.length}</span>
+                      <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+                    </Tool>
+                  </span>
+                  <Separator orientation="vertical" className="h-5" />
+                  <Tool
+                    label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
+                    tip={tip}
+                    isSelected={!!ui.pinned}
+                    onChange={(pinned) => saveUi({ ...ui, pinned })}
+                  >
+                    <Pin size={16} />
+                  </Tool>
+                </motion.div>
+              )}
+            </Toolbar>
+          </div>
+        </motion.div>
+        {!layout.up && list}
+        {error && open && (
+          <p
+            role="alert"
+            className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
+          >
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** HeroUI's chosen look in the board's black (its foreground), with the panel's small rounding. */
+const CHOSEN =
+  // `!`: a detached group gives its buttons HeroUI's pill rounding.
+  'rounded-lg! [--toggle-button-bg-selected:var(--foreground)] ' +
+  '[--toggle-button-bg-selected-hover:var(--foreground)] ' +
+  '[--toggle-button-bg-selected-pressed:var(--foreground)] ' +
+  '[--toggle-button-fg-selected:var(--background)]';
+
+/** A tool of the bar, with its tooltip: in a group (`id`), or on its own (`isSelected`). */
+function Tool({
+  id,
+  label,
+  tip,
+  wide,
+  children,
+  ...props
+}: {
+  id?: string;
+  label: string;
+  tip: Placement;
+  wide?: boolean;
+  children: ReactNode;
+  isSelected?: boolean;
+  onChange?: (selected: boolean) => void;
+  onPress?: () => void;
+}) {
+  return (
+    <Hint label={label} placement={tip}>
+      <ToggleButton
+        id={id}
+        isIconOnly={!wide}
+        size="sm"
+        variant="ghost"
+        aria-label={label}
+        className={CHOSEN}
+        {...props}
+      >
+        {children}
+      </ToggleButton>
+    </Hint>
+  );
+}

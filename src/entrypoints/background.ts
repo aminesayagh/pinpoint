@@ -18,7 +18,14 @@ import {
   LOG_LEVEL,
   SESSION_STATUS,
 } from '@/lib/db';
-import type { FromPage, FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
+import type {
+  FromPage,
+  FromRecorder,
+  RecorderState,
+  ToBackground,
+  ToRecorder,
+} from '@/lib/messages';
+import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
 const MENU = 'pinpoint-comment';
@@ -30,12 +37,13 @@ const inProgress = async () =>
 // counts: this item always can, where the record button of the panel may not.
 const MENU_RECORD = 'pinpoint-record';
 const syncMenu = async () => {
-  const session = await inProgress().catch(() => false);
+  const session = await inProgress().catch(() => true); // unsure: keep things as they are
   // Not created yet, on the first run: onInstalled creates them, then syncs.
   await browser.contextMenus.update(MENU, { title: menuTitle(session) }).catch(() => {});
   await browser.contextMenus
     .update(MENU_RECORD, { visible: RECORDING_ENABLED && session })
     .catch(() => {});
+  return session;
 };
 
 type TabLike = { id?: number; windowId: number; url?: string };
@@ -80,6 +88,32 @@ function commentOrStart(tab: TabLike) {
 }
 
 export default defineBackground(() => {
+  // The toolkit on the page (MAS-232): its tab, and the tab's screen size and color scheme.
+  watchViews();
+  browser.runtime.onMessage.addListener((m: ToBackground, sender, reply) => {
+    const tab = sender.tab;
+    if (m.type === 'pinpoint:whoami')
+      return void reply(tab && { id: tab.id, windowId: tab.windowId });
+    if (m.type === 'pinpoint:view' && tab?.id) {
+      void changeView(tab.id, m.change).then(
+        () => reply(),
+        (e: Error) => reply(e.message),
+      );
+      return true;
+    }
+    if (m.type === 'pinpoint:open-panel') {
+      if (!tab?.windowId) return void reply('no window');
+      void browser.sidePanel.open({ windowId: tab.windowId }).then(
+        () => reply(),
+        (e: Error) => reply(e.message),
+      );
+      return true;
+    }
+    if (m.type === 'pinpoint:view-shot') {
+      void viewShot(m.tabId).then(reply, () => reply());
+      return true;
+    }
+  });
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   browser.runtime.onMessage.addListener((m: FromPage) => {
     if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
@@ -145,7 +179,12 @@ export default defineBackground(() => {
   // The menu says what it will do: comment while a session is in progress, start one otherwise.
   void syncMenu();
   browser.storage.session.onChanged.addListener((changes) => {
-    if (changes[DB_CHANGED]) void syncMenu();
+    if (!changes[DB_CHANGED]) return;
+    // The session ended or was left: its toolkit is gone, and with it the way back from a
+    // phone size or dark mode.
+    void syncMenu()
+      .then((yes) => (yes ? undefined : clearViews()))
+      .catch(() => {});
   });
 
   // Right-click › Pinpoint: see commentOrStart. Record this tab: see MENU_RECORD.

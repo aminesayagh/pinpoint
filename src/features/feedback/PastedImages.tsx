@@ -1,8 +1,8 @@
 // Images pasted or dropped into a comment (MAS-79, UC-49, UC-105, UC-57): above the text, three at
 // a time with ‹ ›; × removes one at once (nothing is uploaded before sending); a click opens the
 // full-screen viewer, which moves from one image to the next ("2 of 4").
+import { Hint, IconButton } from '@/components/IconButton';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { Button } from '@heroui/react';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -110,16 +110,13 @@ export function PastedImages({
   return (
     <div className="flex items-center gap-1">
       {images.length > SHOWN && (
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          aria-label="Previous images"
+        <IconButton
+          label="Previous images"
           isDisabled={start === 0}
           onPress={() => setFirst(start - 1)}
         >
           <ChevronLeft size={16} />
-        </Button>
+        </IconButton>
       )}
       <ul className="flex gap-1.5" aria-label="Pasted images">
         {urls.slice(start, start + SHOWN).map((url, k) => {
@@ -135,30 +132,29 @@ export function PastedImages({
                 <img src={url} alt="" className="size-full object-cover" />
               </button>
               {onRemove && (
-                <button
-                  type="button"
-                  aria-label={`Remove image ${i + 1}`}
-                  className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
-                  onClick={() => onRemove(i)}
-                >
-                  <X size={12} />
-                </button>
+                <Hint plain label="Remove image">
+                  <button
+                    type="button"
+                    aria-label={`Remove image ${i + 1}`}
+                    className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
+                    onClick={() => onRemove(i)}
+                  >
+                    <X size={12} />
+                  </button>
+                </Hint>
               )}
             </li>
           );
         })}
       </ul>
       {images.length > SHOWN && (
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          aria-label="Next images"
+        <IconButton
+          label="Next images"
           isDisabled={start + SHOWN >= images.length}
           onPress={() => setFirst(start + 1)}
         >
           <ChevronRight size={16} />
-        </Button>
+        </IconButton>
       )}
       <dialog
         ref={viewer}
@@ -178,7 +174,12 @@ export function PastedImages({
         {open !== undefined && (
           <>
             {images.length > 1 && (
-              <button type="button" aria-label="Previous image" onClick={() => show(open - 1)}>
+              <button
+                type="button"
+                aria-label="Previous image"
+                title="Previous image"
+                onClick={() => show(open - 1)}
+              >
                 <ChevronLeft size={28} />
               </button>
             )}
@@ -193,7 +194,12 @@ export function PastedImages({
               </figcaption>
             </figure>
             {images.length > 1 && (
-              <button type="button" aria-label="Next image" onClick={() => show(open + 1)}>
+              <button
+                type="button"
+                aria-label="Next image"
+                title="Next image"
+                onClick={() => show(open + 1)}
+              >
                 <ChevronRight size={28} />
               </button>
             )}
