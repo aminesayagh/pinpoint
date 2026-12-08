@@ -18,7 +18,14 @@ import {
   LOG_LEVEL,
   SESSION_STATUS,
 } from '@/lib/db';
-import type { FromPage, FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
+import type {
+  FromPage,
+  FromRecorder,
+  RecorderState,
+  ToBackground,
+  ToRecorder,
+} from '@/lib/messages';
+import { setView, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
 const MENU = 'pinpoint-comment';
@@ -80,6 +87,24 @@ function commentOrStart(tab: TabLike) {
 }
 
 export default defineBackground(() => {
+  // The toolkit on the page (MAS-232): its tab, and the tab's screen size and color scheme.
+  watchViews();
+  browser.runtime.onMessage.addListener((m: ToBackground, sender, reply) => {
+    const tab = sender.tab;
+    if (m.type === 'pinpoint:whoami')
+      return void reply(tab && { id: tab.id, windowId: tab.windowId });
+    if (m.type === 'pinpoint:view' && tab?.id) {
+      void setView(tab.id, m.view).then(
+        () => reply(),
+        (e: Error) => reply(e.message),
+      );
+      return true;
+    }
+    if (m.type === 'pinpoint:view-shot') {
+      void viewShot(m.tabId).then(reply, () => reply());
+      return true;
+    }
+  });
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   browser.runtime.onMessage.addListener((m: FromPage) => {
     if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});

@@ -7,7 +7,9 @@ import { createPortal } from 'react-dom';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
+  type CaptureMode,
   type ContextCommentRequest,
+  type ToBackground,
   type FromPage,
   type PageContext,
   type ToPage,
@@ -21,7 +23,7 @@ import { useRecording } from './useRecording';
 // One action in a session: Add comment = capture a part of the page (drag a rectangle), then write.
 type State =
   | { step: 'idle' }
-  | { step: 'selecting' }
+  | { step: 'selecting'; mode: CaptureMode }
   | { step: 'commenting'; context: PageContext; shot?: Shot };
 
 type Shot = Awaited<ReturnType<typeof cropShot>>;
@@ -119,7 +121,7 @@ export function Capture({
     [sessionId],
   );
 
-  const addComment = useCallback(async () => {
+  const addComment = useCallback(async (mode: CaptureMode = 'area') => {
     setError(undefined);
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     try {
@@ -128,9 +130,9 @@ export function Capture({
           'Pinpoint needs access to this site. Open a website and allow it when Chrome asks.',
         );
       }
-      await toPage(tab.id, { type: 'pinpoint:select-start' });
+      await toPage(tab.id, { type: 'pinpoint:select-start', mode });
       selectingTab.current = tab.id;
-      setState({ step: 'selecting' });
+      setState({ step: 'selecting', mode });
     } catch (e) {
       setError(`Could not start selecting: ${(e as Error).message}`);
     }
@@ -145,7 +147,7 @@ export function Capture({
       if (!request || pausedRef.current || stateRef.current.step !== 'idle') return;
       await browser.storage.session.remove(CONTEXT_COMMENT_KEY);
       // Same as Add comment: the reviewer selects first, the comment comes after.
-      if (Date.now() - request.at < 15_000) void addComment();
+      if (Date.now() - request.at < 15_000) void addComment(request.mode);
     };
     void take();
     const onChanged = (changes: Record<string, unknown>) => {
@@ -218,10 +220,14 @@ export function Capture({
           );
           return undefined;
         };
-        // 1. The raw screenshot, while nothing of Pinpoint is on the page.
-        const dataUrl = await browser.tabs
-          .captureVisibleTab(windowId, { format: 'png' })
-          .catch(failed);
+        // 1. The raw screenshot, while nothing of Pinpoint is on the page. A tab shown at another
+        // screen size (MAS-237) is taken as Chrome draws it for the page.
+        const emulated = (await browser.runtime
+          .sendMessage({ type: 'pinpoint:view-shot', tabId: id } satisfies ToBackground)
+          .catch(() => undefined)) as string | undefined;
+        const dataUrl =
+          emulated ??
+          (await browser.tabs.captureVisibleTab(windowId, { format: 'png' }).catch(failed));
         // 2. Right away, the comment box: it can no longer end up in the screenshot.
         await toPage(id, { type: 'pinpoint:select-stop' }).catch(() => {});
         if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) !== true) {
@@ -290,7 +296,12 @@ export function Capture({
     <section className="flex flex-col gap-2">
       {state.step === 'selecting' && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm">
-          <span>Drag over what needs a change on the page. Esc cancels.</span>
+          <span>
+            {state.mode === 'element'
+              ? 'Click the element that needs a change on the page.'
+              : 'Drag over what needs a change on the page.'}{' '}
+            Esc cancels.
+          </span>
           <Button size="sm" variant="ghost" onPress={cancel}>
             Cancel
           </Button>

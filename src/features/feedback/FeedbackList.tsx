@@ -1,9 +1,9 @@
 import { Check, ListFilter } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getUser, updateComment, type CommentView } from '@/lib/db';
-import type { FromPage } from '@/lib/messages';
+import { REVEAL_COMMENT_KEY, type FromPage, type RevealCommentRequest } from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
 import {
@@ -147,6 +147,30 @@ export function FeedbackList({
     setPending(c);
     void browser.tabs.update(tab?.id, { url: c.page_url }).catch(() => setPending(undefined));
   }
+
+  // A comment chosen in the toolkit's list (MAS-236): as if its row were pressed. The panel may
+  // only be opening: the request waits in session storage, 15 s at most.
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+  const ready = !!tab;
+  useEffect(() => {
+    if (!ready) return;
+    const take = async () => {
+      const stored = await browser.storage.session.get(REVEAL_COMMENT_KEY);
+      const request = stored[REVEAL_COMMENT_KEY] as RevealCommentRequest | undefined;
+      const c = request && items.find((i) => i.id === request.id);
+      if (!request || !c) return;
+      await browser.storage.session.remove(REVEAL_COMMENT_KEY);
+      if (Date.now() - request.at < 15_000) openRef.current(c);
+    };
+    void take();
+    const onChanged = (changes: Record<string, unknown>) =>
+      REVEAL_COMMENT_KEY in changes && void take();
+    browser.storage.session.onChanged.addListener(onChanged);
+    return () => browser.storage.session.onChanged.removeListener(onChanged);
+  }, [items, ready]);
 
   useEffect(() => {
     if (!pending) return;

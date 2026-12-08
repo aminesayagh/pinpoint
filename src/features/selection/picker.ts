@@ -2,10 +2,11 @@
 // rectangle over what needs a change, and the screenshot is that rectangle. Nothing about the
 // page's elements shows: that's the developer's concern, not the reviewer's. Behind the scenes,
 // the smallest element around the rectangle is recorded for the developer and anchors the pin.
-// A click without a drag takes the element under the pointer.
+// A click without a drag takes the element under the pointer. The toolkit's element cursor
+// (MAS-235) only clicks: the element under the pointer is outlined, and a click takes it.
 // While active, a transparent layer covers the page, so the site receives none of these clicks.
 // The layer is a popover (top layer), placed inside an open modal dialog when there is one.
-import type { FromPage } from '@/lib/messages';
+import type { CaptureMode, FromPage } from '@/lib/messages';
 import { pageContext } from './context';
 import type { ViewportRect } from './crop';
 
@@ -38,8 +39,9 @@ export function createPicker(send: (m: FromPage) => void) {
     return document.body;
   }
 
-  function start() {
+  function start(mode: CaptureMode = 'area') {
     stop();
+    const pick = mode === 'element';
     const layer = document.createElement('pinpoint-overlay');
     host = layer;
     layer.setAttribute('popover', 'manual');
@@ -60,7 +62,7 @@ export function createPicker(send: (m: FromPage) => void) {
                 padding: 6px 10px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
       </style>
       <div class="drag"></div>
-      <div class="hint">Drag over what needs a change · Esc cancels</div>`;
+      <div class="hint">${pick ? 'Click the element that needs a change' : 'Drag over what needs a change'} · Esc cancels</div>`;
     const drag = root.querySelector<HTMLElement>('.drag')!;
     // An open modal dialog makes everything outside it inert: the layer goes inside the topmost one.
     const modal = [...document.querySelectorAll(':modal')].at(-1);
@@ -93,6 +95,14 @@ export function createPicker(send: (m: FromPage) => void) {
       dragging = false;
     });
     layer.addEventListener('pointermove', (e) => {
+      if (pick) {
+        // The element a click would take, outlined; the rest of the page dims around it.
+        const el = elementAt(e.clientX, e.clientY);
+        layer.classList.toggle('dragging', !!el);
+        if (!el) return void (drag.style.display = 'none');
+        const r = el.getBoundingClientRect();
+        return place(drag, { x: r.left, y: r.top, width: r.width, height: r.height });
+      }
       if (!origin) return;
       const box = boxTo(e);
       dragging ||= box.width >= DRAG_MIN || box.height >= DRAG_MIN;
@@ -101,7 +111,7 @@ export function createPicker(send: (m: FromPage) => void) {
     });
     layer.addEventListener('pointerup', (e) => {
       if (!origin) return;
-      const box = dragging ? boxTo(e) : undefined;
+      const box = dragging && !pick ? boxTo(e) : undefined;
       const el = box ? enclosing(box) : elementAt(e.clientX, e.clientY);
       origin = undefined;
       drag.style.display = 'none';

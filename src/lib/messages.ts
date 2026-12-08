@@ -17,7 +17,8 @@ export interface PageContext {
 
 /** Side panel → content script. */
 export type ToPage =
-  | { type: 'pinpoint:select-start' }
+  /** `element`: a click selects a page element (MAS-235); otherwise a rectangle is drawn. */
+  | { type: 'pinpoint:select-start'; mode?: CaptureMode }
   | { type: 'pinpoint:select-stop' }
   | { type: 'pinpoint:compose' } // floating comment box next to the selected element
   | { type: 'pinpoint:compose-close' }
@@ -104,7 +105,43 @@ export function readConsoleEntry(detail: unknown): ConsoleEntry | undefined {
 export const CONTEXT_COMMENT_KEY = 'pinpoint_context_comment';
 export interface ContextCommentRequest {
   at: number;
+  /** From the toolkit's cursors; the right-click menu draws a rectangle. */
+  mode?: CaptureMode;
 }
+export type CaptureMode = 'area' | 'element';
+
+/**
+ * Toolkit → side panel, as above: a comment chosen in the toolkit's list (MAS-236). The panel
+ * opens its page if needed and its pin.
+ */
+export const REVEAL_COMMENT_KEY = 'pinpoint_reveal_comment';
+export interface RevealCommentRequest {
+  at: number;
+  id: string;
+}
+
+/** The screen sizes the toolkit emulates (MAS-237); laptop is the window as it is. */
+export const SCREENS = {
+  tablet: { width: 768, height: 1024, deviceScaleFactor: 2 },
+  phone: { width: 390, height: 844, deviceScaleFactor: 3 },
+} as const;
+export type Screen = keyof typeof SCREENS;
+/** How a tab is shown: its emulated size and color scheme (MAS-237, MAS-238). Unset: as it is. */
+export interface View {
+  screen?: Screen;
+  scheme?: 'light' | 'dark';
+}
+/** The views of the tabs, by tab id, in session storage: kept by the background. */
+export const VIEWS_KEY = 'pinpoint_views';
+
+/** Toolkit and side panel → background. */
+export type ToBackground =
+  /** Reply: the sender's tab ({ id, windowId }). */
+  | { type: 'pinpoint:whoami' }
+  /** Shows the sender's tab this way. Reply: an error message, or nothing. */
+  | { type: 'pinpoint:view'; view: View }
+  /** A screenshot of an emulated tab, as Chrome draws it for the page. Reply: a data URL, or nothing. */
+  | { type: 'pinpoint:view-shot'; tabId: number };
 
 /** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
 export type ToRecorder =

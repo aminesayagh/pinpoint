@@ -32,6 +32,8 @@ export default defineConfig({
       // Recording the session's tab (MAS-76): its stream, recorded in an offscreen document.
       'tabCapture',
       'offscreen',
+      // The toolkit's screen sizes and dark mode (MAS-237, MAS-238): the reviewed tab is emulated.
+      'debugger',
     ],
     // Linear API, and the storage host Linear signs screenshot uploads for.
     host_permissions: ['https://api.linear.app/*', 'https://storage.googleapis.com/*'],
@@ -42,7 +44,11 @@ export default defineConfig({
     // The floating comment box is an extension frame on the reviewed page (composer.ts).
     // use_dynamic_url: sites cannot probe a fixed URL to detect Pinpoint.
     web_accessible_resources: [
-      { resources: ['composer.html', 'card.html'], matches: ['<all_urls>'], use_dynamic_url: true },
+      {
+        resources: ['composer.html', 'card.html', 'toolkit.html'],
+        matches: ['<all_urls>'],
+        use_dynamic_url: true,
+      },
     ],
     commands: {
       'select-element': {

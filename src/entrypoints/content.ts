@@ -1,6 +1,7 @@
 import { createComposer } from '@/features/selection/composer';
 import { createPicker } from '@/features/selection/picker';
 import { createPins } from '@/features/selection/pins';
+import { createToolkit } from '@/features/selection/toolkit';
 import { recordTrail } from '@/features/selection/trail';
 import {
   CONSOLE_EVENT,
@@ -20,6 +21,7 @@ export default defineContentScript({
 
     const pins = createPins();
     const composer = createComposer(); // before any call that may shut this script down
+    const toolkit = createToolkit();
     // Reloading or updating the extension cuts this copy of the script off from it: every call
     // to the extension then throws "Extension context invalidated". It stops instead, and takes
     // its pins and boxes off the page; the new copy is injected on the next load.
@@ -31,6 +33,7 @@ export default defineContentScript({
       document.removeEventListener('pointerdown', check, true);
       picker.stop();
       composer.close();
+      toolkit.remove();
       pins.set([]);
     };
     const check = () => {
@@ -49,7 +52,10 @@ export default defineContentScript({
     document.addEventListener('pointerdown', check, true);
 
     const send = (m: FromPage) => {
-      if (m.type === 'pinpoint:select-cancelled') pins.hide(false);
+      if (m.type === 'pinpoint:select-cancelled') {
+        pins.hide(false);
+        toolkit.hide(false);
+      }
       toExtension(m);
     };
     const picker = createPicker(send);
@@ -70,11 +76,13 @@ export default defineContentScript({
       // which is after the screenshot.
       if (m.type === 'pinpoint:select-start') {
         pins.hide(true);
-        picker.start();
+        toolkit.hide(true); // out of the screenshot too
+        picker.start(m.mode);
       }
       if (m.type === 'pinpoint:select-stop') {
         picker.stop();
         pins.hide(false);
+        toolkit.hide(false);
       }
       if (m.type === 'pinpoint:compose') {
         pins.hide(false);

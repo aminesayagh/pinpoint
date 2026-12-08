@@ -1,0 +1,104 @@
+// The toolkit (MAS-232): a bar floating on the reviewed page while a session is in progress. Like
+// the comment box, it is an extension frame (entrypoints/toolkit), which reads the session itself;
+// this script only places the frame. At first it sits at the bottom center of the window; its grip
+// moves it, and it stays where it was dropped, inside the window, on every page.
+
+const KEY = 'pinpoint_toolkit_place';
+
+type Place = { dx: number; dy: number }; // from the window's bottom center to the bar's
+type Size = { width: number; height: number; barTop: number; barHeight: number };
+type FromFrame =
+  { size: Size } | 'on' | 'off' | { drag: 'start' | 'end' | { dx: number; dy: number } };
+
+export function createToolkit() {
+  let place: Place = { dx: 0, dy: 16 };
+  let size: Size | undefined;
+  let on = false; // a session is in progress
+  let hidden = false; // during a capture, out of the screenshot
+  let dragFrom: Place | undefined;
+  let told = ''; // what the frame was last told: where its list opens, and the room it has
+  let shown = place;
+
+  const layer = document.createElement('pinpoint-toolkit');
+  layer.setAttribute('popover', 'manual');
+  layer.style.cssText =
+    'position:fixed;inset:auto;top:0;left:0;width:0;height:0;margin:0;border:0;padding:0;' +
+    'background:transparent;overflow:visible;z-index:2147483645;';
+  const root = layer.attachShadow({ mode: 'closed' });
+  const frame = document.createElement('iframe');
+  frame.title = 'Pinpoint toolkit';
+  frame.setAttribute('allowtransparency', 'true');
+  frame.style.cssText =
+    'position:fixed;width:0;height:0;border:0;margin:0;padding:0;background:transparent;' +
+    'color-scheme:light;';
+  root.append(frame);
+  frame.src = browser.runtime.getURL('/toolkit.html');
+
+  /** The bar's center and bottom in the window, kept inside it. */
+  function draw() {
+    layer.style.display = on && !hidden && size ? '' : 'none';
+    if (!size) return;
+    const w = document.documentElement.clientWidth;
+    const h = innerHeight;
+    const left = Math.min(
+      Math.max(w / 2 + place.dx - size.width / 2, 0),
+      Math.max(w - size.width, 0),
+    );
+    const top = Math.min(
+      Math.max(h - place.dy - size.barTop - size.barHeight, 0),
+      Math.max(h - size.height, 0),
+    );
+    // Where it is drawn: what is kept once dropped, so it never stays outside the window.
+    shown = { dx: left + size.width / 2 - w / 2, dy: h - top - size.barTop - size.barHeight };
+    Object.assign(frame.style, {
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${size.width}px`,
+      height: `${size.height}px`,
+    });
+    // Its list opens above the bar in the lower half of the window, below it in the upper half.
+    // On a phone-size page the bar wraps: it may be as wide as the window.
+    const layout = { up: top + size.barTop > h / 2, avail: w };
+    if (JSON.stringify(layout) !== told) {
+      told = JSON.stringify(layout);
+      frame.contentWindow?.postMessage({ pinpointToolkit: layout }, '*');
+    }
+  }
+
+  window.addEventListener('message', (e) => {
+    if (e.source !== frame.contentWindow) return;
+    const m = (e.data as { pinpoint?: FromFrame })?.pinpoint;
+    if (!m) return;
+    if (m === 'on' || m === 'off') on = m === 'on';
+    else if ('size' in m) size = m.size;
+    else if (m.drag === 'start') dragFrom = place;
+    else if (m.drag === 'end') {
+      dragFrom = undefined;
+      place = shown;
+      void browser.storage.local.set({ [KEY]: place }).catch(() => {});
+    } else if (dragFrom) place = { dx: dragFrom.dx + m.drag.dx, dy: dragFrom.dy - m.drag.dy };
+    if (m === 'on') told = ''; // tell the frame again
+    draw();
+  });
+  window.addEventListener('resize', draw);
+  void browser.storage.local
+    .get(KEY)
+    .then((v) => {
+      if (v[KEY]) place = v[KEY] as Place;
+      draw();
+    })
+    .catch(() => {});
+
+  const modal = [...document.querySelectorAll(':modal')].at(-1);
+  (modal ?? document.documentElement).append(layer);
+  layer.showPopover?.();
+  draw();
+
+  return {
+    hide(yes: boolean) {
+      hidden = yes;
+      draw();
+    },
+    remove: () => layer.remove(),
+  };
+}
