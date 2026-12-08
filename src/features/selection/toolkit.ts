@@ -32,7 +32,19 @@ export function createToolkit() {
     'position:fixed;width:0;height:0;border:0;margin:0;padding:0;background:transparent;' +
     'color-scheme:light;';
   root.append(frame);
-  frame.src = browser.runtime.getURL('/toolkit.html');
+  /**
+   * Calls the extension, unless it was reloaded or updated: this copy of the script is then cut
+   * off, every call throws "Extension context invalidated", and the bar leaves the page (the new
+   * copy draws its own on the next load).
+   */
+  const extension = (call: () => unknown) => {
+    try {
+      call();
+    } catch {
+      layer.remove();
+    }
+  };
+  extension(() => (frame.src = browser.runtime.getURL('/toolkit.html')));
 
   /** The bar's center and bottom in the window, kept inside it. */
   function draw() {
@@ -75,19 +87,21 @@ export function createToolkit() {
     else if (m.drag === 'end') {
       dragFrom = undefined;
       place = shown;
-      void browser.storage.local.set({ [KEY]: place }).catch(() => {});
+      extension(() => browser.storage.local.set({ [KEY]: place }).catch(() => {}));
     } else if (dragFrom) place = { dx: dragFrom.dx + m.drag.dx, dy: dragFrom.dy - m.drag.dy };
     if (m === 'on') told = ''; // tell the frame again
     draw();
   });
   window.addEventListener('resize', draw);
-  void browser.storage.local
-    .get(KEY)
-    .then((v) => {
-      if (v[KEY]) place = v[KEY] as Place;
-      draw();
-    })
-    .catch(() => {});
+  extension(() =>
+    browser.storage.local
+      .get(KEY)
+      .then((v) => {
+        if (v[KEY]) place = v[KEY] as Place;
+        draw();
+      })
+      .catch(() => {}),
+  );
 
   const modal = [...document.querySelectorAll(':modal')].at(-1);
   (modal ?? document.documentElement).append(layer);
