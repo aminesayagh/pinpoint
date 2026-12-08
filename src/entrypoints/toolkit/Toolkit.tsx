@@ -139,12 +139,14 @@ export function Toolkit() {
         : b.offsetHeight;
       last.current = { width, height };
       toPage({
-        size: { width, height, barTop: r.offsetTop - b.offsetTop, barHeight: r.offsetHeight },
+        // In the frame: where the bar is, whatever the frame's size.
+        size: { width, height, barTop: r.offsetTop, barHeight: r.offsetHeight },
       });
     };
     report.current();
     const o = new ResizeObserver(() => report.current());
     o.observe(box.current!);
+    o.observe(document.documentElement); // the frame resized: the bar is elsewhere in it
     return () => o.disconnect();
   }, []);
 
@@ -239,181 +241,186 @@ export function Toolkit() {
   );
 
   return (
-    <div
-      ref={box}
-      // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
-      // the side where the window has room (the list's side): the tooltip, its gap and its shadow.
-      className={`flex w-max flex-col items-center gap-1 px-2 py-4 ${open ? (layout.up ? 'pt-16' : 'pb-16') : ''}`}
-      style={{ maxWidth: layout.avail }}
-      // Kept open while the pointer is anywhere in the frame (the list, the tooltips' room)…
-      onPointerEnter={() => clearTimeout(closing.current)}
-      onPointerLeave={() => {
-        clearTimeout(closing.current);
-        // …and a moment after it left, so a pointer passing over an edge doesn't make it flicker.
-        closing.current = setTimeout(() => {
-          setHover(false);
-          if (!ui.pinned) setListOpen(false);
-        }, 300);
-      }}
-    >
-      {layout.up && list}
-      {/* Opened by the bar itself, not by the frame's transparent margin around it. */}
-      {/* Opening and closing, the bar takes its new size at once (and the frame with it), and
+    // The whole frame. The bar keeps its place in it, centered and on the side it is anchored to
+    // (the window's edge it is nearer): the frame keeps its larger size while the bar shrinks, and
+    // grows after the bar does, so a box at the frame's corner would jump.
+    <div className={`flex h-dvh w-full justify-center ${layout.up ? 'items-end' : 'items-start'}`}>
+      <div
+        ref={box}
+        // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
+        // the side where the window has room (the list's side): the tooltip, its gap and its shadow.
+        className={`flex w-max flex-col items-center gap-1 px-2 py-4 ${open ? (layout.up ? 'pt-16' : 'pb-16') : ''}`}
+        style={{ maxWidth: layout.avail }}
+        // Kept open while the pointer is anywhere in the frame (the list, the tooltips' room)…
+        onPointerEnter={() => clearTimeout(closing.current)}
+        onPointerLeave={() => {
+          clearTimeout(closing.current);
+          // …and a moment after it left, so a pointer passing over an edge doesn't make it flicker.
+          closing.current = setTimeout(() => {
+            setHover(false);
+            if (!ui.pinned) setListOpen(false);
+          }, 300);
+        }}
+      >
+        {layout.up && list}
+        {/* Opened by the bar itself, not by the frame's transparent margin around it. */}
+        {/* Opening and closing, the bar takes its new size at once (and the frame with it), and
           Motion's layout animation draws the change from the old size. Radius and shadow in
           `style`, where Motion keeps them from stretching. */}
-      <motion.div
-        ref={bar}
-        layout
-        transition={SPRING}
-        onLayoutAnimationStart={() => (resizing.current = true)}
-        onLayoutAnimationComplete={() => {
-          resizing.current = false;
-          report.current();
-        }}
-        onPointerEnter={() => setHover(true)}
-        className="border border-default bg-surface"
-        style={{ borderRadius: 12, boxShadow: SHADOW }}
-      >
-        <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
-          {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. */}
-          <Hint label="Move the toolkit" plain placement={tip}>
-            <button
-              type="button"
-              aria-label="Move the toolkit"
-              className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
-              onPointerDown={onGrip}
-            >
-              <GripVertical size={16} />
-            </button>
-          </Hint>
-          {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
-          {!open && (
-            <motion.span
-              key="count"
-              layout="position"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={SPRING}
-              className="flex h-8 items-center gap-1.5 px-1.5 text-sm whitespace-nowrap"
-              title="Comments"
-            >
-              <MessageSquare size={16} className="shrink-0" />
-              <span className="tabular-nums">{comments.length}</span>
-            </motion.span>
-          )}
-          {open && (
-            <motion.div
-              key="tools"
-              layout="position"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={SPRING}
-              className="flex items-center gap-0.5 whitespace-nowrap"
-            >
-              {/* Two tools to pick (UC-141): none is on until picked. A pick starts the capture,
-                    during which the bar is hidden; Esc leaves it. */}
-              <ToggleButtonGroup
-                aria-label="Capture tool"
-                isDetached
-                size="sm"
-                selectionMode="single"
-                selectedKeys={[]}
-                className="gap-1"
-              >
-                <Tool
-                  id="area"
-                  label="Draw over what needs a change"
-                  tip={tip}
-                  onPress={() => capture('area')}
-                >
-                  <Crop size={16} />
-                </Tool>
-                <Tool
-                  id="element"
-                  label="Select a page element"
-                  tip={tip}
-                  onPress={() => capture('element')}
-                >
-                  <SquareDashedMousePointer size={16} />
-                </Tool>
-              </ToggleButtonGroup>
-              <Separator orientation="vertical" className="h-5" />
-              <ToggleButtonGroup
-                aria-label="Screen size"
-                isDetached
-                size="sm"
-                selectionMode="single"
-                disallowEmptySelection
-                selectedKeys={[view.screen ?? 'laptop']}
-                className="gap-1"
-              >
-                <Tool id="laptop" label="Laptop size" tip={tip} onPress={() => screen(undefined)}>
-                  <Laptop size={16} />
-                </Tool>
-                <Tool
-                  id="tablet"
-                  label="Tablet size (768 × 1024)"
-                  tip={tip}
-                  onPress={() => screen('tablet')}
-                >
-                  <Tablet size={16} />
-                </Tool>
-                <Tool
-                  id="phone"
-                  label="Phone size (390 × 844)"
-                  tip={tip}
-                  onPress={() => screen('phone')}
-                >
-                  <Smartphone size={16} />
-                </Tool>
-              </ToggleButtonGroup>
-              <Separator orientation="vertical" className="h-5" />
-              <Hint label={dark ? 'Back to light' : 'Dark mode'} placement={tip}>
-                <Button
-                  isIconOnly
-                  size="sm"
-                  variant="ghost"
-                  className="rounded-lg"
-                  aria-label={dark ? 'Back to light' : 'Dark mode'}
-                  onPress={toggleScheme}
-                >
-                  {dark ? <Sun size={16} /> : <Moon size={16} />}
-                </Button>
-              </Hint>
-              <Separator orientation="vertical" className="h-5" />
-              <Tool
-                label="The session's comments"
-                tip={tip}
-                isSelected={listOpen}
-                onChange={setListOpen}
-                wide
-              >
-                <MessageSquare size={16} />
-                <span className="tabular-nums">{comments.length}</span>
-                <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
-              </Tool>
-              <Separator orientation="vertical" className="h-5" />
-              <Tool
-                label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
-                tip={tip}
-                isSelected={!!ui.pinned}
-                onChange={(pinned) => saveUi({ ...ui, pinned })}
-              >
-                <Pin size={16} />
-              </Tool>
-            </motion.div>
-          )}
-        </Toolbar>
-      </motion.div>
-      {!layout.up && list}
-      {error && open && (
-        <p
-          role="alert"
-          className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
+        <motion.div
+          ref={bar}
+          layout
+          transition={SPRING}
+          onLayoutAnimationStart={() => (resizing.current = true)}
+          onLayoutAnimationComplete={() => {
+            resizing.current = false;
+            report.current();
+          }}
+          onPointerEnter={() => setHover(true)}
+          className="border border-default bg-surface"
+          style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
-          {error}
-        </p>
-      )}
+          <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
+            {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. */}
+            <Hint label="Move the toolkit" plain placement={tip}>
+              <button
+                type="button"
+                aria-label="Move the toolkit"
+                className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
+                onPointerDown={onGrip}
+              >
+                <GripVertical size={16} />
+              </button>
+            </Hint>
+            {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
+            {!open && (
+              <motion.span
+                key="count"
+                layout="position"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={SPRING}
+                className="flex h-8 items-center gap-1.5 px-1.5 text-sm whitespace-nowrap"
+                title="Comments"
+              >
+                <MessageSquare size={16} className="shrink-0" />
+                <span className="tabular-nums">{comments.length}</span>
+              </motion.span>
+            )}
+            {open && (
+              <motion.div
+                key="tools"
+                layout="position"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={SPRING}
+                className="flex items-center gap-0.5 whitespace-nowrap"
+              >
+                {/* Two tools to pick (UC-141): none is on until picked. A pick starts the capture,
+                    during which the bar is hidden; Esc leaves it. */}
+                <ToggleButtonGroup
+                  aria-label="Capture tool"
+                  isDetached
+                  size="sm"
+                  selectionMode="single"
+                  selectedKeys={[]}
+                  className="gap-1"
+                >
+                  <Tool
+                    id="area"
+                    label="Draw over what needs a change"
+                    tip={tip}
+                    onPress={() => capture('area')}
+                  >
+                    <Crop size={16} />
+                  </Tool>
+                  <Tool
+                    id="element"
+                    label="Select a page element"
+                    tip={tip}
+                    onPress={() => capture('element')}
+                  >
+                    <SquareDashedMousePointer size={16} />
+                  </Tool>
+                </ToggleButtonGroup>
+                <Separator orientation="vertical" className="h-5" />
+                <ToggleButtonGroup
+                  aria-label="Screen size"
+                  isDetached
+                  size="sm"
+                  selectionMode="single"
+                  disallowEmptySelection
+                  selectedKeys={[view.screen ?? 'laptop']}
+                  className="gap-1"
+                >
+                  <Tool id="laptop" label="Laptop size" tip={tip} onPress={() => screen(undefined)}>
+                    <Laptop size={16} />
+                  </Tool>
+                  <Tool
+                    id="tablet"
+                    label="Tablet size (768 × 1024)"
+                    tip={tip}
+                    onPress={() => screen('tablet')}
+                  >
+                    <Tablet size={16} />
+                  </Tool>
+                  <Tool
+                    id="phone"
+                    label="Phone size (390 × 844)"
+                    tip={tip}
+                    onPress={() => screen('phone')}
+                  >
+                    <Smartphone size={16} />
+                  </Tool>
+                </ToggleButtonGroup>
+                <Separator orientation="vertical" className="h-5" />
+                <Hint label={dark ? 'Back to light' : 'Dark mode'} placement={tip}>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    className="rounded-lg"
+                    aria-label={dark ? 'Back to light' : 'Dark mode'}
+                    onPress={toggleScheme}
+                  >
+                    {dark ? <Sun size={16} /> : <Moon size={16} />}
+                  </Button>
+                </Hint>
+                <Separator orientation="vertical" className="h-5" />
+                <Tool
+                  label="The session's comments"
+                  tip={tip}
+                  isSelected={listOpen}
+                  onChange={setListOpen}
+                  wide
+                >
+                  <MessageSquare size={16} />
+                  <span className="tabular-nums">{comments.length}</span>
+                  <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+                </Tool>
+                <Separator orientation="vertical" className="h-5" />
+                <Tool
+                  label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
+                  tip={tip}
+                  isSelected={!!ui.pinned}
+                  onChange={(pinned) => saveUi({ ...ui, pinned })}
+                >
+                  <Pin size={16} />
+                </Tool>
+              </motion.div>
+            )}
+          </Toolbar>
+        </motion.div>
+        {!layout.up && list}
+        {error && open && (
+          <p
+            role="alert"
+            className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
+          >
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
