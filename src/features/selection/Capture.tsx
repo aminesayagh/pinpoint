@@ -167,8 +167,14 @@ export function Capture({
   // Messages from the page (element chosen, Esc) and from the keyboard shortcut.
   useEffect(() => {
     const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
-      // The background keeps the trail and the console; the comments list saves a resize.
-      if (m.type === 'pinpoint:step' || m.type === 'pinpoint:log' || m.type === 'pinpoint:area')
+      // The background keeps the trail and the console; the comments list saves a resize and
+      // sends the pins.
+      if (
+        m.type === 'pinpoint:step' ||
+        m.type === 'pinpoint:log' ||
+        m.type === 'pinpoint:area' ||
+        m.type === 'pinpoint:here'
+      )
         return;
       // Resized while writing: saved with this rectangle, and its screenshot cut again from the
       // one taken at capture (where the element stood then, plus the new offsets).

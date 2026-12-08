@@ -114,5 +114,7 @@ export default defineContentScript({
       if (m.type === 'pinpoint:reveal') return void reply(pins.reveal(m.id));
       reply(true); // ack, so the side panel knows the script is here
     });
+    // Listening now: the side panel's first try may have come before this script was on the page.
+    toExtension({ type: 'pinpoint:here' });
   },
 });

@@ -49,6 +49,8 @@ export interface Pin {
 
 /** Content script → side panel. */
 export type FromPage =
+  /** The page script is ready to draw pins: the side panel sends them now. */
+  | { type: 'pinpoint:here' }
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
   | { type: 'pinpoint:selected'; context: PageContext; rect: ViewportRect }
   | { type: 'pinpoint:select-cancelled' }

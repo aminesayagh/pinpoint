@@ -103,7 +103,10 @@ function usePins(items: CommentView[], tab?: Tab) {
   // A rectangle resized on the page: saved with its comment.
   useEffect(() => {
     const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
-      if (m.type !== 'pinpoint:area' || sender.tab?.id !== tab?.id) return;
+      if (sender.tab?.id !== tab?.id) return;
+      // The page (re)loaded and its script is ready: its pins now, not at the next change.
+      if (m.type === 'pinpoint:here') return void ask((n) => n + 1);
+      if (m.type !== 'pinpoint:area') return;
       const c = items.find((i) => i.id === m.id);
       // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
       if (c?.element)
