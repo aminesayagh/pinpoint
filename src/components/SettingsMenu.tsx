@@ -10,9 +10,10 @@ export type SettingsKey = 'issues' | 'account' | 'export' | 'import';
 export function SettingsMenu({ onAction }: { onAction: (key: SettingsKey) => void }) {
   return (
     <Dropdown>
-      <Button isIconOnly aria-label="Settings">
+      <Button>
         <ButtonGroup.Separator />
         <Settings size={16} />
+        Settings
       </Button>
       <Dropdown.Popover placement="top end">
         <Dropdown.Menu onAction={(k) => onAction(k as SettingsKey)}>
