@@ -214,7 +214,10 @@ export function FeedbackList({
   function dropped(list: CommentView[]) {
     const ids = dragging?.ids;
     if (!ids) return;
-    const drafts = ids.map((id) => list.find((c) => c.id === id)!).filter((c) => !c.issue_id);
+    // A comment deleted meanwhile is left out.
+    const drafts = ids
+      .map((id) => list.find((c) => c.id === id))
+      .filter((c): c is CommentView => !!c && !c.issue_id);
     const numbers = drafts.map((c) => c.sequence_number).sort((a, b) => a - b);
     // The list now follows the numbers, or the row would jump back to its place by position.
     setSort('order');
@@ -324,7 +327,9 @@ export function FeedbackList({
               className="flex flex-col gap-2"
             >
               {(dragging?.key === g.key
-                ? dragging.ids.map((id) => g.items.find((c) => c.id === id)!)
+                ? dragging.ids
+                    .map((id) => g.items.find((c) => c.id === id))
+                    .filter((c): c is CommentView => !!c)
                 : g.items
               ).map((c) => (
                 <Row
@@ -335,7 +340,12 @@ export function FeedbackList({
                   // Grouped by page, the group says it; by size, the page tells them apart.
                   detail={group === 'page' ? undefined : pageTitle(c)}
                   onOpen={() => open(c)}
-                  onEdit={() => open(c, true)}
+                  // Its card opens from its pin: none when its element is gone from the page.
+                  onEdit={
+                    c.element && !(tab && pageOf(c) === tab.page && gone.has(c.id))
+                      ? () => open(c, true)
+                      : undefined
+                  }
                   onDropped={() => dropped(g.items)}
                 />
               ))}
@@ -412,7 +422,8 @@ function Row({
   title: string;
   detail?: string;
   onOpen: () => void;
-  onEdit: () => void;
+  /** None: its card can't open (its element is gone from the page). */
+  onEdit?: () => void;
   onDropped: () => void;
 }) {
   const controls = useDragControls();
@@ -473,13 +484,13 @@ function Row({
               <Dropdown.Popover placement="bottom end">
                 <Dropdown.Menu
                   onAction={(k) => {
-                    if (k === 'edit') return onEdit();
+                    if (k === 'edit') return onEdit?.();
                     if (sure === undefined) return setSure(Date.now());
                     if (Date.now() - sure < 500) return; // the same double-click
                     void deleteComment(c.id);
                   }}
                 >
-                  <Dropdown.Item id="edit" textValue="Edit">
+                  <Dropdown.Item id="edit" textValue="Edit" isDisabled={!onEdit}>
                     <Label>Edit</Label>
                   </Dropdown.Item>
                   <Dropdown.Item

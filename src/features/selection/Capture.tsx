@@ -18,7 +18,7 @@ import {
   type View,
   VIEWS_KEY,
 } from '@/lib/messages';
-import { recordBox, type BoxRecording } from './boxRecorder';
+import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
 import { reachPage } from '@/lib/sites';
 import { cropScreenshot, type ViewportRect } from './crop';
 import { RECORDING_ENABLED } from '@/lib/recorder';
@@ -89,8 +89,17 @@ export function Capture({
 
   useEffect(() => {
     const gone = (tabId: number) => {
+      // The recorded tab closed or left its page: the recording ends, thrown away.
+      const r = rec.current;
+      if (r && tabId === r.tabId) {
+        rec.current = undefined;
+        r.recording.discard();
+        void browser.storage.session.remove(REC_BOX_KEY);
+        return setState({ step: 'idle' });
+      }
       if (tabId !== composeTab.current) return;
       composeTab.current = undefined;
+      video.current = undefined; // never another comment's
       setState({ step: 'idle' });
     };
     const onUpdated = (tabId: number, change: { url?: string; status?: string }) =>
@@ -101,6 +110,18 @@ export function Capture({
       browser.tabs.onUpdated.removeListener(onUpdated);
       browser.tabs.onRemoved.removeListener(gone);
     };
+  }, []);
+
+  // A recording left by a side panel that was closed meanwhile (its cleanup below never ran): the
+  // toolkit would show it running forever. It ends, thrown away.
+  useEffect(() => {
+    void browser.storage.session.get(REC_BOX_KEY).then((v) => {
+      const stale = v[REC_BOX_KEY] as RecBoxState | undefined;
+      if (!stale || rec.current) return;
+      void browser.storage.session.remove(REC_BOX_KEY);
+      void toPage(stale.tabId, { type: 'pinpoint:rec-box-end' }).catch(() => {});
+      void endScreencast(stale.tabId);
+    });
   }, []);
 
   // Unmounted (the session ended or was left): the box on the page would save into nothing.
@@ -207,10 +228,16 @@ export function Capture({
             r.recording.discard();
             return setState({ step: 'idle' });
           }
-          return void r.recording.stop().then((blob) => {
-            video.current = blob;
-            return compose(r.tabId, r.dataUrl, r.rect, r.context);
-          });
+          return void r.recording.stop().then(
+            (blob) => {
+              video.current = blob;
+              return compose(r.tabId, r.dataUrl, r.rect, r.context);
+            },
+            (e: Error) => {
+              setError(`The recording could not be saved: ${e.message}`);
+              setState({ step: 'idle' });
+            },
+          );
         }
         const s = r.state;
         if (m.cmd === 'pause' && !s.paused) {
@@ -267,6 +294,7 @@ export function Capture({
         return void Promise.all((m.images ?? []).map(fromDataUrl))
           .then((images) => saveComment(m.text, images))
           .catch((e: Error) => {
+            video.current = undefined; // never another comment's
             setError(`Could not save the comment: ${(e as Error).message}`);
             setState({ step: 'idle' });
           });

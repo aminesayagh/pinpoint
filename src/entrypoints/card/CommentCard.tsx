@@ -383,10 +383,13 @@ function SavedImages({ commentId, screenshot }: { commentId: string; screenshot?
   const ids = [media?.video, media?.shot, ...(media?.images ?? [])].map((m) => m?.id).join();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the same media, the same files
   const files = useMemo(() => media?.images.map((m) => m.file) ?? [], [ids]);
-  if (!files.length && !media?.video) return null;
+  // The same for the recording: a new copy would start the playing video again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same video, the same files
+  const [video, poster] = useMemo(() => [media?.video?.file, media?.shot?.file], [ids]);
+  if (!files.length && !video) return null;
   return (
     <div className="flex gap-1.5 pt-1 pl-[38px]">
-      {media?.video && <VideoThumb video={media.video.file} poster={media.shot?.file} />}
+      {video && <VideoThumb video={video} poster={poster} />}
       {!!files.length && <PastedImages images={files} onViewer={onViewer} />}
     </div>
   );

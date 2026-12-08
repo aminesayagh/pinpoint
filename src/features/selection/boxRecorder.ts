@@ -30,6 +30,12 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
   let drawn = false;
+  // The recorder starts on the first image, once the canvas has the box's size: started on the
+  // canvas's default 300×150, the video would begin blank, at the wrong size.
+  let firstFrame!: () => void;
+  const first = new Promise<void>((done) => (firstFrame = done));
+  // One image at a time, in order: decoded side by side, an older one could be drawn last.
+  let drawing = Promise.resolve();
 
   const onEvent = (source: { tabId?: number }, method: string, params?: object) => {
     if (source.tabId !== tabId || method !== 'Page.screencastFrame') return;
@@ -38,7 +44,8 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
     void browser.debugger
       .sendCommand(target(tabId), 'Page.screencastFrameAck', { sessionId: frame.sessionId })
       .catch(() => {});
-    void fetch(`data:image/jpeg;base64,${frame.data}`)
+    drawing = drawing
+      .then(() => fetch(`data:image/jpeg;base64,${frame.data}`))
       .then((r) => r.blob())
       .then(createImageBitmap)
       .then((image) => {
@@ -50,6 +57,7 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
         ctx.drawImage(image, box.x * scale, box.y * scale, w, h, 0, 0, canvas.width, canvas.height);
         image.close();
         drawn = true;
+        firstFrame();
       })
       .catch(() => {});
   };
@@ -65,6 +73,8 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
     throw e;
   }
 
+  // Chrome sends an image as the screencast starts; a still page may take a moment.
+  await Promise.race([first, new Promise((done) => setTimeout(done, 2000))]);
   const chunks: Blob[] = [];
   const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' });
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -72,24 +82,34 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
 
   async function end() {
     browser.debugger.onEvent.removeListener(onEvent);
-    await browser.debugger.sendCommand(target(tabId), 'Page.stopScreencast').catch(() => {});
-    // Let go of the tab, unless the toolkit still emulates a size or a scheme on it.
-    const views = (await browser.storage.session.get(VIEWS_KEY))[VIEWS_KEY] as
-      Record<string, unknown> | undefined;
-    if (fresh && !views?.[tabId]) await browser.debugger.detach(target(tabId)).catch(() => {});
+    await endScreencast(tabId, fresh);
   }
   return {
     pause: () => recorder.state === 'recording' && recorder.pause(),
     resume: () => recorder.state === 'paused' && recorder.resume(),
     stop: () =>
       new Promise<Blob>((done) => {
-        recorder.onstop = () => done(new Blob(chunks, { type: 'video/webm' }));
-        recorder.stop();
+        const video = () => done(new Blob(chunks, { type: 'video/webm' }));
         void end();
+        // Stopped already (an error of the encoder): the video recorded so far.
+        if (recorder.state === 'inactive') return video();
+        recorder.onstop = video;
+        recorder.stop();
       }),
     discard: () => {
       if (recorder.state !== 'inactive') recorder.stop();
       void end();
     },
   };
+}
+
+/**
+ * Ends the screencast on `tabId` and lets go of the tab, unless the toolkit still emulates a size
+ * or a scheme on it. `fresh`: attached for this recording.
+ */
+export async function endScreencast(tabId: number, fresh = true) {
+  await browser.debugger.sendCommand(target(tabId), 'Page.stopScreencast').catch(() => {});
+  const views = (await browser.storage.session.get(VIEWS_KEY))[VIEWS_KEY] as
+    Record<string, unknown> | undefined;
+  if (fresh && !views?.[tabId]) await browser.debugger.detach(target(tabId)).catch(() => {});
 }
