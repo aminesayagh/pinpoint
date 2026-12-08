@@ -12,8 +12,24 @@ import {
   Tablet,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Button, ListBox, Separator, ToggleButton, Toolbar } from '@heroui/react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Button,
+  ListBox,
+  Separator,
+  ToggleButton,
+  ToggleButtonGroup,
+  Toolbar,
+  type Tooltip,
+} from '@heroui/react';
+import { Hint } from '@/components/IconButton';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
@@ -34,6 +50,7 @@ import { pageTitle } from '@/features/feedback/organize';
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
 const UI_KEY = 'pinpoint_toolkit_ui';
+type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 type Ui = { pinned?: boolean; cursor?: CaptureMode };
@@ -61,6 +78,7 @@ export function Toolkit() {
   const [view, setView] = useState<View>({});
   const [ui, setUi] = useState<Ui>({});
   const [hover, setHover] = useState(false);
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [listOpen, setListOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -68,6 +86,8 @@ export function Toolkit() {
   // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<{ up: boolean; avail?: number }>({ up: true });
   const open = hover || !!ui.pinned || listOpen || dragging;
+  // Tooltips toward the middle of the window, where the frame makes room for them.
+  const tip: Placement = layout.up ? 'top' : 'bottom';
 
   useEffect(() => toParent(live?.session ? 'on' : 'off'), [live?.session]);
 
@@ -212,31 +232,39 @@ export function Toolkit() {
   return (
     <div
       ref={box}
-      // Room around the bar for its shadow, inside the frame.
-      className="flex w-max flex-col items-center gap-1 px-3 pt-2 pb-4"
+      // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
+      // the side where the window has room (the list's side).
+      className={`flex w-max flex-col items-center gap-1 p-4 ${open ? (layout.up ? 'pt-12' : 'pb-12') : ''}`}
       style={{ maxWidth: layout.avail }}
-      onPointerEnter={() => setHover(true)}
+      // Kept open while the pointer is anywhere in the frame (the list, the tooltips' room)…
+      onPointerEnter={() => clearTimeout(closing.current)}
       onPointerLeave={() => {
-        setHover(false);
-        if (!ui.pinned) setListOpen(false);
+        clearTimeout(closing.current);
+        // …and a moment after it left, so a pointer passing over an edge doesn't make it flicker.
+        closing.current = setTimeout(() => {
+          setHover(false);
+          if (!ui.pinned) setListOpen(false);
+        }, 300);
       }}
     >
       {layout.up && list}
-      <div ref={bar}>
+      {/* Opened by the bar itself, not by the frame's transparent margin around it. */}
+      <div ref={bar} onPointerEnter={() => setHover(true)}>
         <Toolbar
           aria-label="Pinpoint toolkit"
           className="flex-wrap justify-center gap-1 rounded-xl border border-default bg-surface p-1 shadow-md"
         >
-          {/* A plain handle, not a button: it only drags, and HeroUI's buttons keep the pointer
-              events to themselves. */}
-          <span
-            title="Move the toolkit"
-            aria-hidden
-            className="grid h-8 w-6 cursor-grab touch-none place-items-center text-muted active:cursor-grabbing"
-            onPointerDown={onGrip}
-          >
-            <GripVertical size={16} />
-          </span>
+          {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. */}
+          <Hint label="Move the toolkit" plain placement={tip}>
+            <button
+              type="button"
+              aria-label="Move the toolkit"
+              className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
+              onPointerDown={onGrip}
+            >
+              <GripVertical size={16} />
+            </button>
+          </Hint>
           {/* Opening, the count makes way for the tools: both slide their width, so the bar (and
               its frame, which follows its size) grows and shrinks smoothly from its center. */}
           <AnimatePresence initial={false}>
@@ -266,44 +294,70 @@ export function Toolkit() {
                 // Wraps on a narrow page only once in place: wrapping while it slides would jump.
                 className={`flex items-center gap-1 ${settled ? 'flex-wrap justify-center' : 'overflow-hidden whitespace-nowrap'}`}
               >
-                <Tool
-                  label="Draw over what needs a change"
-                  on={ui.cursor !== 'element'}
-                  onPress={() => capture('area')}
+                {/* Two tools, one in use: the next capture takes it (UC-141). */}
+                <ToggleButtonGroup
+                  aria-label="Capture tool"
+                  isDetached
+                  size="sm"
+                  selectionMode="single"
+                  disallowEmptySelection
+                  selectedKeys={[ui.cursor ?? 'area']}
+                  className="gap-1"
                 >
-                  <Crop size={16} />
-                </Tool>
-                <Tool
-                  label="Select a page element"
-                  on={ui.cursor === 'element'}
-                  onPress={() => capture('element')}
-                >
-                  <SquareDashedMousePointer size={16} />
-                </Tool>
+                  <Tool
+                    id="area"
+                    label="Draw over what needs a change"
+                    tip={tip}
+                    onPress={() => capture('area')}
+                  >
+                    <Crop size={16} />
+                  </Tool>
+                  <Tool
+                    id="element"
+                    label="Select a page element"
+                    tip={tip}
+                    onPress={() => capture('element')}
+                  >
+                    <SquareDashedMousePointer size={16} />
+                  </Tool>
+                </ToggleButtonGroup>
                 <Separator orientation="vertical" className="h-5" />
-                <Tool label="Laptop size" on={!view.screen} onPress={() => screen(undefined)}>
-                  <Laptop size={16} />
-                </Tool>
-                <Tool
-                  label="Tablet size (768 × 1024)"
-                  on={view.screen === 'tablet'}
-                  onPress={() => screen('tablet')}
+                <ToggleButtonGroup
+                  aria-label="Screen size"
+                  isDetached
+                  size="sm"
+                  selectionMode="single"
+                  disallowEmptySelection
+                  selectedKeys={[view.screen ?? 'laptop']}
+                  className="gap-1"
                 >
-                  <Tablet size={16} />
-                </Tool>
-                <Tool
-                  label="Phone size (390 × 844)"
-                  on={view.screen === 'phone'}
-                  onPress={() => screen('phone')}
-                >
-                  <Smartphone size={16} />
-                </Tool>
+                  <Tool id="laptop" label="Laptop size" tip={tip} onPress={() => screen(undefined)}>
+                    <Laptop size={16} />
+                  </Tool>
+                  <Tool
+                    id="tablet"
+                    label="Tablet size (768 × 1024)"
+                    tip={tip}
+                    onPress={() => screen('tablet')}
+                  >
+                    <Tablet size={16} />
+                  </Tool>
+                  <Tool
+                    id="phone"
+                    label="Phone size (390 × 844)"
+                    tip={tip}
+                    onPress={() => screen('phone')}
+                  >
+                    <Smartphone size={16} />
+                  </Tool>
+                </ToggleButtonGroup>
                 <Separator orientation="vertical" className="h-5" />
-                <Hint label={dark ? 'Back to light' : 'Dark mode'}>
+                <Hint label={dark ? 'Back to light' : 'Dark mode'} placement={tip}>
                   <Button
                     isIconOnly
                     size="sm"
                     variant="ghost"
+                    className="rounded-lg"
                     aria-label={dark ? 'Back to light' : 'Dark mode'}
                     onPress={toggleScheme}
                   >
@@ -311,24 +365,23 @@ export function Toolkit() {
                   </Button>
                 </Hint>
                 <Separator orientation="vertical" className="h-5" />
-                <Hint label="The session's comments">
-                  <ToggleButton
-                    size="sm"
-                    variant="ghost"
-                    aria-label="The session's comments"
-                    isSelected={listOpen}
-                    onChange={setListOpen}
-                  >
-                    <MessageSquare size={16} />
-                    <span className="tabular-nums">{comments.length}</span>
-                    <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
-                  </ToggleButton>
-                </Hint>
+                <Tool
+                  label="The session's comments"
+                  tip={tip}
+                  isSelected={listOpen}
+                  onChange={setListOpen}
+                  wide
+                >
+                  <MessageSquare size={16} />
+                  <span className="tabular-nums">{comments.length}</span>
+                  <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+                </Tool>
                 <Separator orientation="vertical" className="h-5" />
                 <Tool
                   label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
-                  on={!!ui.pinned}
-                  onPress={() => saveUi({ ...ui, pinned: !ui.pinned })}
+                  tip={tip}
+                  isSelected={!!ui.pinned}
+                  onChange={(pinned) => saveUi({ ...ui, pinned })}
                 >
                   <Pin size={16} />
                 </Tool>
@@ -350,37 +403,42 @@ export function Toolkit() {
   );
 }
 
-/**
- * The browser's own tooltip: it shows outside the frame, which is only as big as the bar (a
- * HeroUI tooltip would be cut). On a wrapper: HeroUI's buttons don't pass `title` on.
- */
-const Hint = ({ label, children }: { label: string; children: ReactNode }) => (
-  <span title={label} className="contents">
-    {children}
-  </span>
-);
+/** HeroUI's chosen look in the board's black (its foreground), with the panel's small rounding. */
+const CHOSEN =
+  // `!`: a detached group gives its buttons HeroUI's pill rounding.
+  'rounded-lg! [--toggle-button-bg-selected:var(--foreground)] ' +
+  '[--toggle-button-bg-selected-hover:var(--foreground)] ' +
+  '[--toggle-button-bg-selected-pressed:var(--foreground)] ' +
+  '[--toggle-button-fg-selected:var(--background)]';
 
-/** A tool that stays shown as chosen: HeroUI's toggle button, pressed again starts it again. */
+/** A tool of the bar, with its tooltip: in a group (`id`), or on its own (`isSelected`). */
 function Tool({
+  id,
   label,
-  on,
-  onPress,
+  tip,
+  wide,
   children,
+  ...props
 }: {
+  id?: string;
   label: string;
-  on?: boolean;
-  onPress: () => void;
+  tip: Placement;
+  wide?: boolean;
   children: ReactNode;
+  isSelected?: boolean;
+  onChange?: (selected: boolean) => void;
+  onPress?: () => void;
 }) {
   return (
-    <Hint label={label}>
+    <Hint label={label} placement={tip}>
       <ToggleButton
-        isIconOnly
+        id={id}
+        isIconOnly={!wide}
         size="sm"
         variant="ghost"
         aria-label={label}
-        isSelected={!!on}
-        onChange={onPress}
+        className={CHOSEN}
+        {...props}
       >
         {children}
       </ToggleButton>
