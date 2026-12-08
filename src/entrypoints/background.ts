@@ -79,7 +79,7 @@ function commentOrStart(tab: TabLike) {
     .then(() => inProgress())
     .then(async (yes) => {
       if (yes) {
-        const request: ContextCommentRequest = { at: Date.now() };
+        const request: ContextCommentRequest = { at: Date.now(), windowId: tab.windowId };
         return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
       }
       // As Start session in the panel: Linear is needed only to send.

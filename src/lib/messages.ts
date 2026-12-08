@@ -20,8 +20,12 @@ export type ToPage =
   /** `element`: a click selects a page element (MAS-235); otherwise a rectangle is drawn. */
   | { type: 'pinpoint:select-start'; mode?: CaptureMode }
   | { type: 'pinpoint:select-stop' }
-  | { type: 'pinpoint:compose' } // floating comment box next to the selected element
+  /** The floating comment box next to the selection; `fixed`: a recorded box, not resizable. */
+  | { type: 'pinpoint:compose'; fixed?: boolean }
   | { type: 'pinpoint:compose-close' }
+  /** MAS-239: the box being recorded, outlined just outside it (so it isn't in the video). */
+  | { type: 'pinpoint:rec-box'; rect: { x: number; y: number; width: number; height: number } }
+  | { type: 'pinpoint:rec-box-end' }
   | { type: 'pinpoint:ping' }
   /**
    * The session's comments on this page, drawn as pins (UC-74). Reply: for each, whether the page
@@ -34,7 +38,7 @@ export type ToPage =
       current?: string;
     }
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
-  | { type: 'pinpoint:reveal'; id: string };
+  | { type: 'pinpoint:reveal'; id: string; edit?: boolean };
 
 export interface Pin {
   /** The comment's id: its card reads the comment itself. */
@@ -49,6 +53,8 @@ export interface Pin {
   screen?: string;
   /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
   text?: string;
+  /** MAS-239: a recorded box (the comment has a video): its rectangle can't be resized. */
+  recorded?: boolean;
   created_at?: string;
   /** The connected person (MAS-221), the comments' author. */
   author?: { name: string; avatar_url?: string };
@@ -56,6 +62,8 @@ export interface Pin {
 
 /** Content script → side panel. */
 export type FromPage =
+  /** MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page (discard). */
+  | { type: 'pinpoint:rec-box-cmd'; cmd: 'pause' | 'resume' | 'save' | 'discard' }
   /** The page script is ready to draw pins: the side panel sends them now. */
   | { type: 'pinpoint:here' }
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
@@ -116,10 +124,23 @@ export function readConsoleEntry(detail: unknown): ConsoleEntry | undefined {
 export const CONTEXT_COMMENT_KEY = 'pinpoint_context_comment';
 export interface ContextCommentRequest {
   at: number;
+  /** The window it comes from: only that window's side panel takes it (MAS-249). */
+  windowId?: number;
   /** From the toolkit's cursors; the right-click menu draws a rectangle. */
   mode?: CaptureMode;
 }
-export type CaptureMode = 'area' | 'element';
+/** `record` (MAS-239): a box is drawn, then what happens in it is recorded. */
+export type CaptureMode = 'area' | 'element' | 'record';
+
+/** MAS-239: the box recording in progress, kept by the side panel for the toolkit. */
+export const REC_BOX_KEY = 'pinpoint_rec_box';
+export interface RecBoxState {
+  tabId: number;
+  paused: boolean;
+  /** Time recorded before `at`, in ms; it runs from `at` while not paused. */
+  elapsed: number;
+  at: number;
+}
 
 /**
  * Toolkit → side panel, as above: a comment chosen in the toolkit's list (MAS-236). The panel
@@ -128,6 +149,8 @@ export type CaptureMode = 'area' | 'element';
 export const REVEAL_COMMENT_KEY = 'pinpoint_reveal_comment';
 export interface RevealCommentRequest {
   at: number;
+  /** The window it comes from: only that window's side panel takes it (MAS-249). */
+  windowId?: number;
   id: string;
 }
 

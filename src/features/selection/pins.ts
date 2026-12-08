@@ -81,6 +81,7 @@ export function createPins() {
               box-sizing: border-box; pointer-events: none;
               box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
       ${handleCss('.area')}
+      .area.fixed i { display: none; } /* a recorded box keeps its size */
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
     `;
@@ -107,7 +108,7 @@ export function createPins() {
     frameEl,
     () => {
       const p = openPin();
-      return p && boxOf(p);
+      return p && !p.pin.recorded ? boxOf(p) : undefined;
     },
     (r) => {
       const p = openPin();
@@ -255,6 +256,7 @@ export function createPins() {
       button.style.top = `${Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE))}px`;
       if (isOpen) {
         frameEl.hidden = false;
+        frameEl.classList.toggle('fixed', !!pin.recorded);
         Object.assign(frameEl.style, {
           left: `${r.left}px`,
           top: `${r.top}px`,
@@ -294,7 +296,8 @@ export function createPins() {
     frameEl.hidden = true;
   }
 
-  function openCard(id: string) {
+  /** `edit`: the card opens with the comment being edited (the side panel's Edit). */
+  function openCard(id: string, edit = false) {
     close();
     const p = pins.find((x) => x.pin.id === id);
     if (!p) return;
@@ -303,7 +306,7 @@ export function createPins() {
     try {
       const toFrame = connectFrame(
         frame,
-        browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}`),
+        browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}${edit ? '&edit=1' : ''}`),
         (m) => fromCard(frame, toFrame, m),
       );
     } catch {
@@ -394,11 +397,11 @@ export function createPins() {
   return {
     set,
     /** Scrolls to a pin's element and opens its card (a row clicked in the side panel). */
-    reveal(id: string) {
+    reveal(id: string, edit = false) {
       const p = pins.find((x) => x.pin.id === id);
       if (!p?.el.isConnected) return false;
       p.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      openCard(id);
+      openCard(id, edit);
       return true;
     },
     /** Out of the way while an element is selected: the screenshot must not show them. */

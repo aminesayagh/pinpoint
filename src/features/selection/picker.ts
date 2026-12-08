@@ -66,7 +66,7 @@ export function createPicker(send: (m: FromPage) => void) {
       </style>
       <div class="drag"></div>
       <div class="area"></div>
-      <div class="hint">${pick ? 'Click the element that needs a change, or drag around several' : 'Drag over what needs a change'} · Esc cancels</div>`;
+      <div class="hint">${pick ? 'Click the element that needs a change, or drag around several' : mode === 'record' ? 'Drag over what to record' : 'Drag over what needs a change'} · Esc cancels</div>`;
     const drag = root.querySelector<HTMLElement>('.drag')!;
     const areaBox = root.querySelector<HTMLElement>('.area')!; // the element cursor's dragged area
     // An open modal dialog makes everything outside it inert: the layer goes inside the topmost one.

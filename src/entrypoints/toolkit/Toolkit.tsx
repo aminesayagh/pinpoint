@@ -5,11 +5,14 @@ import {
   Laptop,
   MessageSquare,
   Moon,
+  Pause,
   Pin,
+  Play,
   Smartphone,
   SquareDashedMousePointer,
   Sun,
   Tablet,
+  Video,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useFocusRing, useHover, useMove } from 'react-aria';
@@ -35,6 +38,7 @@ import {
 import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
+  REC_BOX_KEY,
   REVEAL_COMMENT_KEY,
   VIEW_LOST_KEY,
   VIEWS_KEY,
@@ -43,6 +47,8 @@ import {
   type RevealCommentRequest,
   type Screen,
   type ToBackground,
+  type FromPage,
+  type RecBoxState,
   type View,
   type ViewChange,
 } from '@/lib/messages';
@@ -55,6 +61,12 @@ import { pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
 const UI_KEY = 'pinpoint_toolkit_ui';
+/**
+ * The dark mode button (MAS-238) is hidden for now: Chrome reports "dark" to the page, but many
+ * sites switch theme with their own toggle or a saved choice, and don't change. See MAS-251.
+ * ponytail: a constant, not a setting; set it to true to bring the button back.
+ */
+const SCHEME_ENABLED = false;
 /** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
 /** The toolkit's size for each of those names. */
 const SIZE_SCREEN: Record<string, Screen> = { Tablet: 'tablet', Mobile: 'phone' };
@@ -122,7 +134,35 @@ export function Toolkit() {
   const [layout, setLayout] = useState<Layout>({ up: true });
   // The keyboard focus inside keeps it open; a click's focus doesn't (the bar closes as usual).
   const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
-  const open = hover || focused || !!ui.pinned || listOpen || dragging;
+  // MAS-239: a box being recorded on this tab (the side panel records it): the bar shows its
+  // time, Pause and Save, and stays open.
+  const [rec, setRec] = useState<RecBoxState>();
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!tab) return;
+    const read = () =>
+      void browser.storage.session.get(REC_BOX_KEY).then((v) => {
+        const r = v[REC_BOX_KEY] as RecBoxState | undefined;
+        setRec(r?.tabId === tab.id ? r : undefined);
+      });
+    read();
+    const onChanged = (changes: Record<string, unknown>) => REC_BOX_KEY in changes && read();
+    browser.storage.session.onChanged.addListener(onChanged);
+    return () => browser.storage.session.onChanged.removeListener(onChanged);
+  }, [tab]);
+  useEffect(() => {
+    if (!rec || rec.paused) return;
+    const t = setInterval(() => setTick(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [rec]);
+  const recCmd = (cmd: 'pause' | 'resume' | 'save') =>
+    void browser.runtime.sendMessage({ type: 'pinpoint:rec-box-cmd', cmd } satisfies FromPage);
+  const recTime = (() => {
+    if (!rec) return '';
+    const s = Math.floor((rec.elapsed + (rec.paused ? 0 : Math.max(0, tick - rec.at))) / 1000);
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  })();
+  const open = hover || focused || !!ui.pinned || listOpen || dragging || !!rec;
   // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
   // Opened by the bar itself, not by the frame's transparent margin around it…
   const { hoverProps: barHover } = useHover({ onHoverStart: () => setHover(true) });
@@ -217,7 +257,8 @@ export function Toolkit() {
   function panel(key: string, request: object) {
     if (!tab) return; // the buttons wait for it
     setError(undefined);
-    toPanel(key, request).catch((e: Error) =>
+    // With its window: only that window's side panel takes it (MAS-249).
+    toPanel(key, { ...request, windowId: tab.windowId }).catch((e: Error) =>
       setError(`Could not open the side panel: ${e.message}`),
     );
   }
@@ -439,7 +480,45 @@ export function Toolkit() {
                   </Hint>
                 </motion.div>
               )}
-              {open && (
+              {rec && (
+                <motion.div
+                  key="rec"
+                  layout="position"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={SPRING}
+                  className="flex items-center gap-1 whitespace-nowrap"
+                >
+                  <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm tabular-nums">
+                    <span
+                      aria-hidden
+                      className={`size-2 rounded-full bg-danger ${rec.paused ? 'opacity-40' : 'animate-pulse'}`}
+                    />
+                    <span aria-label="Recording time">{recTime}</span>
+                  </span>
+                  <Hint label={rec.paused ? 'Resume recording' : 'Pause recording'} placement={tip}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label={rec.paused ? 'Resume recording' : 'Pause recording'}
+                      onPress={() => recCmd(rec.paused ? 'resume' : 'pause')}
+                    >
+                      {rec.paused ? <Play size={16} /> : <Pause size={16} />}
+                    </Button>
+                  </Hint>
+                  <Hint
+                    label="Save, then write the comment · Esc on the page throws it away"
+                    placement={tip}
+                  >
+                    <Button size="sm" className="rounded-lg" onPress={() => recCmd('save')}>
+                      Save
+                    </Button>
+                  </Hint>
+                </motion.div>
+              )}
+              {open && !rec && (
                 <motion.div
                   key="tools"
                   layout="position"
@@ -448,7 +527,7 @@ export function Toolkit() {
                   transition={SPRING}
                   className="flex items-center gap-0.5 whitespace-nowrap"
                 >
-                  {/* The two ways to start a comment (UC-141): each starts the capture at once,
+                  {/* The ways to start a comment (UC-141, MAS-239): each starts the capture at once,
                       during which the bar is hidden; Esc leaves it. */}
                   <Hint label="Draw over what needs a change" placement={tip}>
                     <Button
@@ -474,6 +553,19 @@ export function Toolkit() {
                       onPress={() => capture('element')}
                     >
                       <SquareDashedMousePointer size={16} />
+                    </Button>
+                  </Hint>
+                  <Hint label="Record a box of the page" placement={tip}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label="Record a box of the page"
+                      isDisabled={!tab}
+                      onPress={() => capture('record')}
+                    >
+                      <Video size={16} />
                     </Button>
                   </Hint>
                   <Separator orientation="vertical" className="h-5" />
@@ -511,29 +603,33 @@ export function Toolkit() {
                       <Smartphone size={16} />
                     </Tool>
                   </ToggleButtonGroup>
-                  <Separator orientation="vertical" className="h-5" />
-                  <Hint
-                    label={
-                      noDarkMode
-                        ? 'This site has no dark mode'
-                        : dark
-                          ? 'Back to light'
-                          : 'Dark mode'
-                    }
-                    placement={tip}
-                  >
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg"
-                      aria-label={dark ? 'Back to light' : 'Dark mode'}
-                      isDisabled={noDarkMode}
-                      onPress={toggleScheme}
-                    >
-                      {dark ? <Sun size={16} /> : <Moon size={16} />}
-                    </Button>
-                  </Hint>
+                  {SCHEME_ENABLED && (
+                    <>
+                      <Separator orientation="vertical" className="h-5" />
+                      <Hint
+                        label={
+                          noDarkMode
+                            ? 'This site has no dark mode'
+                            : dark
+                              ? 'Back to light'
+                              : 'Dark mode'
+                        }
+                        placement={tip}
+                      >
+                        <Button
+                          isIconOnly
+                          size="sm"
+                          variant="ghost"
+                          className="rounded-lg"
+                          aria-label={dark ? 'Back to light' : 'Dark mode'}
+                          isDisabled={noDarkMode}
+                          onPress={toggleScheme}
+                        >
+                          {dark ? <Sun size={16} /> : <Moon size={16} />}
+                        </Button>
+                      </Hint>
+                    </>
+                  )}
                   <Separator orientation="vertical" className="h-5" />
                   <span ref={listButton} className="contents">
                     <Tool

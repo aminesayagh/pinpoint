@@ -5,11 +5,11 @@
 // itself, and the side panel follows through the database's change notification. It tells the page
 // script (pins.ts) its height and when to close.
 import { toPage } from '@/lib/framePort';
-import { IconButton } from '@/components/IconButton';
-import { Ellipsis, Split, X } from 'lucide-react';
+import { Hint, IconButton } from '@/components/IconButton';
+import { Ellipsis, Play, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import {
   appear,
@@ -24,7 +24,9 @@ import {
   deleteComment,
   getComment,
   getUser,
+  getMedia,
   listCommentImages,
+  MEDIA_TYPE,
   setCommentImages,
   splitAnswer,
   updateComment,
@@ -48,11 +50,12 @@ function focusFirst() {
 /** What the card shows; `of` is the comment's id or one of its answers'. */
 type State = { kind: 'view' } | { kind: 'editing'; of: string };
 
-export function CommentCard({ id }: { id: string }) {
+/** `edit`: opened by the side panel's Edit, the comment is being edited from the start. */
+export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }) {
   const comment = useLive(() => getComment(id), id);
   // MAS-221: comments have no author of their own; the connected person wrote them.
   const user = useLive(getUser).value;
-  const [state, setState] = useState<State>({ kind: 'view' });
+  const [state, setState] = useState<State>(edit ? { kind: 'editing', of: id } : { kind: 'view' });
   const [error, setError] = useState('');
   // Kept here, not in the reply box: the box is hidden while editing.
   const [replyText, setReplyText] = useState('');
@@ -209,9 +212,9 @@ export function CommentCard({ id }: { id: string }) {
             </span>
           )}
         </div>
-        {/* Above the text, as in the comment field: the images don't move when editing. */}
-        <SavedImages commentId={x.id} />
         <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
+        {/* After the text, as in the comment field (MAS-240); the comment's screenshot first. */}
+        <SavedImages commentId={x.id} screenshot={!answer} />
       </motion.div>
     );
 
@@ -358,18 +361,99 @@ function Reply({
   );
 }
 
-/** The images saved with a comment or an answer, above its text: shown, opened full screen. */
-function SavedImages({ commentId }: { commentId: string }) {
-  const images = useLive(() => listCommentImages(commentId), commentId).value;
-  // Every reload brings new copies of the same files: keep the first while the images are the
+/**
+ * The media saved with a comment or an answer, after its text: shown, opened full screen. The
+ * comment's own screenshot first (`screenshot`), so the reviewer sees there is one.
+ */
+function SavedImages({ commentId, screenshot }: { commentId: string; screenshot?: boolean }) {
+  const media = useLive(
+    async () => {
+      const shot = screenshot
+        ? await getMedia(commentId, MEDIA_TYPE.element_screenshot)
+        : undefined;
+      // MAS-239: a recorded comment's screenshot is its video's thumbnail.
+      const video = screenshot ? await getMedia(commentId, MEDIA_TYPE.video) : undefined;
+      const images = await listCommentImages(commentId);
+      return { video, shot, images: [video ? undefined : shot, ...images].filter((m) => !!m) };
+    },
+    `${commentId}${screenshot ? '+shot' : ''}`,
+  ).value;
+  // Every reload brings new copies of the same files: keep the first while the media are the
   // same, or each thumbnail would load again and flash.
-  const ids = images?.map((m) => m.id).join() ?? '';
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same images, the same files
-  const files = useMemo(() => images?.map((m) => m.file) ?? [], [ids]);
-  if (!files.length) return null;
+  const ids = [media?.video, media?.shot, ...(media?.images ?? [])].map((m) => m?.id).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same media, the same files
+  const files = useMemo(() => media?.images.map((m) => m.file) ?? [], [ids]);
+  // The same for the recording: a new copy would start the playing video again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the same video, the same files
+  const [video, poster] = useMemo(() => [media?.video?.file, media?.shot?.file], [ids]);
+  if (!files.length && !video) return null;
   return (
-    <div className="pb-1 pl-[38px]">
-      <PastedImages images={files} onViewer={onViewer} />
+    <div className="flex gap-1.5 pt-1 pl-[38px]">
+      {video && <VideoThumb video={video} poster={poster} />}
+      {!!files.length && <PastedImages images={files} onViewer={onViewer} />}
     </div>
+  );
+}
+
+/**
+ * MAS-239: a recorded box, the size of the images: the screenshot taken when it was drawn, with a
+ * play mark. A click plays the video full screen, as an image opens.
+ */
+function VideoThumb({ video, poster }: { video: Blob; poster?: Blob }) {
+  const url = useMemo(() => URL.createObjectURL(video), [video]);
+  const posterUrl = useMemo(() => poster && URL.createObjectURL(poster), [poster]);
+  useEffect(
+    () => () => {
+      URL.revokeObjectURL(url);
+      if (posterUrl) URL.revokeObjectURL(posterUrl);
+    },
+    [url, posterUrl],
+  );
+  const viewer = useRef<HTMLDialogElement>(null);
+  const [playing, setPlaying] = useState(false);
+  return (
+    <>
+      <Hint plain label="Play the recording">
+        <button
+          type="button"
+          aria-label="Play the recording full screen"
+          className="relative grid size-12 flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black"
+          onClick={() => {
+            onViewer(true);
+            setPlaying(true);
+            viewer.current?.showModal();
+          }}
+        >
+          {posterUrl && (
+            <img src={posterUrl} alt="" className="absolute inset-0 size-full object-cover" />
+          )}
+          <span className="relative grid size-6 place-items-center rounded-full bg-black/60 text-white">
+            <Play size={12} fill="currentColor" />
+          </span>
+        </button>
+      </Hint>
+      <dialog
+        ref={viewer}
+        className="m-0 h-dvh max-h-none w-dvw max-w-none items-center justify-center bg-transparent p-3 open:flex backdrop:bg-black/90"
+        onClose={() => {
+          setPlaying(false);
+          onViewer(false);
+        }}
+        onClick={(e) => e.target === e.currentTarget && viewer.current?.close()}
+        onKeyDown={(e) => {
+          // Esc closes the player only, not the card.
+          if (e.key === 'Escape') e.nativeEvent.stopImmediatePropagation();
+        }}
+      >
+        {playing && (
+          <video
+            src={url}
+            controls
+            autoPlay
+            className="max-h-full max-w-full rounded-lg bg-black shadow-2xl"
+          />
+        )}
+      </dialog>
+    </>
   );
 }

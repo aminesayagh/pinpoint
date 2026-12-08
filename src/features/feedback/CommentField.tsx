@@ -111,7 +111,8 @@ export function CommentField({
   const backdrop = useRef<HTMLDivElement>(null);
   const members = useTeamMembers();
   const mentions = useMentions(members, text, setText, box);
-  const open = variant === 'edit' || !!text || !!images?.images.length;
+  // Open while an image is dragged over it too: the drop area shows inside, on the bar.
+  const open = variant === 'edit' || !!text || !!images?.images.length || !!images?.dragging;
   // One floating list at a time: the mention list coming closes the emoji picker, and while the
   // emoji picker is open the mention list waits (its keys too).
   const mentioning = !!mentions.list;
@@ -240,9 +241,16 @@ export function CommentField({
       >
         {open ? (
           <>
+            <motion.div
+              layout="position"
+              className={`flex px-3.5 pt-3 ${images?.images.length || images?.dragging ? 'pb-2' : 'pb-4'}`}
+            >
+              {textarea}
+            </motion.div>
+            {/* Media after the text (MAS-240), at the bottom of the field, right on its bar. */}
             <AnimatePresence initial={false}>
               {!!images?.images.length && (
-                <motion.div key="images" className="px-3.5 pt-3" {...appear}>
+                <motion.div key="images" className="px-3.5 pb-2" {...appear}>
                   <PastedImages
                     images={images.images}
                     onRemove={images.remove}
@@ -250,10 +258,12 @@ export function CommentField({
                   />
                 </motion.div>
               )}
+              {images?.dragging && (
+                <motion.div key="drop" className="px-3.5 pb-2" {...appear}>
+                  <DropArea />
+                </motion.div>
+              )}
             </AnimatePresence>
-            <motion.div layout="position" className="flex px-3.5 pt-3 pb-4">
-              {textarea}
-            </motion.div>
             <motion.div
               className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5"
               initial={{ opacity: 0 }}
@@ -360,11 +370,6 @@ export function CommentField({
         />
       )}
       <AnimatePresence initial={false}>
-        {images?.dragging && (
-          <motion.div key="drop" {...appear}>
-            <DropArea />
-          </motion.div>
-        )}
         {images?.error && (
           <motion.p key="error" role="alert" className="text-xs text-danger" {...appear}>
             {images.error}

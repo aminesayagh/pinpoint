@@ -1,4 +1,5 @@
 import { createComposer } from '@/features/selection/composer';
+import { createRecBox } from '@/features/selection/recBox';
 import { createPicker } from '@/features/selection/picker';
 import { createPins } from '@/features/selection/pins';
 import { createToolkit } from '@/features/selection/toolkit';
@@ -34,6 +35,7 @@ export default defineContentScript({
       picker.stop();
       composer.close();
       toolkit.remove();
+      recBox.hide();
       pins.set([]);
     };
     const check = () => {
@@ -59,6 +61,10 @@ export default defineContentScript({
       toExtension(m);
     };
     const picker = createPicker(send);
+    // MAS-239: the box being recorded; Esc throws the recording away.
+    const recBox = createRecBox(() =>
+      toExtension({ type: 'pinpoint:rec-box-cmd', cmd: 'discard' }),
+    );
     recordTrail((page, step) => toExtension({ type: 'pinpoint:step', page, step }));
     // UC-50: the page's console entries, from entrypoints/console.ts in the page's own world.
     // The time is this script's: strictly later each time, so entries keep the order printed.
@@ -95,23 +101,27 @@ export default defineContentScript({
             return new DOMRect(a.x, a.y, a.width, a.height);
           },
           picker.point,
-          {
-            move: picker.resize,
-            // The comment is saved with this rectangle, and its screenshot cut again.
-            end: () => {
-              const area = picker.drawn();
-              if (area) toExtension({ type: 'pinpoint:compose-area', area });
-            },
-          },
+          m.fixed
+            ? undefined
+            : {
+                move: picker.resize,
+                // The comment is saved with this rectangle, and its screenshot cut again.
+                end: () => {
+                  const area = picker.drawn();
+                  if (area) toExtension({ type: 'pinpoint:compose-area', area });
+                },
+              },
         );
       }
+      if (m.type === 'pinpoint:rec-box') recBox.show(m.rect);
+      if (m.type === 'pinpoint:rec-box-end') recBox.hide();
       if (m.type === 'pinpoint:compose-close') {
         composer.close();
         pins.hide(false);
       }
       if (m.type === 'pinpoint:pins')
         return void reply({ found: pins.set(m.pins, m.current), width: innerWidth });
-      if (m.type === 'pinpoint:reveal') return void reply(pins.reveal(m.id));
+      if (m.type === 'pinpoint:reveal') return void reply(pins.reveal(m.id, m.edit));
       reply(true); // ack, so the side panel knows the script is here
     });
     // Listening now: the side panel's first try may have come before this script was on the page.
