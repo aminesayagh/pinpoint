@@ -3,6 +3,7 @@
 // frame (entrypoints/composer): keys typed in it never reach the page, so sites that grab typing
 // for their own field (ChatGPT does) cannot take it. This script draws the ring and places the frame.
 
+import { connectFrame } from './connectFrame';
 import { addHandles, handleCss } from './resize';
 
 const WIDTH = 360; // room for the emoji picker under the field
@@ -12,7 +13,6 @@ const PAD = 12; // room for the box's shadow inside the frame
 export function createComposer() {
   let host: HTMLElement | undefined;
   let frame = 0;
-  let onMessage: ((e: MessageEvent) => void) | undefined;
 
   // UC-77: an open menu or dropdown of the site often closes when the page loses the focus. While
   // the box is open, the page doesn't hear that the focus left for it.
@@ -63,12 +63,10 @@ export function createComposer() {
     const outline = root.querySelector<HTMLElement>('.outline')!;
     const box = root.querySelector('iframe')!;
     if (resize) addHandles(outline, target, resize.move, resize.end);
-    box.src = browser.runtime.getURL('/composer.html');
-
-    // From the frame only: its height, and "close" after it sent or cancelled the comment.
-    onMessage = (e: MessageEvent) => {
-      if (e.source !== box.contentWindow) return;
-      const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
+    // From the frame: its height, and "close" after it sent or cancelled the comment.
+    const toFrame = connectFrame(box, browser.runtime.getURL('/composer.html'), (data) => {
+      if (host !== layer) return; // a box closed since
+      const m = data as { size: number } | 'close' | 'full' | 'fit';
       if (m === 'close') return close();
       // The image viewer: the frame takes the whole window while it shows, then goes back.
       if (m === 'full' || m === 'fit') {
@@ -78,12 +76,11 @@ export function createComposer() {
           m === 'full' && !full
             ? { x: r.left, y: r.top, width: r.width }
             : { x: 0, y: 0, width: 0 };
-        box.contentWindow?.postMessage({ pinpointOffset: at }, '*');
+        toFrame({ pinpointOffset: at });
         full = m === 'full';
       } else if (m?.size && !full) size = m.size; // measured while full, it counts the offset
       box.style.height = full ? '100vh' : `${size}px`;
-    };
-    window.addEventListener('message', onMessage);
+    });
     for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
 
     // Below the cursor (or the element), above it when there is no room, always inside the window.
@@ -135,7 +132,6 @@ export function createComposer() {
 
   function close() {
     cancelAnimationFrame(frame);
-    if (onMessage) window.removeEventListener('message', onMessage);
     for (const type of FOCUS_EVENTS) window.removeEventListener(type, hush, true);
     host?.remove();
     host = undefined;

@@ -3,6 +3,8 @@
 // this script only places the frame. At first it sits at the bottom center of the window; its grip
 // moves it, and it stays where it was dropped, inside the window, on every page.
 
+import { connectFrame } from './connectFrame';
+
 const KEY = 'pinpoint_toolkit_place';
 
 type Place = { dx: number; dy: number }; // from the window's bottom center to the bar's
@@ -46,7 +48,10 @@ export function createToolkit() {
       layer.remove();
     }
   };
-  extension(() => (frame.src = browser.runtime.getURL('/toolkit.html')));
+  let toFrame: (m: unknown) => void = () => {};
+  extension(
+    () => (toFrame = connectFrame(frame, browser.runtime.getURL('/toolkit.html'), fromFrame)),
+  );
 
   /** The bar's center and bottom in the window, kept inside it. */
   function draw() {
@@ -75,14 +80,12 @@ export function createToolkit() {
     const layout = { up: top + size.barTop > h / 2, avail: w };
     if (JSON.stringify(layout) !== told) {
       told = JSON.stringify(layout);
-      frame.contentWindow?.postMessage({ pinpointToolkit: layout }, '*');
+      toFrame({ pinpointToolkit: layout });
     }
   }
 
-  window.addEventListener('message', (e) => {
-    if (e.source !== frame.contentWindow) return;
-    const m = (e.data as { pinpoint?: FromFrame })?.pinpoint;
-    if (!m) return;
+  function fromFrame(data: unknown) {
+    const m = data as FromFrame;
     if (m === 'on' || m === 'off') on = m === 'on';
     else if ('size' in m) size = m.size;
     else if (m.drag === 'start') dragFrom = place;
@@ -93,7 +96,7 @@ export function createToolkit() {
     } else if (dragFrom) place = { dx: dragFrom.dx + m.drag.dx, dy: dragFrom.dy - m.drag.dy };
     if (m === 'on') told = ''; // tell the frame again
     draw();
-  });
+  }
   window.addEventListener('resize', draw);
   extension(() =>
     browser.storage.local

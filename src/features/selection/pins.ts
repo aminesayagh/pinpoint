@@ -5,6 +5,7 @@
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Area, FromPage, Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
+import { connectFrame } from './connectFrame';
 import { addHandles, handleCss } from './resize';
 
 const SIZE = 32;
@@ -299,7 +300,11 @@ export function createPins() {
     const frame = document.createElement('iframe');
     frame.title = `Pinpoint comment ${p.pin.n}`;
     try {
-      frame.src = browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}`);
+      const toFrame = connectFrame(
+        frame,
+        browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}`),
+        (m) => fromCard(frame, toFrame, m),
+      );
     } catch {
       // The extension was reloaded: this copy of the script is cut off. Its pins go.
       set([]);
@@ -311,10 +316,10 @@ export function createPins() {
     frame.addEventListener('load', () => frame.focus());
   }
 
-  // From the card frame only: its height, and "close" after Esc or a delete.
-  window.addEventListener('message', (e) => {
-    if (!open || e.source !== open.frame.contentWindow) return;
-    const m = (e.data as { pinpoint?: { size: number } | 'close' | 'full' | 'fit' })?.pinpoint;
+  // From the open card's frame: its height, and "close" after Esc or a delete.
+  function fromCard(frame: HTMLIFrameElement, toFrame: (m: unknown) => void, data: unknown) {
+    if (open?.frame !== frame) return; // a card closed since
+    const m = data as { size: number } | 'close' | 'full' | 'fit';
     if (m === 'close') return close(); // the frame is gone: nothing left to size
     // The image viewer: the card's frame takes the whole window while it shows.
     if (m === 'full' || m === 'fit') {
@@ -324,13 +329,13 @@ export function createPins() {
         m === 'full' && !open.full
           ? { x: r.left, y: r.top, width: r.width }
           : { x: 0, y: 0, width: 0 };
-      open.frame.contentWindow?.postMessage({ pinpointOffset: at }, '*');
+      toFrame({ pinpointOffset: at });
       open.full = m === 'full';
       // A size measured while full counts the offset: kept for after.
     } else if (m?.size && !open.full) open.size = m.size;
     open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
     open.frame.style.width = open.full ? '100vw' : '';
-  });
+  }
   // A click elsewhere on the page closes the card; clicks inside the layer don't reach here.
   document.addEventListener('pointerdown', (e) => e.target !== layer && close(), true);
 

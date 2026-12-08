@@ -5,6 +5,7 @@
 // instead. Emoji open in a picker of their own, under the bar, over what is below. What appears
 // after a change of state comes in smoothly (Motion), unless the reviewer's system asks for less
 // motion (MotionConfig in each frame).
+import { fromPage, toPage } from '@/lib/framePort';
 import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { EmojiPicker } from 'frimousse';
@@ -34,12 +35,10 @@ export function frameHeight(pad: number) {
  */
 let viewerOpen = false;
 export function followOffset() {
-  window.addEventListener('message', (e) => {
-    if (e.source !== parent) return;
-    const o = (e.data as { pinpointOffset?: { x: number; y: number; width: number } })
-      ?.pinpointOffset;
+  fromPage((m) => {
+    const o = (m as { pinpointOffset?: { x: number; y: number; width: number } })?.pinpointOffset;
     if (!o) return;
-    // Only while this frame asked for the window: the page's own scripts post to it too.
+    // Only while this frame asked for the window: an answer may come after it closed.
     const moved = viewerOpen && (o.x || o.y);
     document.body.style.translate = moved ? `${o.x}px ${o.y}px` : '';
     // Its usual width, which the full-window frame would otherwise stretch.
@@ -50,7 +49,7 @@ export function followOffset() {
 /** The image viewer opened or closed: the frame asks the page for the whole window, or back. */
 export function viewerFrame(open: boolean) {
   viewerOpen = open;
-  parent.postMessage({ pinpoint: open ? 'full' : 'fit' }, '*');
+  toPage(open ? 'full' : 'fit');
 }
 
 /**

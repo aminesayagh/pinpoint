@@ -4,6 +4,7 @@
 // picture, name and time, then the reply row. An extension frame: it reads and writes the comment
 // itself, and the side panel follows through the database's change notification. It tells the page
 // script (pins.ts) its height and when to close.
+import { toPage } from '@/lib/framePort';
 import { IconButton } from '@/components/IconButton';
 import { Ellipsis, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -34,8 +35,6 @@ import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
-const toPage = (m: { size: number } | 'close' | 'full' | 'fit') =>
-  parent.postMessage({ pinpoint: m }, '*');
 const onViewer = viewerFrame;
 const report = () => toPage({ size: frameHeight(PAD) });
 

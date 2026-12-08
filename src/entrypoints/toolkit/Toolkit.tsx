@@ -42,6 +42,7 @@ import {
   type ToBackground,
   type View,
 } from '@/lib/messages';
+import { fromPage, toPage } from '@/lib/framePort';
 import { useLive } from '@/lib/useLive';
 import { pageTitle } from '@/features/feedback/organize';
 
@@ -56,7 +57,6 @@ const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 type Ui = { pinned?: boolean };
 type Tab = { id: number; windowId: number };
 
-const toParent = (m: unknown) => parent.postMessage({ pinpoint: m }, '*');
 const toBackground = (m: ToBackground) => browser.runtime.sendMessage(m);
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 
@@ -96,18 +96,15 @@ export function Toolkit() {
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
 
-  useEffect(() => toParent(live?.session ? 'on' : 'off'), [live?.session]);
+  useEffect(() => toPage(live?.session ? 'on' : 'off'), [live?.session]);
 
   useEffect(() => {
     void toBackground({ type: 'pinpoint:whoami' }).then((t: Tab | undefined) => setTab(t));
     void browser.storage.local.get(UI_KEY).then((v) => setUi((v[UI_KEY] as Ui) ?? {}));
-    const onMessage = (e: MessageEvent) => {
-      if (e.source !== parent) return;
-      const m = (e.data as { pinpointToolkit?: { up: boolean; avail: number } })?.pinpointToolkit;
-      if (m) setLayout(m);
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
+    return fromPage((m) => {
+      const layout = (m as { pinpointToolkit?: { up: boolean; avail: number } })?.pinpointToolkit;
+      if (layout) setLayout(layout);
+    });
   }, []);
 
   // The tab's screen size and color scheme, as the background keeps them.
@@ -130,7 +127,7 @@ export function Toolkit() {
     const report = () => {
       const b = box.current!.getBoundingClientRect();
       const r = bar.current!.getBoundingClientRect();
-      toParent({
+      toPage({
         size: {
           width: Math.ceil(b.width),
           height: Math.ceil(b.height),
@@ -173,16 +170,16 @@ export function Toolkit() {
     e.currentTarget.setPointerCapture(e.pointerId);
     const from = { x: e.screenX, y: e.screenY };
     setDragging(true);
-    toParent({ drag: 'start' });
+    toPage({ drag: 'start' });
     const el = e.currentTarget;
     const move = (m: PointerEvent) =>
-      toParent({ drag: { dx: m.screenX - from.x, dy: m.screenY - from.y } });
+      toPage({ drag: { dx: m.screenX - from.x, dy: m.screenY - from.y } });
     const end = () => {
       el.removeEventListener('pointermove', move as EventListener);
       el.removeEventListener('pointerup', end);
       el.removeEventListener('pointercancel', end);
       setDragging(false);
-      toParent({ drag: 'end' });
+      toPage({ drag: 'end' });
     };
     el.addEventListener('pointermove', move as EventListener);
     el.addEventListener('pointerup', end);
