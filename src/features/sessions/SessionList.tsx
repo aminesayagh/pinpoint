@@ -1,7 +1,7 @@
 import { Ellipsis } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
-import { Card, Dropdown, Label, SearchField, Tabs } from '@heroui/react';
+import { Card, Dropdown, Label, SearchField } from '@heroui/react';
 import { useState } from 'react';
 import {
   commentCounts,
@@ -57,37 +57,17 @@ export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
           <SearchField.ClearButton />
         </SearchField.Group>
       </SearchField>
-      {/* UC-47: ended sessions have their own tab. */}
-      <Tabs>
-        <Tabs.ListContainer>
-          <Tabs.List aria-label="Sessions">
-            <Tabs.Tab id="open">
-              Open
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="ended">
-              Ended
-              <Tabs.Indicator />
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs.ListContainer>
-        <Tabs.Panel id="open" className="pt-3">
-          <Group
-            sessions={open}
-            counts={counts}
-            onOpen={onOpen}
-            empty={none ?? 'No open session.'}
-          />
-        </Tabs.Panel>
-        <Tabs.Panel id="ended" className="pt-3">
-          <Group
-            sessions={ended}
-            counts={counts}
-            onOpen={onOpen}
-            empty={none ?? 'No ended session yet. A session ends once it is sent.'}
-          />
-        </Tabs.Panel>
-      </Tabs>
+      {/* UC-47: one list, in two sections; the ended ones once there are some. */}
+      <section className="flex flex-col gap-2">
+        <h3 className="text-xs text-muted">Open</h3>
+        <Group sessions={open} counts={counts} onOpen={onOpen} empty={none ?? 'No open session.'} />
+      </section>
+      {ended.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-xs text-muted">Ended</h3>
+          <Group sessions={ended} counts={counts} onOpen={onOpen} empty="" />
+        </section>
+      )}
     </div>
   );
 }
