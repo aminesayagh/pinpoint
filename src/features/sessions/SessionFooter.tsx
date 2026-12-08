@@ -7,12 +7,16 @@ import {
   SESSION_STATUS,
   setSessionParent,
   SETTING,
+  trailWaiting,
   updateConfigurationSettings,
   type CommentView,
   type ConfigurationSetting,
   type SessionView,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
+import { useLive } from '@/lib/useLive';
+import { finishSession } from '@/features/linear/submit';
+import { stopRecording } from '@/features/selection/useRecording';
 import { getIssues, getTeamOptions, issueFilter, type BoardIssue } from '@/features/linear/api';
 import { FieldValues, fromValue, toValue, type Options } from '@/features/linear/LinearSettings';
 import { linearToken } from '@/features/linear/oauth';
@@ -57,6 +61,7 @@ export function SessionFooter({
   return (
     <footer className={BAR}>
       {error && <p className="text-danger">{error}</p>}
+      <AttachTrail session={session} connected={connected} items={items} />
       {!connected && items.length > 0 && (
         <p className="text-muted">Connect Linear in Settings to send these comments.</p>
       )}
@@ -80,6 +85,51 @@ export function SessionFooter({
         </ButtonGroup>
       </div>
     </footer>
+  );
+}
+
+/**
+ * MAS-257: all is in Linear, but the trail, console log or recording couldn't be attached to the
+ * parent issue: tried again from here, until it is.
+ */
+function AttachTrail({
+  session,
+  connected,
+  items,
+}: {
+  session: SessionView;
+  connected: boolean;
+  items: CommentView[];
+}) {
+  // Asked again when the comments change: a sending just ended.
+  const key = `${session.id}:${items.map((i) => i.status).join()}`;
+  const waiting = useLive(() => trailWaiting(session.id), key).value;
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const [error, setError] = useState<string>();
+  if (!waiting || state === 'done') return null;
+  const retry = () => {
+    setState('busy');
+    void linearToken()
+      .then((t) => finishSession(t, session.id, () => stopRecording(session.id)))
+      .then(
+        () => (setError(undefined), setState('done')),
+        (e: Error) => (setError(e.message), setState('idle')),
+      );
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-muted">
+        {error ?? "The trail and recordings couldn't be attached to the parent issue."}
+      </p>
+      <Button
+        className="w-full"
+        variant="secondary"
+        isDisabled={!connected || state === 'busy'}
+        onPress={retry}
+      >
+        Attach them again
+      </Button>
+    </div>
   );
 }
 

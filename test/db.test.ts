@@ -275,3 +275,15 @@ test('UC-06: a session gets a name or a board issue at any time, either way roun
     "the board's issue is never renamed",
   );
 });
+
+test('the trail waits while all is sent but a recording is still here (MAS-257)', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment({ ...page, ...text('One'), session_id: s.id });
+  await db.addSessionVideo(s.id, new Blob(['rec']));
+  assert.equal(await db.trailWaiting(s.id), false, 'a comment is still a draft');
+  await db.requestIssue(c.id, 'One');
+  await db.confirmIssue(c.id, 'WEB-1', 'u1');
+  assert.equal(await db.trailWaiting(s.id), true);
+  await db.deleteSessionVideos(s.id);
+  assert.equal(await db.trailWaiting(s.id), false, 'attached, so deleted here');
+});

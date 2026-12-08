@@ -785,6 +785,21 @@ export async function addSessionVideo(sessionId: string, file: Blob) {
   changed();
 }
 
+/**
+ * MAS-257: every comment is in Linear, yet the session's trail, console log or recording is still
+ * here. Each is deleted once attached to the parent issue, so what is left wasn't attached yet.
+ */
+export async function trailWaiting(sessionId: string) {
+  if (!(await allSent(sessionId))) return false;
+  const d = await db();
+  const [steps, logs, videos] = await Promise.all([
+    d.countFromIndex('session_interactions', 'session_id', sessionId),
+    d.countFromIndex('session_logs', 'session_id', sessionId),
+    listSessionVideos(sessionId),
+  ]);
+  return steps + logs + videos.length > 0;
+}
+
 export async function listSessionVideos(sessionId: string) {
   const all = await (await db()).getAllFromIndex('media', 'session_id', sessionId);
   return all.filter((m) => m.type === MEDIA_TYPE.video);
