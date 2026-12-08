@@ -53,7 +53,7 @@ const UI_KEY = 'pinpoint_toolkit_ui';
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
-type Ui = { pinned?: boolean; cursor?: CaptureMode };
+type Ui = { pinned?: boolean };
 type Tab = { id: number; windowId: number };
 
 const toParent = (m: unknown) => parent.postMessage({ pinpoint: m }, '*');
@@ -144,7 +144,6 @@ export function Toolkit() {
   }
 
   function capture(cursor: CaptureMode) {
-    saveUi({ ...ui, cursor });
     setListOpen(false);
     toPanel(tab, CONTEXT_COMMENT_KEY, { mode: cursor } satisfies Omit<ContextCommentRequest, 'at'>);
   }
@@ -294,14 +293,14 @@ export function Toolkit() {
                 // Wraps on a narrow page only once in place: wrapping while it slides would jump.
                 className={`flex items-center gap-1 ${settled ? 'flex-wrap justify-center' : 'overflow-hidden whitespace-nowrap'}`}
               >
-                {/* Two tools, one in use: the next capture takes it (UC-141). */}
+                {/* Two tools to pick (UC-141): none is on until picked. A pick starts the capture,
+                    during which the bar is hidden; Esc leaves it. */}
                 <ToggleButtonGroup
                   aria-label="Capture tool"
                   isDetached
                   size="sm"
                   selectionMode="single"
-                  disallowEmptySelection
-                  selectedKeys={[ui.cursor ?? 'area']}
+                  selectedKeys={[]}
                   className="gap-1"
                 >
                   <Tool
