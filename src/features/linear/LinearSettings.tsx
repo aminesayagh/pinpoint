@@ -334,7 +334,11 @@ function ConfigurationFile({
         </p>
       )}
       {incoming && (
-        <Card role="alertdialog" aria-labelledby="import-title" className="gap-2 p-3 text-sm">
+        <Card
+          role="alertdialog"
+          aria-labelledby="import-title"
+          className="gap-2 rounded-lg p-3 text-sm"
+        >
           <p id="import-title" className="font-semibold">
             Replace your settings with this file?
           </p>
@@ -480,7 +484,7 @@ export function FieldValues({
       </ul>
       {error && <p className="text-sm text-danger">{error}</p>}
       {form ? (
-        <Card className="gap-2 p-2">
+        <Card className="gap-2 rounded-lg p-2">
           {form.editing ? (
             <p className="text-sm">{FIELD_NAMES[form.editing.field as Field]}</p>
           ) : (

@@ -60,7 +60,7 @@ export function SiteAccess({ children }: { children: (allowed: boolean) => React
   return (
     <>
       {message && (
-        <Card className="p-3">
+        <Card className="rounded-lg p-3">
           {/* Only while there is something to do: once a site is allowed, nothing is said
               about it again (removing it is in Settings › Manage account). */}
           {blockedByChrome(tab?.url) ? (

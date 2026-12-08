@@ -277,7 +277,7 @@ function Row({
 }) {
   return (
     <li>
-      <Card className="gap-1 p-2 hover:bg-default/40">
+      <Card className="gap-1 rounded-lg p-2 hover:bg-default/40">
         <div className="flex items-center gap-3">
           {/* Its own button: it opens the screenshot full size. */}
           <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />

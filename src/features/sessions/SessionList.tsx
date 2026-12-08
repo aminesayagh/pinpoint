@@ -88,7 +88,7 @@ function Group({
   if (!sessions.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
     <section className="flex flex-col gap-2">
-      <Card className="overflow-hidden p-0">
+      <Card className="overflow-hidden rounded-lg p-0">
         <ul className="flex flex-col divide-y divide-default">
           {sessions.map((s) => {
             const c = counts?.get(s.id);
