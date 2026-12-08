@@ -153,6 +153,11 @@ export function Toolkit() {
   const resizing = useRef(false);
   const last = useRef({ width: 0, height: 0 });
   const report = useRef(() => {});
+  const anchoredDown = useRef(layout.up);
+  useEffect(() => {
+    anchoredDown.current = layout.up;
+    report.current();
+  }, [layout.up]);
   useLayoutEffect(() => {
     report.current = () => {
       // Layout sizes, not the drawn ones: Motion draws the animation with a transform.
@@ -163,15 +168,16 @@ export function Toolkit() {
         ? Math.max(last.current.height, b.offsetHeight)
         : b.offsetHeight;
       last.current = { width, height };
-      toPage({
-        // In the frame: where the bar is, whatever the frame's size.
-        size: { width, height, barTop: r.offsetTop, barHeight: r.offsetHeight },
-      });
+      // Where the bar will be in a frame of this height: the box sits at its bottom when the bar
+      // is anchored to the window's bottom, at its top otherwise. Measured in the frame as it is
+      // now, it would pair the old frame's place with the new height, and the bar would jump.
+      const inBox = r.offsetTop - b.offsetTop;
+      const barTop = anchoredDown.current ? height - b.offsetHeight + inBox : inBox;
+      toPage({ size: { width, height, barTop, barHeight: r.offsetHeight } });
     };
     report.current();
     const o = new ResizeObserver(() => report.current());
     o.observe(box.current!);
-    o.observe(document.documentElement); // the frame resized: the bar is elsewhere in it
     return () => o.disconnect();
   }, []);
 
