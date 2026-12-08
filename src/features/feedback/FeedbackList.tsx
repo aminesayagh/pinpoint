@@ -411,7 +411,7 @@ function Row({
   const draft = c.status === 'draft';
   const [answersOpen, setAnswersOpen] = useState(false);
   // Delete asks in the menu itself, as in the card: a second press deletes.
-  const [sure, setSure] = useState<number>();
+  const [sure, setSure] = useState(false); // "Delete" pressed: "Yes, delete it" shows
   const answers = c.answers.length;
   return (
     <Reorder.Item
@@ -458,7 +458,7 @@ function Row({
             </span>
           </button>
           {draft && (
-            <Dropdown onOpenChange={(o) => o || setSure(undefined)}>
+            <Dropdown onOpenChange={(o) => o || setSure(false)}>
               <IconButton label="More actions">
                 <Ellipsis size={16} />
               </IconButton>
@@ -466,8 +466,7 @@ function Row({
                 <Dropdown.Menu
                   onAction={(k) => {
                     if (k === 'edit') return onEdit?.();
-                    if (sure === undefined) return setSure(Date.now());
-                    if (Date.now() - sure < 500) return; // the same double-click
+                    if (k === 'delete') return setSure(true);
                     void deleteComment(c.id);
                   }}
                 >
@@ -478,10 +477,15 @@ function Row({
                     id="delete"
                     textValue="Delete"
                     variant="danger"
-                    shouldCloseOnSelect={sure !== undefined}
+                    shouldCloseOnSelect={false}
                   >
-                    <Label>{sure === undefined ? 'Delete' : 'Delete, sure?'}</Label>
+                    <Label>Delete</Label>
                   </Dropdown.Item>
+                  {sure && (
+                    <Dropdown.Item id="confirm" textValue="Yes, delete it" variant="danger">
+                      <Label>Yes, delete it</Label>
+                    </Dropdown.Item>
+                  )}
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown>

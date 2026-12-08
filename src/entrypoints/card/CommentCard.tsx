@@ -62,9 +62,10 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   const [replyText, setReplyText] = useState('');
   // Room under the card while a menu is open, so it opens below without being squeezed.
   const [menuOpen, setMenuOpen] = useState(false);
-  // Delete asks in the menu itself: "Are you sure?", then deletes; closing the menu cancels.
+  // Delete asks in the menu itself: "Delete" shows "Yes, delete it" under it, which deletes;
+  // closing the menu cancels. A second item, not a second press: no double-click counts wrong.
   // A second press within half a second is the same double-click, not a confirmation.
-  const [sure, setSure] = useState<{ id: string; at: number }>();
+  const [sure, setSure] = useState<string>(); // the comment or answer whose deletion is asked
 
   const go = (next: State) => (setState(next), setError(''));
   /** Runs a change; resolves true once saved, false after showing why it wasn't. */
@@ -149,8 +150,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
         <Dropdown.Menu
           onAction={(k) => {
             if (k === 'edit') return go({ kind: 'editing', of });
-            if (sure?.id !== of) return setSure({ id: of, at: Date.now() });
-            if (Date.now() - sure.at < 500) return;
+            if (k === 'delete') return setSure(of);
             void run(
               () => deleteComment(of),
               () => (of === c?.id ? toPage('close') : go({ kind: 'view' })),
@@ -164,10 +164,15 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             id="delete"
             textValue="Delete"
             variant="danger"
-            shouldCloseOnSelect={sure?.id === of}
+            shouldCloseOnSelect={false}
           >
-            <Label>{sure?.id === of ? 'Are you sure?' : 'Delete'}</Label>
+            <Label>Delete</Label>
           </Dropdown.Item>
+          {sure === of && (
+            <Dropdown.Item id="confirm" textValue="Yes, delete it" variant="danger">
+              <Label>Yes, delete it</Label>
+            </Dropdown.Item>
+          )}
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown>

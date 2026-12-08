@@ -102,9 +102,11 @@ function Group({
   counts?: Map<string, { total: number; sent: number; firstPage?: string }>;
   onOpen: (id: string) => void;
 }) {
-  // Delete asks in the menu itself: "Are you sure?", then deletes; closing the menu cancels.
+  // Delete asks in the menu itself: "Delete" shows "Yes, delete it" under it, which deletes;
+  // closing the menu cancels. A second item, not a second press: a double-click on "Delete" (or
+  // a quick confirm) never counts wrong.
   // A second press within half a second is the same double-click, not a confirmation.
-  const [sure, setSure] = useState<{ id: string; at: number }>();
+  const [sure, setSure] = useState<string>(); // the session whose deletion is asked
   const [error, setError] = useState<string>();
   if (!sessions.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
@@ -137,28 +139,31 @@ function Group({
                     </IconButton>
                     <Dropdown.Popover>
                       <Dropdown.Menu
-                        onAction={() =>
-                          sure?.id !== s.id
-                            ? setSure({ id: s.id, at: Date.now() })
-                            : Date.now() - sure.at < 500
-                              ? undefined
-                              : // A recording of it stops first; its video is then dropped with it.
-                                void stopRecording(s.id)
-                                  .then(() => deleteSession(s.id))
-                                  .then(
-                                    () => setError(undefined),
-                                    (e: Error) => setError(`Could not delete: ${e.message}`),
-                                  )
+                        onAction={(k) =>
+                          k === 'delete'
+                            ? setSure(s.id)
+                            : // A recording of it stops first; its video is then dropped with it.
+                              void stopRecording(s.id)
+                                .then(() => deleteSession(s.id))
+                                .then(
+                                  () => setError(undefined),
+                                  (e: Error) => setError(`Could not delete: ${e.message}`),
+                                )
                         }
                       >
                         <Dropdown.Item
                           id="delete"
                           textValue="Delete"
                           variant="danger"
-                          shouldCloseOnSelect={sure?.id === s.id}
+                          shouldCloseOnSelect={false}
                         >
-                          <Label>{sure?.id === s.id ? 'Are you sure?' : 'Delete'}</Label>
+                          <Label>Delete</Label>
                         </Dropdown.Item>
+                        {sure === s.id && (
+                          <Dropdown.Item id="confirm" textValue="Yes, delete it" variant="danger">
+                            <Label>Yes, delete it</Label>
+                          </Dropdown.Item>
+                        )}
                       </Dropdown.Menu>
                     </Dropdown.Popover>
                   </Dropdown>
