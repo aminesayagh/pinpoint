@@ -49,6 +49,8 @@ export type FromPage =
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
   | { type: 'pinpoint:selected'; context: PageContext; rect: ViewportRect }
   | { type: 'pinpoint:select-cancelled' }
+  /** The reviewer resized the rectangle of the comment being written. */
+  | { type: 'pinpoint:compose-area'; area: Area }
   /** The reviewer resized a comment's rectangle on the page. */
   | { type: 'pinpoint:area'; id: string; area: Area }
   /** `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). */

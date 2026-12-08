@@ -3,6 +3,8 @@
 // frame (entrypoints/composer): keys typed in it never reach the page, so sites that grab typing
 // for their own field (ChatGPT does) cannot take it. This script draws the ring and places the frame.
 
+import { addHandles, handleCss } from './resize';
+
 const WIDTH = 360; // room for the emoji picker under the field
 const GAP = 8;
 const PAD = 12; // room for the box's shadow inside the frame
@@ -20,9 +22,14 @@ export function createComposer() {
 
   /**
    * `point`: where the cursor was when the element was chosen. The box opens there, so it is on
-   * screen even for a tall element; without it, next to the element.
+   * screen even for a tall element; without it, next to the element. `resize`: the ring's corners
+   * resize the captured rectangle (`move` while dragging, `end` once released).
    */
-  function open(target: () => DOMRect, point?: () => { x: number; y: number } | undefined) {
+  function open(
+    target: () => DOMRect,
+    point?: () => { x: number; y: number } | undefined,
+    resize?: { move: (r: DOMRect) => void; end: (r: DOMRect) => void },
+  ) {
     close();
     const layer = document.createElement('pinpoint-composer');
     host = layer;
@@ -39,6 +46,7 @@ export function createComposer() {
         .outline { position: fixed; border: 2px solid rgb(37 99 235 / 0.6); border-radius: 5px;
                    box-sizing: border-box; pointer-events: none;
                    box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
+        ${handleCss('.outline')}
         iframe { position: fixed; width: ${WIDTH + 2 * PAD}px; height: ${44 + 2 * PAD}px;
                  border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light; }
         /* Entrance: the box rises toward the element, the ring fades in (the pin pops, in the frame). */
@@ -54,6 +62,7 @@ export function createComposer() {
       <iframe title="Pinpoint comment" allowtransparency="true"></iframe>`;
     const outline = root.querySelector<HTMLElement>('.outline')!;
     const box = root.querySelector('iframe')!;
+    if (resize) addHandles(outline, target, resize.move, resize.end);
     box.src = browser.runtime.getURL('/composer.html');
 
     // From the frame only: its height, and "close" after it sent or cancelled the comment.

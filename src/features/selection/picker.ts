@@ -143,13 +143,7 @@ export function createPicker(send: (m: FromPage) => void) {
         setTimeout(() => {
           const context = pageContext(el);
           // The drawn rectangle, from the element's corner: the pin goes to its center.
-          if (context.element && box && lastArea)
-            context.element.area = {
-              x: Math.round(lastArea.dx),
-              y: Math.round(lastArea.dy),
-              width: Math.round(lastArea.width),
-              height: Math.round(lastArea.height),
-            };
+          if (context.element && box) context.element.area = drawn();
           send({ type: 'pinpoint:selected', context, rect: area() ?? lastBox! });
         }, 100),
       ),
@@ -188,5 +182,22 @@ export function createPicker(send: (m: FromPage) => void) {
     return { x: r.left + dx, y: r.top + dy, width, height };
   }
 
-  return { start, stop, selected, point, area };
+  /** The reviewer resized the rectangle while writing: it follows the element from now on. */
+  function resize(r: DOMRect) {
+    lastBox = { x: r.left, y: r.top, width: r.width, height: r.height };
+    if (!lastSelected?.isConnected) return;
+    const e = lastSelected.getBoundingClientRect();
+    lastArea = { dx: r.left - e.left, dy: r.top - e.top, width: r.width, height: r.height };
+  }
+
+  /** The rectangle from the element's corner, as saved with the comment. */
+  const drawn = () =>
+    lastArea && {
+      x: Math.round(lastArea.dx),
+      y: Math.round(lastArea.dy),
+      width: Math.round(lastArea.width),
+      height: Math.round(lastArea.height),
+    };
+
+  return { start, stop, selected, point, area, resize, drawn };
 }

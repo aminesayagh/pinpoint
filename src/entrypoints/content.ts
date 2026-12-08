@@ -81,10 +81,21 @@ export default defineContentScript({
         // The ring goes around the captured rectangle, not the element behind it; the box opens
         // even if the page replaced that element meanwhile.
         if (!picker.area()) return void reply(false);
-        composer.open(() => {
-          const a = picker.area()!;
-          return new DOMRect(a.x, a.y, a.width, a.height);
-        }, picker.point);
+        composer.open(
+          () => {
+            const a = picker.area()!;
+            return new DOMRect(a.x, a.y, a.width, a.height);
+          },
+          picker.point,
+          {
+            move: picker.resize,
+            // The comment is saved with this rectangle, and its screenshot cut again.
+            end: () => {
+              const area = picker.drawn();
+              if (area) toExtension({ type: 'pinpoint:compose-area', area });
+            },
+          },
+        );
       }
       if (m.type === 'pinpoint:compose-close') {
         composer.close();

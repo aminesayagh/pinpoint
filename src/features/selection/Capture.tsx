@@ -60,6 +60,8 @@ export function Capture({
   const composeTab = useRef<number>(undefined);
   // The cropped screenshot is made after the box is shown; saving waits for it.
   const shotPromise = useRef<Promise<Shot | undefined>>(Promise.resolve(undefined));
+  // The raw screenshot, to cut again if the reviewer resizes the rectangle while writing.
+  const rawShot = useRef<string>(undefined);
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
@@ -165,6 +167,30 @@ export function Capture({
       // The background keeps the trail and the console; the comments list saves a resize.
       if (m.type === 'pinpoint:step' || m.type === 'pinpoint:log' || m.type === 'pinpoint:area')
         return;
+      // Resized while writing: saved with this rectangle, and its screenshot cut again from the
+      // one taken at capture (where the element stood then, plus the new offsets).
+      if (m.type === 'pinpoint:compose-area') {
+        const s = stateRef.current;
+        if (sender.tab?.id !== composeTab.current || s.step !== 'commenting') return;
+        const el = s.context.element;
+        if (!el) return;
+        const context = { ...s.context, element: { ...el, area: m.area } };
+        const next = { step: 'commenting' as const, context };
+        stateRef.current = next;
+        setState(next);
+        if (rawShot.current) {
+          const rect = {
+            x: el.x + m.area.x,
+            y: el.y + m.area.y,
+            width: m.area.width,
+            height: m.area.height,
+          };
+          shotPromise.current = cropShot(rawShot.current, rect, context.viewport_width).catch(
+            () => undefined,
+          );
+        }
+        return;
+      }
       if (m.type === 'pinpoint:compose-save' || m.type === 'pinpoint:compose-cancel') {
         if (sender.tab?.id !== composeTab.current) return;
         composeTab.current = undefined;
@@ -202,6 +228,7 @@ export function Capture({
           return setState({ step: 'idle' });
         }
         composeTab.current = id;
+        rawShot.current = dataUrl;
         // 3. The crop, while the reviewer starts typing.
         const shot = dataUrl
           ? cropShot(dataUrl, m.rect, m.context.viewport_width).catch(failed)

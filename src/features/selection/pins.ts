@@ -5,6 +5,7 @@
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Area, FromPage, Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
+import { addHandles, handleCss } from './resize';
 
 const SIZE = 32;
 const CARD = 360; // wide enough for a name and a time on one row
@@ -77,14 +78,7 @@ export function createPins() {
       .area { position: fixed; border: 2px solid rgb(37 99 235 / 0.8); border-radius: 5px;
               box-sizing: border-box; pointer-events: none;
               box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
-      /* A handle on each corner resizes it. */
-      .area i { position: absolute; width: 12px; height: 12px; box-sizing: border-box;
-                border: 2px solid #2563eb; border-radius: 3px; background: white;
-                pointer-events: auto; }
-      .area i[data-c='nw'] { left: -7px; top: -7px; cursor: nwse-resize; }
-      .area i[data-c='ne'] { right: -7px; top: -7px; cursor: nesw-resize; }
-      .area i[data-c='sw'] { left: -7px; bottom: -7px; cursor: nesw-resize; }
-      .area i[data-c='se'] { right: -7px; bottom: -7px; cursor: nwse-resize; }
+      ${handleCss('.area')}
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
     `;
@@ -94,12 +88,32 @@ export function createPins() {
   const frameEl = document.createElement('div');
   frameEl.className = 'area';
   frameEl.hidden = true;
-  for (const c of ['nw', 'ne', 'sw', 'se']) {
-    const handle = document.createElement('i');
-    handle.dataset.c = c;
-    handle.addEventListener('pointerdown', (e) => startResize(e, c));
-    frameEl.append(handle);
-  }
+  // Its corners resize it; saved (through the side panel) when released.
+  const openPin = () => (open ? pins.find((x) => x.pin.id === open!.id) : undefined);
+  const areaOf = (p: { el: Element }, r: DOMRect): Area => {
+    const el = p.el.getBoundingClientRect();
+    return {
+      x: Math.round(r.left - el.left),
+      y: Math.round(r.top - el.top),
+      width: Math.round(r.width),
+      height: Math.round(r.height),
+    };
+  };
+  addHandles(
+    frameEl,
+    () => {
+      const p = openPin();
+      return p && boxOf(p);
+    },
+    (r) => {
+      const p = openPin();
+      if (p) p.pin.area = areaOf(p, r);
+    },
+    () => {
+      const p = openPin();
+      if (p?.pin.area) onResize(p.pin.id, p.pin.area);
+    },
+  );
   root.append(frameEl);
 
   /** The pin's rectangle on screen now: its drawn area, or its whole element. */
@@ -109,43 +123,6 @@ export function createPins() {
     return a ? new DOMRect(r.left + a.x, r.top + a.y, a.width, a.height) : r;
   }
 
-  /** Drags a corner of the open rectangle; saved (through the side panel) when released. */
-  function startResize(e: PointerEvent, corner: string) {
-    const p = open && pins.find((x) => x.pin.id === open!.id);
-    if (!p) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const handle = e.target as HTMLElement;
-    handle.setPointerCapture(e.pointerId);
-    const el = p.el.getBoundingClientRect();
-    const b = boxOf(p);
-    const [x0, y0] = [e.clientX, e.clientY];
-    const MIN = 16;
-    const move = (m: PointerEvent) => {
-      const dx = m.clientX - x0;
-      const dy = m.clientY - y0;
-      let { left, top, right, bottom } = b;
-      if (corner.includes('w')) left = Math.min(left + dx, right - MIN);
-      if (corner.includes('e')) right = Math.max(right + dx, left + MIN);
-      if (corner.includes('n')) top = Math.min(top + dy, bottom - MIN);
-      if (corner.includes('s')) bottom = Math.max(bottom + dy, top + MIN);
-      p.pin.area = {
-        x: Math.round(left - el.left),
-        y: Math.round(top - el.top),
-        width: Math.round(right - left),
-        height: Math.round(bottom - top),
-      };
-    };
-    const up = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', up);
-      handle.removeEventListener('pointercancel', up);
-      if (p.pin.area) onResize(p.pin.id, p.pin.area);
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up);
-    handle.addEventListener('pointercancel', up);
-  }
   function onResize(id: string, area: Area) {
     try {
       void browser.runtime
