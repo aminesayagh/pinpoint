@@ -61,6 +61,12 @@ import { pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
 const UI_KEY = 'pinpoint_toolkit_ui';
+/**
+ * The dark mode button (MAS-238) is hidden for now: Chrome reports "dark" to the page, but many
+ * sites switch theme with their own toggle or a saved choice, and don't change. See MAS-251.
+ * ponytail: a constant, not a setting; set it to true to bring the button back.
+ */
+const SCHEME_ENABLED = false;
 /** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
 /** The toolkit's size for each of those names. */
 const SIZE_SCREEN: Record<string, Screen> = { Tablet: 'tablet', Mobile: 'phone' };
@@ -597,29 +603,33 @@ export function Toolkit() {
                       <Smartphone size={16} />
                     </Tool>
                   </ToggleButtonGroup>
-                  <Separator orientation="vertical" className="h-5" />
-                  <Hint
-                    label={
-                      noDarkMode
-                        ? 'This site has no dark mode'
-                        : dark
-                          ? 'Back to light'
-                          : 'Dark mode'
-                    }
-                    placement={tip}
-                  >
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg"
-                      aria-label={dark ? 'Back to light' : 'Dark mode'}
-                      isDisabled={noDarkMode}
-                      onPress={toggleScheme}
-                    >
-                      {dark ? <Sun size={16} /> : <Moon size={16} />}
-                    </Button>
-                  </Hint>
+                  {SCHEME_ENABLED && (
+                    <>
+                      <Separator orientation="vertical" className="h-5" />
+                      <Hint
+                        label={
+                          noDarkMode
+                            ? 'This site has no dark mode'
+                            : dark
+                              ? 'Back to light'
+                              : 'Dark mode'
+                        }
+                        placement={tip}
+                      >
+                        <Button
+                          isIconOnly
+                          size="sm"
+                          variant="ghost"
+                          className="rounded-lg"
+                          aria-label={dark ? 'Back to light' : 'Dark mode'}
+                          isDisabled={noDarkMode}
+                          onPress={toggleScheme}
+                        >
+                          {dark ? <Sun size={16} /> : <Moon size={16} />}
+                        </Button>
+                      </Hint>
+                    </>
+                  )}
                   <Separator orientation="vertical" className="h-5" />
                   <span ref={listButton} className="contents">
                     <Tool
