@@ -6,7 +6,7 @@
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
-import { Check, Ellipsis, ExternalLink, Split } from 'lucide-react';
+import { Check, ChevronUp, Ellipsis, ExternalLink, Split } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
 import { useState, type ReactNode } from 'react';
@@ -115,11 +115,15 @@ export function CommentItem({
       (e: Error) => (setError(`Could not save: ${e.message}`), false),
     );
 
-  const who = (time: ReactNode, tools: ReactNode) => (
+  /** `tools`: shown always; `edits`: only while it is unsent. */
+  const who = (time: ReactNode, edits: ReactNode, tools?: ReactNode) => (
     <div className="flex min-h-7 items-center gap-2">
       <span className="truncate font-medium">{user?.name ?? 'You'}</span>
       <span className="flex-none text-xs text-muted">{time}</span>
-      {draft && <span className="ml-auto flex flex-none gap-0.5">{tools}</span>}
+      <span className="ml-auto flex flex-none gap-0.5">
+        {tools}
+        {draft && edits}
+      </span>
     </div>
   );
 
@@ -156,6 +160,10 @@ export function CommentItem({
           {who(
             c.issue?.external_id ? `Sent · ${c.issue.external_id}` : ago(c.created_at),
             <CommentMenu id={c.id} onShow={onShow} onEdit={() => setEditing(c.id)} />,
+            // The row's open icon, turned: it closes (a click on the picture closes it too).
+            <IconButton label="Close the comment" onPress={onClose}>
+              <ChevronUp size={16} />
+            </IconButton>,
           )}
         </div>
       </div>
