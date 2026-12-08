@@ -13,6 +13,8 @@ import {
   type FromPage,
   type PageContext,
   type ToPage,
+  type View,
+  VIEWS_KEY,
 } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
 import { cropScreenshot, type ViewportRect } from './crop';
@@ -95,6 +97,7 @@ export function Capture({
     [],
   );
 
+  const screen = useRef<View['screen']>(undefined);
   /** Saves the comment written in the box on the page. */
   const saveComment = useCallback(
     async (description: string, images: Blob[] = []) => {
@@ -109,7 +112,7 @@ export function Capture({
           element,
           page_url,
           page_title,
-          metadata: { viewport_width, viewport_height },
+          metadata: { viewport_width, viewport_height, screen: screen.current },
         },
         shot?.image_blob,
         shot?.page,
@@ -221,6 +224,14 @@ export function Capture({
       selectingTab.current = undefined;
       if (m.type === 'pinpoint:select-cancelled') return setState({ step: 'idle' });
       const { id, windowId } = sender.tab;
+      // The size the toolkit emulates on the tab, saved with the comment.
+      void browser.storage.session
+        .get(VIEWS_KEY)
+        .then(
+          (v) =>
+            (screen.current = (v[VIEWS_KEY] as Record<string, View> | undefined)?.[id]?.screen),
+        )
+        .catch(() => (screen.current = undefined));
       void (async () => {
         const failed = (e: unknown) => {
           // A failed screenshot must not cost the comment.

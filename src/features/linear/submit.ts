@@ -28,7 +28,7 @@ import {
 } from '../../lib/db.ts';
 import { inProse, linkify, titleOf } from '../feedback/issue.ts';
 import { withMentions, type Member } from './mentions.ts';
-import { pageKey, sendOrder, sizeLabel } from '../feedback/organize.ts';
+import { pageKey, screenOf, sendOrder } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
 import { gql, LinearError } from './api.ts';
 
@@ -115,7 +115,7 @@ export function issueDescription(
   const { metadata: m, element: e } = c;
   const text = (t: string) => inProse(linkify(t), (prose) => withMentions(prose, members));
   const page = c.page_title ? `[${c.page_title}](${c.page_url})` : c.page_url;
-  const size = `${sizeLabel(m.viewport_width)}, ${m.viewport_width}×${m.viewport_height}`;
+  const size = `${screenOf(m)}, ${m.viewport_width}×${m.viewport_height}`;
   const { browser, operating_system } = session.metadata;
   // MAS-220: open, what the developer needs to fix it; folded, what helps to find it.
   const details = [

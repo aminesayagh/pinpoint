@@ -343,22 +343,24 @@ export function createPins() {
   /** Draws the pins; returns, for each, whether its element is on the page. */
   // A comment made at one screen size (laptop, tablet, phone) shows its pin only at that size:
   // the page is laid out differently at another. Drawn again when the size changes.
+  // The side panel says the emulated size; otherwise the window's width does.
   let all: Pin[] = [];
+  let emulated: string | undefined;
   let shownAt = sizeLabel(innerWidth);
   window.addEventListener('resize', () => {
-    if (sizeLabel(innerWidth) === shownAt) return;
-    shownAt = sizeLabel(innerWidth);
+    if (emulated || sizeLabel(innerWidth) === shownAt) return;
     set(all);
   });
 
-  function set(list: Pin[]) {
+  function set(list: Pin[], current?: string) {
     all = list;
-    shownAt = sizeLabel(innerWidth);
+    emulated = current;
+    shownAt = current ?? sizeLabel(innerWidth);
     for (const { button } of pins) button.remove();
     pins = [];
     const found = list.map((pin) => {
       // Another size: not drawn, and not lost either.
-      if (pin.screen && sizeLabel(pin.screen) !== shownAt) return true;
+      if (pin.screen && pin.screen !== shownAt) return true;
       const el = find(pin.selector);
       if (!el) return false;
       const button = document.createElement('button');

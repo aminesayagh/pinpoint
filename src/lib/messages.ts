@@ -27,7 +27,12 @@ export type ToPage =
    * The session's comments on this page, drawn as pins (UC-74). Reply: for each, whether the page
    * still has its element, and the window width.
    */
-  | { type: 'pinpoint:pins'; pins: Pin[] }
+  | {
+      type: 'pinpoint:pins';
+      pins: Pin[];
+      /** The emulated screen size (`screenOf`), when there is one: the window's width may not say it. */
+      current?: string;
+    }
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
   | { type: 'pinpoint:reveal'; id: string };
 
@@ -40,8 +45,8 @@ export interface Pin {
   area?: Area;
   /** The element's size when the comment was made: `area` is in it (pins.ts scales it). */
   size?: { width: number; height: number };
-  /** The window's width when the comment was made: its pin shows only at that screen size. */
-  screen?: number;
+  /** The screen size the comment was made at (`screenOf`): its pin shows only at that size. */
+  screen?: string;
   /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
   text?: string;
   created_at?: string;

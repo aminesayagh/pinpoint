@@ -110,7 +110,7 @@ export default defineContentScript({
         pins.hide(false);
       }
       if (m.type === 'pinpoint:pins')
-        return void reply({ found: pins.set(m.pins), width: innerWidth });
+        return void reply({ found: pins.set(m.pins, m.current), width: innerWidth });
       if (m.type === 'pinpoint:reveal') return void reply(pins.reveal(m.id));
       reply(true); // ack, so the side panel knows the script is here
     });

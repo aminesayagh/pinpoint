@@ -60,7 +60,12 @@ export interface Comment {
   element?: CommentElement;
   page_url?: string;
   page_title?: string;
-  metadata: { viewport_width: number; viewport_height: number };
+  /**
+   * `screen`: the tablet or phone size the toolkit emulated when the comment was made (none at
+   * laptop size). A site without a viewport tag is laid out 980 px wide at phone size: the width
+   * alone would call it a tablet comment.
+   */
+  metadata: { viewport_width: number; viewport_height: number; screen?: 'tablet' | 'phone' };
   created_at: string;
 }
 

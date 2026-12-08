@@ -48,7 +48,7 @@ import {
 } from '@/lib/messages';
 import { fromPage, toPage } from '@/lib/framePort';
 import { useLive } from '@/lib/useLive';
-import { pageTitle, sizeLabel } from '@/features/feedback/organize';
+import { pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
 // places it). Closed, it shows the grip and the comment count; hovering opens it, the pin keeps it
@@ -284,7 +284,7 @@ export function Toolkit() {
   });
 
   // The session's comments by the screen size they were made at, in the order sizes first appear.
-  const screens = [...Map.groupBy(comments, (c) => sizeLabel(c.metadata.viewport_width)).entries()];
+  const screens = [...Map.groupBy(comments, (c) => screenOf(c.metadata)).entries()];
   const row = (c: (typeof comments)[number]) => (
     <ListBox.Item
       key={c.id}
@@ -327,8 +327,11 @@ export function Toolkit() {
                 // A comment made at another screen size has its pin only at that size: the page
                 // switches to it first.
                 const c = comments.find((x) => x.id === id);
-                const at = c && sizeLabel(c.metadata.viewport_width);
-                if (!at || !layout.avail || sizeLabel(layout.avail) === at) return reveal();
+                const at = c && screenOf(c.metadata);
+                const now = view.screen
+                  ? screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen })
+                  : layout.avail && sizeLabel(layout.avail);
+                if (!at || !now || now === at) return reveal();
                 void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && reveal());
               }}
             >
