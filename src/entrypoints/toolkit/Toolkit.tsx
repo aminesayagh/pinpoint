@@ -776,7 +776,7 @@ export function Toolkit() {
                   )}
                   <Separator orientation="vertical" className="h-5" />
                   <Hint label="End the review, then send from the side panel" placement={tip}>
-                    <Button size="sm" className="rounded-lg" onPress={done}>
+                    <Button size="sm" variant="ghost" className="rounded-lg" onPress={done}>
                       Done
                     </Button>
                   </Hint>
