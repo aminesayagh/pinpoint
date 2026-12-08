@@ -12,7 +12,7 @@ import {
   Tablet,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useFocusWithin, useHover } from 'react-aria';
+import { useFocusWithin, useHover, useMove } from 'react-aria';
 import {
   Button,
   ListBox,
@@ -54,6 +54,11 @@ import { pageTitle } from '@/features/feedback/organize';
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
 const UI_KEY = 'pinpoint_toolkit_ui';
+type Layout = {
+  up: boolean;
+  avail?: number;
+  at?: { x: number; y: number; width: number; height: number };
+};
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
@@ -90,7 +95,9 @@ export function Toolkit() {
   const osDark = useMediaQuery('(prefers-color-scheme: dark)');
   const [error, setError] = useState<string>();
   // From the page: where the list opens, and how wide the bar may be.
-  const [layout, setLayout] = useState<{ up: boolean; avail?: number }>({ up: true });
+  // From the page: where the list opens, how wide the bar may be, and while dragging (the frame
+  // then covers the window), where the bar's usual frame is in it.
+  const [layout, setLayout] = useState<Layout>({ up: true });
   const open = hover || focused || !!ui.pinned || listOpen || dragging;
   // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
   // Opened by the bar itself, not by the frame's transparent margin around it…
@@ -116,7 +123,7 @@ export function Toolkit() {
     void toBackground({ type: 'pinpoint:whoami' }).then((t: Tab | undefined) => setTab(t));
     void browser.storage.local.get(UI_KEY).then((v) => setUi((v[UI_KEY] as Ui) ?? {}));
     return fromPage((m) => {
-      const layout = (m as { pinpointToolkit?: { up: boolean; avail: number } })?.pinpointToolkit;
+      const layout = (m as { pinpointToolkit?: Layout })?.pinpointToolkit;
       if (layout) setLayout(layout);
     });
   }, []);
@@ -192,29 +199,29 @@ export function Toolkit() {
     show({ ...view, scheme: next === (osDark ? 'dark' : 'light') ? undefined : next });
   };
 
-  // The grip: total distance from where the drag started, in screen pixels (the frame moves
-  // under the pointer, so its own coordinates would drift). Pointer capture keeps the events
-  // coming past the frame's edge.
-  const drag = useRef<{ id: number; x: number; y: number }>(undefined);
-  const grip = {
-    onPointerDown(e: React.PointerEvent) {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { id: e.pointerId, x: e.screenX, y: e.screenY };
+  // The grip, with React Aria's useMove: the pointer, or the arrow keys once it has the focus.
+  // While it moves, the page spreads the frame over the window and keeps it still (useMove
+  // measures in the frame, which mustn't move under the pointer): the bar moves inside it.
+  const total = useRef({ x: 0, y: 0 });
+  const { moveProps } = useMove({
+    onMoveStart() {
+      total.current = { x: 0, y: 0 };
       setDragging(true);
       toPage({ drag: 'start' });
     },
-    onPointerMove(e: React.PointerEvent) {
-      const d = drag.current;
-      if (d?.id === e.pointerId) toPage({ drag: { dx: e.screenX - d.x, dy: e.screenY - d.y } });
+    onMove(e) {
+      const step = e.pointerType === 'keyboard' ? (e.shiftKey ? 50 : 10) : 1;
+      total.current = {
+        x: total.current.x + e.deltaX * step,
+        y: total.current.y + e.deltaY * step,
+      };
+      toPage({ drag: { dx: total.current.x, dy: total.current.y } });
     },
-    // Up, cancelled or capture lost: ended once.
-    onLostPointerCapture() {
-      if (!drag.current) return;
-      drag.current = undefined;
+    onMoveEnd() {
       setDragging(false);
       toPage({ drag: 'end' });
     },
-  };
+  });
 
   // The list grows out of the bar, from its side.
   const list = (
@@ -266,7 +273,17 @@ export function Toolkit() {
     // The whole frame. The bar keeps its place in it, centered and on the side it is anchored to
     // (the window's edge it is nearer): the frame keeps its larger size while the bar shrinks, and
     // grows after the bar does, so a box at the frame's corner would jump.
-    <div className={`flex h-dvh w-full justify-center ${layout.up ? 'items-end' : 'items-start'}`}>
+    <div
+      className={`flex justify-center ${layout.at ? 'fixed' : 'h-dvh w-full'} ${layout.up ? 'items-end' : 'items-start'}`}
+      style={
+        layout.at && {
+          left: layout.at.x,
+          top: layout.at.y,
+          width: layout.at.width,
+          height: layout.at.height,
+        }
+      }
+    >
       <div
         ref={box}
         // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
@@ -300,7 +317,7 @@ export function Toolkit() {
                   type="button"
                   aria-label="Move the toolkit"
                   className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
-                  {...grip}
+                  {...moveProps}
                 >
                   <GripVertical size={16} />
                 </button>
@@ -329,33 +346,32 @@ export function Toolkit() {
                   transition={SPRING}
                   className="flex items-center gap-0.5 whitespace-nowrap"
                 >
-                  {/* Two tools to pick (UC-141): none is on until picked. A pick starts the capture,
-                    during which the bar is hidden; Esc leaves it. */}
-                  <ToggleButtonGroup
-                    aria-label="Capture tool"
-                    isDetached
-                    size="sm"
-                    selectionMode="single"
-                    selectedKeys={[]}
-                    className="gap-1"
-                  >
-                    <Tool
-                      id="area"
-                      label="Draw over what needs a change"
-                      tip={tip}
+                  {/* The two ways to start a comment (UC-141): each starts the capture at once,
+                      during which the bar is hidden; Esc leaves it. */}
+                  <Hint label="Draw over what needs a change" placement={tip}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label="Draw over what needs a change"
                       onPress={() => capture('area')}
                     >
                       <Crop size={16} />
-                    </Tool>
-                    <Tool
-                      id="element"
-                      label="Select a page element"
-                      tip={tip}
+                    </Button>
+                  </Hint>
+                  <Hint label="Select a page element" placement={tip}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      aria-label="Select a page element"
                       onPress={() => capture('element')}
                     >
                       <SquareDashedMousePointer size={16} />
-                    </Tool>
-                  </ToggleButtonGroup>
+                    </Button>
+                  </Hint>
                   <Separator orientation="vertical" className="h-5" />
                   <ToggleButtonGroup
                     aria-label="Screen size"
