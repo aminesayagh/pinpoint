@@ -1,5 +1,7 @@
 import {
+  Check,
   ChevronDown,
+  Ellipsis,
   Crop,
   GripVertical,
   Laptop,
@@ -127,6 +129,7 @@ export function Toolkit() {
     return () => window.removeEventListener('blur', left);
   }, []);
   const [listOpen, setListOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const listButton = useRef<HTMLSpanElement>(null);
   const [dragging, setDragging] = useState(false);
   const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
@@ -171,6 +174,7 @@ export function Toolkit() {
   });
   // The list closes with the bar, unless the bar stays open (pinned, or the keyboard in it).
   if (listOpen && !hover && !focused && !ui.pinned) setListOpen(false);
+  if (moreOpen && !hover && !focused && !ui.pinned) setMoreOpen(false);
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
 
@@ -323,6 +327,99 @@ export function Toolkit() {
   );
 
   // The list grows out of the bar, from its side.
+  // The comments made at each screen size, shown after its button when there are some.
+  const perScreen = (key: Screen | 'laptop') =>
+    comments.filter((c) => screenOf(c.metadata) === SCREEN_LABEL[key]).length;
+  const withCount = (key: Screen | 'laptop', label: string) => {
+    const n = perScreen(key);
+    return n ? `${label}, ${n} ${n === 1 ? 'comment' : 'comments'}` : label;
+  };
+
+  // A narrow page (a phone size): past 80% of its width, the bar's last groups (the pin, then the
+  // comments, then the sizes) go into "…", from the last. Their widths are measured with all of
+  // them shown, so moving them doesn't change the measure.
+  const [hide, setHide] = useState(0);
+  const fullWidth = useRef(0);
+  const groupWidths = useRef([0, 0, 0]); // sizes, comments, pin, with their separators
+  const sizesGroup = useRef<HTMLSpanElement>(null);
+  const commentsGroup = useRef<HTMLSpanElement>(null);
+  const pinGroup = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!open || rec || !bar.current) return;
+    if (hide === 0) {
+      fullWidth.current = bar.current.offsetWidth;
+      groupWidths.current = [sizesGroup, commentsGroup, pinGroup].map(
+        (g) => g.current?.offsetWidth ?? 0,
+      );
+    }
+    const room = (layout.avail ?? Infinity) * 0.8;
+    let n = 0;
+    let width = fullWidth.current;
+    while (width > room && n < 3) {
+      width -= groupWidths.current[2 - n]!;
+      if (n === 0) width += MORE_WIDTH;
+      n += 1;
+    }
+    if (n !== hide) setHide(n);
+    // Measured again when what the bar shows changes: the counts, the comments, the size chosen.
+  }, [open, rec, hide, layout.avail, comments.length, view.screen]);
+
+  // "…": what doesn't fit, as a list under (or above) the bar, like the comments.
+  const more = (
+    <AnimatePresence>
+      {moreOpen && hide > 0 && (
+        <motion.div
+          key="more"
+          initial={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
+          animate={{ opacity: 1, height: 'auto', y: 0 }}
+          exit={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
+          transition={SPRING}
+          className="w-60 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+        >
+          <ListBox
+            aria-label="More tools"
+            onAction={(k) => {
+              setMoreOpen(false);
+              if (k === 'pin') return saveUi({ ...ui, pinned: !ui.pinned });
+              if (k === 'comments') return setListOpen(true);
+              screen(k === 'laptop' ? undefined : (k as Screen));
+            }}
+          >
+            {[
+              ...(hide >= 3
+                ? ([
+                    ['laptop', 'Laptop size', Laptop],
+                    ['tablet', 'Tablet size', Tablet],
+                    ['phone', 'Phone size', Smartphone],
+                  ] as const)
+                : []),
+              ...(hide >= 2
+                ? ([['comments', "The session's comments", MessageSquare]] as const)
+                : []),
+              ...(hide >= 1
+                ? ([
+                    ['pin', ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open', Pin],
+                  ] as const)
+                : []),
+            ].map(([id, label, Icon]) => {
+              const n = id === 'comments' ? comments.length : id === 'pin' ? 0 : perScreen(id);
+              const chosen =
+                id === 'pin' ? !!ui.pinned : id !== 'comments' && (view.screen ?? 'laptop') === id;
+              return (
+                <ListBox.Item key={id} id={id} textValue={label} className="rounded-lg">
+                  <Icon size={16} className="shrink-0" />
+                  <span className="flex-1 truncate text-sm">{label}</span>
+                  {n > 0 && <span className="text-xs text-muted tabular-nums">({n})</span>}
+                  {chosen && <Check size={14} className="shrink-0" />}
+                </ListBox.Item>
+              );
+            })}
+          </ListBox>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
   const list = (
     <AnimatePresence>
       {listOpen && (
@@ -398,6 +495,7 @@ export function Toolkit() {
         {...focusWithinProps}
       >
         {layout.up && list}
+        {layout.up && more}
         {/* Opening and closing, the bar takes its new size at once (and the frame with it), and
           Motion's layout animation draws the change from the old size. Radius and shadow in
           `style`, where Motion keeps them from stretching. */}
@@ -543,41 +641,51 @@ export function Toolkit() {
                       <Video size={16} />
                     </Button>
                   </Hint>
-                  <Separator orientation="vertical" className="h-5" />
-                  <ToggleButtonGroup
-                    aria-label="Screen size"
-                    isDetached
-                    size="sm"
-                    selectionMode="single"
-                    disallowEmptySelection
-                    selectedKeys={[view.screen ?? 'laptop']}
-                    className="gap-1"
-                  >
-                    <Tool
-                      id="laptop"
-                      label="Laptop size"
-                      tip={tip}
-                      onPress={() => screen(undefined)}
-                    >
-                      <Laptop size={16} />
-                    </Tool>
-                    <Tool
-                      id="tablet"
-                      label="Tablet size (768 × 1024)"
-                      tip={tip}
-                      onPress={() => screen('tablet')}
-                    >
-                      <Tablet size={16} />
-                    </Tool>
-                    <Tool
-                      id="phone"
-                      label="Phone size (390 × 844)"
-                      tip={tip}
-                      onPress={() => screen('phone')}
-                    >
-                      <Smartphone size={16} />
-                    </Tool>
-                  </ToggleButtonGroup>
+                  {hide < 3 && (
+                    <span ref={sizesGroup} className="flex items-center gap-0.5">
+                      <Separator orientation="vertical" className="h-5" />
+                      <ToggleButtonGroup
+                        aria-label="Screen size"
+                        isDetached
+                        size="sm"
+                        selectionMode="single"
+                        disallowEmptySelection
+                        selectedKeys={[view.screen ?? 'laptop']}
+                        className="gap-1"
+                      >
+                        <Tool
+                          id="laptop"
+                          label={withCount('laptop', 'Laptop size')}
+                          wide={perScreen('laptop') > 0}
+                          tip={tip}
+                          onPress={() => screen(undefined)}
+                        >
+                          <Laptop size={16} />
+                          <Count n={perScreen('laptop')} />
+                        </Tool>
+                        <Tool
+                          id="tablet"
+                          label={withCount('tablet', 'Tablet size (768 × 1024)')}
+                          wide={perScreen('tablet') > 0}
+                          tip={tip}
+                          onPress={() => screen('tablet')}
+                        >
+                          <Tablet size={16} />
+                          <Count n={perScreen('tablet')} />
+                        </Tool>
+                        <Tool
+                          id="phone"
+                          label={withCount('phone', 'Phone size (390 × 844)')}
+                          wide={perScreen('phone') > 0}
+                          tip={tip}
+                          onPress={() => screen('phone')}
+                        >
+                          <Smartphone size={16} />
+                          <Count n={perScreen('phone')} />
+                        </Tool>
+                      </ToggleButtonGroup>
+                    </span>
+                  )}
                   {SCHEME_ENABLED && (
                     <>
                       <Separator orientation="vertical" className="h-5" />
@@ -605,35 +713,60 @@ export function Toolkit() {
                       </Hint>
                     </>
                   )}
-                  <Separator orientation="vertical" className="h-5" />
-                  <span ref={listButton} className="contents">
-                    <Tool
-                      label="The session's comments"
-                      tip={tip}
-                      isSelected={listOpen}
-                      onChange={setListOpen}
-                      wide
-                    >
-                      <MessageSquare size={16} />
-                      <span className="tabular-nums">{comments.length}</span>
-                      <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
-                    </Tool>
-                  </span>
-                  <Separator orientation="vertical" className="h-5" />
-                  <Tool
-                    label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
-                    tip={tip}
-                    isSelected={!!ui.pinned}
-                    onChange={(pinned) => saveUi({ ...ui, pinned })}
-                  >
-                    <Pin size={16} />
-                  </Tool>
+                  {hide < 2 && (
+                    <span ref={commentsGroup} className="flex items-center gap-0.5">
+                      <Separator orientation="vertical" className="h-5" />
+                      <span ref={listButton} className="contents">
+                        <Tool
+                          label="The session's comments"
+                          tip={tip}
+                          isSelected={listOpen}
+                          onChange={setListOpen}
+                          wide
+                        >
+                          <MessageSquare size={16} />
+                          <span className="tabular-nums">{comments.length}</span>
+                          <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+                        </Tool>
+                      </span>
+                    </span>
+                  )}
+                  {hide < 1 && (
+                    <span ref={pinGroup} className="flex items-center gap-0.5">
+                      <Separator orientation="vertical" className="h-5" />
+                      <Tool
+                        label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
+                        tip={tip}
+                        isSelected={!!ui.pinned}
+                        onChange={(pinned) => saveUi({ ...ui, pinned })}
+                      >
+                        <Pin size={16} />
+                      </Tool>
+                    </span>
+                  )}
+                  {hide > 0 && (
+                    <>
+                      <Separator orientation="vertical" className="h-5" />
+                      <Tool
+                        label="More tools"
+                        tip={tip}
+                        isSelected={moreOpen}
+                        onChange={(o) => {
+                          setMoreOpen(o);
+                          if (o) setListOpen(false);
+                        }}
+                      >
+                        <Ellipsis size={16} />
+                      </Tool>
+                    </>
+                  )}
                 </motion.div>
               )}
             </Toolbar>
           </div>
         </motion.div>
         {!layout.up && list}
+        {!layout.up && more}
         {error && open && (
           <p
             role="alert"
@@ -646,6 +779,15 @@ export function Toolkit() {
     </div>
   );
 }
+
+/** "…" in the bar: what is put there when it doesn't fit, with its separator. */
+const MORE_WIDTH = 42;
+/** Each toolkit size, as `screenOf` names a comment's screen size. */
+const SCREEN_LABEL = { laptop: 'Desktop', tablet: 'Tablet', phone: 'Mobile' } as const;
+
+/** "(n)" after a size's icon: the comments made at that size, when there are some. */
+const Count = ({ n }: { n: number }) =>
+  n > 0 ? <span className="text-xs tabular-nums">({n})</span> : null;
 
 /** HeroUI's chosen look in the board's black (its foreground), with the panel's small rounding. */
 const CHOSEN =

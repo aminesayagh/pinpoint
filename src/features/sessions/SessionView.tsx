@@ -59,9 +59,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       <Header
         title={
           s.name || (
-            <span className="font-normal text-muted italic">
-              {suggestedName(s, firstPage(items.value ?? []))}
-            </span>
+            <span className="font-normal">{suggestedName(s, firstPage(items.value ?? []))}</span>
           )
         }
         subtitle={

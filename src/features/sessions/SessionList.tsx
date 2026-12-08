@@ -1,6 +1,6 @@
 import { Ellipsis } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { Card, Dropdown, Label, Tabs } from '@heroui/react';
+import { Card, Dropdown, Label, SearchField, Tabs } from '@heroui/react';
 import { useState } from 'react';
 import {
   commentCounts,
@@ -31,8 +31,16 @@ export function suggestedName(s: SessionView, firstPage?: string) {
 export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
   const sessions = useLive(listSessions);
   const counts = useLive(commentCounts).value;
-  const open = sessions.value?.filter((s) => s.status !== SESSION_STATUS.ended) ?? [];
-  const ended = sessions.value?.filter((s) => s.status === SESSION_STATUS.ended) ?? [];
+  // The search: a session whose name (or suggested name) holds the words typed, in any order.
+  const [query, setQuery] = useState('');
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = (sessions.value ?? []).filter((s) => {
+    const name = (s.name || suggestedName(s, counts?.get(s.id)?.firstPage)).toLowerCase();
+    return words.every((w) => name.includes(w));
+  });
+  const open = found.filter((s) => s.status !== SESSION_STATUS.ended);
+  const ended = found.filter((s) => s.status === SESSION_STATUS.ended);
+  const none = words.length ? 'No session matches.' : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -41,6 +49,13 @@ export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
           Could not read saved sessions: {sessions.error.message}
         </p>
       )}
+      <SearchField aria-label="Search the sessions" value={query} onChange={setQuery} fullWidth>
+        <SearchField.Group>
+          <SearchField.SearchIcon />
+          <SearchField.Input placeholder="Search the sessions" />
+          <SearchField.ClearButton />
+        </SearchField.Group>
+      </SearchField>
       {/* UC-47: ended sessions have their own tab. */}
       <Tabs>
         <Tabs.ListContainer>
@@ -56,14 +71,19 @@ export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
           </Tabs.List>
         </Tabs.ListContainer>
         <Tabs.Panel id="open" className="pt-3">
-          <Group sessions={open} counts={counts} onOpen={onOpen} empty="No open session." />
+          <Group
+            sessions={open}
+            counts={counts}
+            onOpen={onOpen}
+            empty={none ?? 'No open session.'}
+          />
         </Tabs.Panel>
         <Tabs.Panel id="ended" className="pt-3">
           <Group
             sessions={ended}
             counts={counts}
             onOpen={onOpen}
-            empty="No ended session yet. A session ends once it is sent."
+            empty={none ?? 'No ended session yet. A session ends once it is sent.'}
           />
         </Tabs.Panel>
       </Tabs>
@@ -100,9 +120,8 @@ function Group({
                     className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-default/40"
                     onClick={() => onOpen(s.id)}
                   >
-                    <span className={`text-sm ${s.name ? 'font-medium' : 'text-muted italic'}`}>
-                      {s.name || suggestedName(s, c?.firstPage)}
-                    </span>
+                    {/* Its name, or the one suggested, as a comment's first line reads. */}
+                    <span className="text-sm">{s.name || suggestedName(s, c?.firstPage)}</span>
                     <span className="text-xs text-muted">
                       {s.status === SESSION_STATUS.ended && s.ended_at
                         ? `Ended · sent ${ago(s.ended_at)}`
