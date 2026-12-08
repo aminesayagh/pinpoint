@@ -137,6 +137,8 @@ export interface View {
 }
 /** The views of the tabs, by tab id, in session storage: kept by the background. */
 export const VIEWS_KEY = 'pinpoint_views';
+/** By tab id: why Chrome took the tab's view away and Pinpoint couldn't put it back. */
+export const VIEW_LOST_KEY = 'pinpoint_view_lost';
 
 /** Toolkit and side panel → background. */
 export type ToBackground =

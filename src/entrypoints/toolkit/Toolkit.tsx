@@ -36,6 +36,7 @@ import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
 import {
   CONTEXT_COMMENT_KEY,
   REVEAL_COMMENT_KEY,
+  VIEW_LOST_KEY,
   VIEWS_KEY,
   type CaptureMode,
   type ContextCommentRequest,
@@ -124,11 +125,15 @@ export function Toolkit() {
   useEffect(() => {
     if (!tab) return;
     const read = () =>
-      void browser.storage.session
-        .get(VIEWS_KEY)
-        .then((v) => setView((v[VIEWS_KEY] as Record<string, View> | undefined)?.[tab.id] ?? {}));
+      void browser.storage.session.get([VIEWS_KEY, VIEW_LOST_KEY]).then((v) => {
+        setView((v[VIEWS_KEY] as Record<string, View> | undefined)?.[tab.id] ?? {});
+        // Chrome took the size or scheme away and it couldn't be put back: say why.
+        const lost = (v[VIEW_LOST_KEY] as Record<string, string> | undefined)?.[tab.id];
+        if (lost) setError(lost);
+      });
     read();
-    const onChanged = (changes: Record<string, unknown>) => VIEWS_KEY in changes && read();
+    const onChanged = (changes: Record<string, unknown>) =>
+      (VIEWS_KEY in changes || VIEW_LOST_KEY in changes) && read();
     browser.storage.session.onChanged.addListener(onChanged);
     return () => browser.storage.session.onChanged.removeListener(onChanged);
   }, [tab]);

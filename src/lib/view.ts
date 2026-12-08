@@ -2,7 +2,7 @@
 // background only. While attached, Chrome shows its yellow "debugging this browser" bar; it
 // detaches once the tab is back to how it is. Cancelling that bar detaches too: the tab is then
 // shown as it is again.
-import { SCREENS, VIEWS_KEY, type View } from './messages';
+import { SCREENS, VIEW_LOST_KEY, VIEWS_KEY, type View } from './messages';
 
 const target = (tabId: number) => ({ tabId });
 const send = (tabId: number, method: string, params?: object) =>
@@ -26,7 +26,18 @@ function save(tabId: number, view?: View) {
   return next;
 }
 
+async function lost(tabId: number, why?: string) {
+  const all =
+    ((await browser.storage.session.get(VIEW_LOST_KEY))[VIEW_LOST_KEY] as Record<string, string>) ??
+    {};
+  if (why) all[tabId] = why;
+  else if (tabId in all) delete all[tabId];
+  else return;
+  await browser.storage.session.set({ [VIEW_LOST_KEY]: all });
+}
+
 export async function setView(tabId: number, view: View) {
+  await lost(tabId); // a new choice: the last loss is old news
   if (!view.screen && !view.scheme) {
     await browser.debugger.detach(target(tabId)).catch(() => {});
     return save(tabId);
@@ -76,10 +87,37 @@ export async function clearViews() {
   for (const id of Object.keys(await views())) await setView(Number(id), {}).catch(() => {});
 }
 
-/** The yellow bar cancelled, or the tab closed: the tab is shown as it is. */
+/**
+ * The yellow bar cancelled, or the tab closed: the tab is shown as it is. Chrome detaching on its
+ * own (DevTools opened, or something on the page): the view is put back once, or the reason is
+ * kept for the toolkit to show, rather than the page silently going back to laptop size.
+ */
+const retried = new Map<number, number>(); // tab id → when its view was last put back
 export function watchViews() {
-  browser.debugger.onDetach.addListener((source) => {
-    if (source.tabId) void save(source.tabId);
+  browser.debugger.onDetach.addListener((source, reason) => {
+    const tabId = source.tabId;
+    if (!tabId) return;
+    void (async () => {
+      const view = (await views())[tabId];
+      const again = Date.now() - (retried.get(tabId) ?? 0) > 5000; // never a detach loop
+      if (view && reason !== 'canceled_by_user' && again) {
+        retried.set(tabId, Date.now());
+        const alive = await browser.tabs.get(tabId).then(
+          () => true,
+          () => false,
+        );
+        if (alive)
+          try {
+            return await setView(tabId, view);
+          } catch (e) {
+            await lost(tabId, `Chrome left the ${view.screen ?? view.scheme} view: ${String(e)}`);
+          }
+        else retried.delete(tabId);
+      } else if (view && reason !== 'canceled_by_user') {
+        await lost(tabId, `Chrome left the ${view.screen ?? view.scheme} view (${reason}).`);
+      }
+      await save(tabId);
+    })().catch(() => {});
   });
   browser.tabs.onRemoved.addListener((tabId) => void save(tabId));
 }
