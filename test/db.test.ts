@@ -172,6 +172,19 @@ test('an answer needs its comment, still a draft', async () => {
   await assert.rejects(db.addComment({ ...answer, parent_comment_id: 'gone' }), /no longer/);
 });
 
+test('an ended session still takes answers on its drafts, not new comments', async () => {
+  const s = await db.createSession({});
+  const draft = await db.addComment({ ...page, ...text('Size list'), session_id: s.id });
+  const sent = await db.addComment({ ...page, ...text('Pay now'), session_id: s.id });
+  await db.requestIssue(sent.id, 'Pay now');
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.ended);
+  const answer = { ...text('Same on mobile'), session_id: s.id, metadata: page.metadata };
+  await db.addComment({ ...answer, parent_comment_id: draft.id });
+  assert.equal((await db.getComment(draft.id))?.answers.length, 1);
+  await assert.rejects(db.addComment({ ...answer, parent_comment_id: sent.id }), /no longer/);
+  await assert.rejects(db.addComment({ ...page, ...text('New'), session_id: s.id }), /ended/);
+});
+
 test('a board issue picked for two sessions stays while one of them is left', async () => {
   const parent = { id: 'lin-1', external_id: 'WEB-42', title: 'Checkout redesign', url: 'u' };
   const a = await db.createSession({ parent });

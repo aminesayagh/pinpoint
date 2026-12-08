@@ -187,12 +187,9 @@ function usePins(items: CommentView[], tab?: Tab) {
  */
 export function FeedbackList({
   items,
-  ended = false,
   onActions,
 }: {
   items: CommentView[];
-  /** An ended session takes no new answers. */
-  ended?: boolean;
   /** The place for the session's +, after the filter. */
   onActions?: (el: HTMLElement | null) => void;
 }) {
@@ -330,7 +327,6 @@ export function FeedbackList({
                   user={user}
                   // Grouped by page, the group says it; by size, the page tells them apart.
                   detail={group === 'page' ? undefined : pageTitle(c)}
-                  canReply={!ended}
                   onShow={canShow(c) && (() => open(c))}
                   onDropped={() => dropped(g.items)}
                 />
@@ -400,14 +396,12 @@ function Row({
   comment: c,
   user,
   detail,
-  canReply,
   onShow,
   onDropped,
 }: {
   comment: CommentView;
   user?: User;
   detail?: string;
-  canReply: boolean;
   /** `false`: its page can't show it. */
   onShow: (() => void) | false;
   onDropped: () => void;
@@ -432,7 +426,6 @@ function Row({
             key={open}
             comment={c}
             startEditing={open === 'edit'}
-            canReply={canReply}
             onClose={() => setOpen(undefined)}
             onShow={onShow}
           />

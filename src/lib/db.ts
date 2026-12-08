@@ -494,7 +494,8 @@ export async function addComment(
   video?: Blob,
 ) {
   const session = await (await db()).get('sessions', data.session_id);
-  if (session?.status === SESSION_STATUS.ended)
+  // An ended session takes answers still (a last review), not new comments (MAS-255).
+  if (session?.status === SESSION_STATUS.ended && !data.parent_comment_id)
     throw new Error('This session is ended: it takes no new comments.');
   const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
   const existing = await tx.objectStore('comments').index('session_id').getAll(data.session_id);

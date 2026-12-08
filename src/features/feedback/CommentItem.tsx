@@ -90,15 +90,12 @@ export function Lead({ comment: c }: { comment: CommentView }) {
 export function CommentItem({
   comment: c,
   startEditing,
-  canReply,
   onClose,
   onShow,
 }: {
   comment: CommentView;
   /** Opened by the row's Edit: the comment is being edited from the start. */
   startEditing?: boolean;
-  /** An ended session takes no new comments, answers included. */
-  canReply: boolean;
   onClose: () => void;
   onShow: (() => void) | false;
 }) {
@@ -223,7 +220,7 @@ export function CommentItem({
         </p>
       )}
       {/* UC-15: an answer completes the comment, in the same issue. */}
-      {draft && canReply && !editing && (
+      {draft && !editing && (
         <Reply
           user={user}
           text={replyText}
