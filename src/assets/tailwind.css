@@ -1,2 +1,10 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
+
+/* Tailwind v4 dropped the hand cursor on buttons: every clickable row and icon gets it back. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
