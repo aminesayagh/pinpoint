@@ -1,6 +1,6 @@
 import { Check, Ellipsis, GripVertical, ListFilter } from 'lucide-react';
 import { Reorder, useDragControls } from 'motion/react';
-import { Hint, IconButton } from '@/components/IconButton';
+import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
@@ -432,16 +432,15 @@ function Row({
               #{c.sequence_number}
             </span>
             {draft && (
-              <Hint plain label="Drag to reorder">
-                <button
-                  type="button"
-                  aria-label={`Reorder comment ${c.sequence_number}`}
-                  className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
-                  onPointerDown={(e) => controls.start(e)}
-                >
-                  <GripVertical size={16} />
-                </button>
-              </Hint>
+              // No tooltip: the grab cursor says it (the user's choice).
+              <button
+                type="button"
+                aria-label={`Reorder comment ${c.sequence_number}`}
+                className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
+                onPointerDown={(e) => controls.start(e)}
+              >
+                <GripVertical size={16} />
+              </button>
             )}
           </span>
           {/* Its own button: it opens the screenshot full size. */}
