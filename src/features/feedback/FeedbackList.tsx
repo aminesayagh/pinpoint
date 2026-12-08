@@ -67,6 +67,7 @@ function usePins(items: CommentView[], tab?: Tab) {
       n: c.sequence_number,
       selector: c.element!.selector,
       area: c.element!.area,
+      size: { width: c.element!.width, height: c.element!.height },
       text: c.content.text.split('\n')[0],
       created_at: c.created_at,
       author,

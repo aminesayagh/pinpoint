@@ -90,13 +90,15 @@ export function createPins() {
   frameEl.hidden = true;
   // Its corners resize it; saved (through the side panel) when released.
   const openPin = () => (open ? pins.find((x) => x.pin.id === open!.id) : undefined);
-  const areaOf = (p: { el: Element }, r: DOMRect): Area => {
+  // Saved in the element's size at capture, as drawn then: see boxOf.
+  const areaOf = (p: { pin: Pin; el: Element }, r: DOMRect): Area => {
     const el = p.el.getBoundingClientRect();
+    const [sx, sy] = scale(p, el);
     return {
-      x: Math.round(r.left - el.left),
-      y: Math.round(r.top - el.top),
-      width: Math.round(r.width),
-      height: Math.round(r.height),
+      x: Math.round((r.left - el.left) / sx),
+      y: Math.round((r.top - el.top) / sy),
+      width: Math.round(r.width / sx),
+      height: Math.round(r.height / sy),
     };
   };
   addHandles(
@@ -117,10 +119,22 @@ export function createPins() {
   root.append(frameEl);
 
   /** The pin's rectangle on screen now: its drawn area, or its whole element. */
+  // The rectangle was drawn on the element at its size then: when the element is now wider or
+  // taller (a resized window, another screen), the rectangle grows with it, as a share of it.
   function boxOf(p: { pin: Pin; el: Element }) {
     const r = p.el.getBoundingClientRect();
     const a = p.pin.area;
-    return a ? new DOMRect(r.left + a.x, r.top + a.y, a.width, a.height) : r;
+    if (!a) return r;
+    const [sx, sy] = scale(p, r);
+    return new DOMRect(r.left + a.x * sx, r.top + a.y * sy, a.width * sx, a.height * sy);
+  }
+  /** Now over then, for the element's width and height; 1 when unknown. */
+  function scale(p: { pin: Pin }, now: DOMRect): [number, number] {
+    const was = p.pin.size;
+    return [
+      was?.width && now.width ? now.width / was.width : 1,
+      was?.height && now.height ? now.height / was.height : 1,
+    ];
   }
 
   function onResize(id: string, area: Area) {

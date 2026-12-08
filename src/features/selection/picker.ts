@@ -127,7 +127,13 @@ export function createPicker(send: (m: FromPage) => void) {
 
   let lastSelected: Element | undefined;
   let lastPoint: { dx: number; dy: number } | undefined;
+  /** In the element's size when chosen (`lastSize`): scaled with the element as it resizes. */
   let lastArea: { dx: number; dy: number; width: number; height: number } | undefined;
+  let lastSize: { width: number; height: number } | undefined;
+  const scale = (r: DOMRect): [number, number] => [
+    lastSize?.width && r.width ? r.width / lastSize.width : 1,
+    lastSize?.height && r.height ? r.height / lastSize.height : 1,
+  ];
   /** The rectangle as it was on screen when chosen: kept if the page replaces the element. */
   let lastBox: ViewportRect | undefined;
 
@@ -135,6 +141,7 @@ export function createPicker(send: (m: FromPage) => void) {
   function select(el: Element, box?: ViewportRect) {
     lastSelected = el;
     const r = el.getBoundingClientRect();
+    lastSize = { width: r.width, height: r.height };
     // The rectangle, kept from the element's corner: it follows the element on scroll.
     lastArea = box
       ? { dx: box.x - r.left, dy: box.y - r.top, width: box.width, height: box.height }
@@ -189,7 +196,8 @@ export function createPicker(send: (m: FromPage) => void) {
     if (!lastSelected?.isConnected || !lastArea) return lastBox;
     const r = lastSelected.getBoundingClientRect();
     const { dx, dy, width, height } = lastArea;
-    return { x: r.left + dx, y: r.top + dy, width, height };
+    const [sx, sy] = scale(r);
+    return { x: r.left + dx * sx, y: r.top + dy * sy, width: width * sx, height: height * sy };
   }
 
   /** The reviewer resized the rectangle while writing: it follows the element from now on. */
@@ -197,7 +205,13 @@ export function createPicker(send: (m: FromPage) => void) {
     lastBox = { x: r.left, y: r.top, width: r.width, height: r.height };
     if (!lastSelected?.isConnected) return;
     const e = lastSelected.getBoundingClientRect();
-    lastArea = { dx: r.left - e.left, dy: r.top - e.top, width: r.width, height: r.height };
+    const [sx, sy] = scale(e);
+    lastArea = {
+      dx: (r.left - e.left) / sx,
+      dy: (r.top - e.top) / sy,
+      width: r.width / sx,
+      height: r.height / sy,
+    };
   }
 
   /** The rectangle from the element's corner, as saved with the comment. */

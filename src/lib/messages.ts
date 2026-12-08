@@ -38,6 +38,8 @@ export interface Pin {
   selector: string;
   /** The drawn rectangle, from the element's corner; without one, the element itself. */
   area?: Area;
+  /** The element's size when the comment was made: `area` is in it (pins.ts scales it). */
+  size?: { width: number; height: number };
   /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
   text?: string;
   created_at?: string;
