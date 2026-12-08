@@ -10,8 +10,11 @@ import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { EmojiPicker } from 'frimousse';
 import { AnimatePresence, motion } from 'motion/react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { highlightMentions, useMentions, useTeamMembers } from '@/features/linear/useMentions';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTeamMembers } from '@/features/linear/useMentions';
+import { matching, memberSerializer } from '@/features/linear/mentions';
+import { Mention, MentionsInput, type MentionsInputHandle } from 'react-mentions-ts';
+import { Avatar } from '@/components/Avatar';
 import { emoticonAt } from './emoticons';
 import { DropArea, IMAGE_TYPES, PastedImages, useImageInput } from './PastedImages';
 
@@ -108,19 +111,11 @@ export function CommentField({
   const [emoji, setEmoji] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const backdrop = useRef<HTMLDivElement>(null);
+  const field = useRef<MentionsInputHandle>(null);
   const members = useTeamMembers();
-  const mentions = useMentions(members, text, setText, box);
+  const serializer = useMemo(() => memberSerializer(members), [members]);
   // Open while an image is dragged over it too: the drop area shows inside, on the bar.
   const open = variant === 'edit' || !!text || !!images?.images.length || !!images?.dragging;
-  // One floating list at a time: the mention list coming closes the emoji picker, and while the
-  // emoji picker is open the mention list waits (its keys too).
-  const mentioning = !!mentions.list;
-  const [wasMentioning, setWasMentioning] = useState(mentioning);
-  if (mentioning !== wasMentioning) {
-    setWasMentioning(mentioning);
-    if (mentioning) setEmoji(false);
-  }
   const shadow = inCard ? '' : 'shadow-lg';
 
   // Opening into the card, or back to one line once emptied, draws the text field anew: keep the
@@ -142,74 +137,92 @@ export function CommentField({
     box.current?.setSelectionRange(caretAfter.current, caretAfter.current);
     caretAfter.current = undefined;
   }, [text]);
-  // One line to start, growing with the text.
-  useLayoutEffect(() => {
-    const t = box.current;
-    if (!t) return;
-    t.style.height = '20px';
-    t.style.height = `${t.scrollHeight}px`;
-  }, [text, open]);
-
-  /** Puts text at the caret, as if typed. */
+  /** Puts text at the caret, as if typed (an emoji, the @ button's "@", which opens the list). */
   function insert(s: string) {
-    const t = box.current;
-    const at = t?.selectionStart ?? text.length;
-    const end = t?.selectionEnd ?? at;
-    setText(text.slice(0, at) + s + text.slice(end));
-    requestAnimationFrame(() => {
-      t?.focus();
-      t?.setSelectionRange(at + s.length, at + s.length);
-      mentions.track();
-    });
+    box.current?.focus();
+    field.current?.insertText(s);
   }
 
   const textarea = (
-    // The text drawn twice: behind, with mentions in blue; in front, the box itself, its letters
-    // transparent, for the caret and the typing. A text box can't color part of its text.
-    <div className="relative grid min-w-0 flex-1">
-      <div
-        ref={backdrop}
-        aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden leading-5 break-words whitespace-pre-wrap text-slate-900"
-      >
-        {highlightMentions(text, members)}
-      </div>
-      <textarea
-        {...mentions.textarea}
-        ref={box}
-        rows={1}
-        aria-label={variant === 'edit' ? 'Edit the comment' : placeholder}
-        placeholder={placeholder}
-        value={text}
-        onChange={(e) => {
-          const t = e.target;
-          // Only while typing a character: a paste or a deletion leaves emoticons as they are.
-          const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
-          const swap = typed ? emoticonAt(t.value, t.selectionStart) : undefined;
-          if (!swap) return setText(t.value);
-          caretAfter.current = swap.caret;
-          setText(swap.text);
-        }}
-        onPaste={images?.onPaste}
-        onScroll={(e) =>
-          backdrop.current && (backdrop.current.scrollTop = e.currentTarget.scrollTop)
+    // react-mentions-ts: the text box, the team members' "@username" drawn in blue behind it, and
+    // the list of members under "@" (↑ ↓, Enter or Tab picks, Esc closes; the box's own keys wait
+    // while it is open). The text stays plain: "@username", as typed.
+    <MentionsInput
+      ref={field}
+      inputRef={(el) => void (box.current = el as HTMLTextAreaElement | null)}
+      value={text}
+      onMentionsChange={({ value, trigger }) => {
+        // Only while typing a character: a paste or a deletion leaves emoticons as they are.
+        const typed =
+          trigger.type === 'input' &&
+          (trigger.nativeEvent as InputEvent | undefined)?.inputType === 'insertText';
+        const swap = typed
+          ? emoticonAt(value, box.current?.selectionStart ?? value.length)
+          : undefined;
+        if (!swap) return setText(value);
+        caretAfter.current = swap.caret;
+        setText(swap.text);
+      }}
+      autoResize
+      rows={1}
+      aria-label={variant === 'edit' ? 'Edit the comment' : placeholder}
+      placeholder={placeholder}
+      a11ySuggestionsListLabel="Team members"
+      onPaste={images?.onPaste}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Escape') {
+          e.stopPropagation(); // the field's own Esc, not the card's
+          if (emoji) setEmoji(false);
+          else onEscape();
         }
-        onKeyDown={(e) => {
-          if ((!emoji && mentions.onKeyDown(e)) || e.nativeEvent.isComposing) return;
-          if (e.key === 'Escape') {
-            e.stopPropagation(); // the field's own Esc, not the card's
-            if (emoji) setEmoji(false);
-            else onEscape();
-          }
-          // Enter saves, Shift+Enter starts a new line.
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            onSubmit();
-          }
-        }}
-        className="relative h-5 max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-slate-900 outline-none placeholder:text-slate-400"
+        // Enter saves, Shift+Enter starts a new line.
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          onSubmit();
+        }
+      }}
+      className="min-w-0 flex-1"
+      classNames={{
+        control: 'relative min-w-0 flex-1',
+        highlighter: 'leading-5 break-words whitespace-pre-wrap text-slate-900',
+        input:
+          'max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-slate-900 outline-none placeholder:text-slate-400',
+      }}
+      // Under the field, measured with the frame like the emoji picker.
+      customSuggestionsContainer={(list) => (
+        <div
+          data-slot={FLOATING}
+          className="w-72 max-w-full rounded-xl border border-default bg-surface p-1 text-sm shadow-lg"
+        >
+          {list}
+        </div>
+      )}
+    >
+      <Mention
+        trigger="@"
+        markup={serializer}
+        appendSpaceOnAdd
+        data={(query) =>
+          matching(members, query).map((m) => ({
+            id: m.displayName,
+            display: `@${m.displayName}`,
+            name: m.name,
+            avatarUrl: m.avatarUrl,
+          }))
+        }
+        className="rounded bg-[#2563eb]/10 text-[#2563eb]"
+        renderSuggestion={(m, _query, _display, _i, focused) => (
+          <span
+            className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${focused ? 'bg-default/60' : ''}`}
+          >
+            <Avatar name={String(m.name)} url={m.avatarUrl as string | undefined} size={22} />
+            <span className="truncate text-foreground">{String(m.name)}</span>
+            <span className="truncate text-xs text-muted">@{m.id}</span>
+          </span>
+        )}
       />
-    </div>
+    </MentionsInput>
   );
   const sendButton = (
     // Left of the button: the one-line box's frame has no room above or below it.
@@ -313,16 +326,6 @@ export function CommentField({
               )}
             </motion.div>
             <AnimatePresence>
-              {mentions.list && !emoji && (
-                <motion.div
-                  key="mentions"
-                  data-slot={FLOATING}
-                  className="absolute top-full left-0 z-20 mt-1 w-72 max-w-full origin-top-left"
-                  {...appear}
-                >
-                  {mentions.list}
-                </motion.div>
-              )}
               {emoji && (
                 <motion.div
                   key="emoji"

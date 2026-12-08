@@ -16,12 +16,6 @@ export interface Member {
 
 const WORD = String.raw`[\p{L}\p{N}._-]`;
 
-/** The mention being typed at the caret: where its "@" is, and the letters after it. */
-export function mentionAt(text: string, caret: number) {
-  const m = new RegExp(String.raw`(?:^|\s)@(${WORD}*)$`, 'u').exec(text.slice(0, caret));
-  return m ? { start: caret - m[1]!.length - 1, query: m[1]! } : undefined;
-}
-
 /** Members whose username, name, or a word of their name starts with the letters typed. */
 export function matching(members: Member[], query: string, limit = 6) {
   const q = query.toLowerCase();
@@ -31,15 +25,28 @@ export function matching(members: Member[], query: string, limit = 6) {
     .slice(0, limit);
 }
 
-/** Replaces the "@letters" typed with the member's "@username ", and gives the caret after it. */
-export function insertMention(text: string, at: { start: number }, caret: number, m: Member) {
-  const before = `${text.slice(0, at.start)}@${m.displayName} `;
-  // The rest of a word the caret was in belongs to the name being replaced.
-  const after = text
-    .slice(caret)
-    .replace(new RegExp(`^${WORD}*`, 'u'), '')
-    .replace(/^ /, '');
-  return { text: before + after, caret: before.length };
+/**
+ * How the comment field (react-mentions-ts) reads and writes mentions: the text keeps "@username"
+ * as typed, nothing more, and only a team member's username counts as a mention (shown in blue).
+ */
+export function memberSerializer(members: Member[]) {
+  const names = new Map(members.map((m) => [m.displayName.toLowerCase(), m.displayName]));
+  const mention = new RegExp(String.raw`(^|\s)@(${WORD}+)`, 'gu');
+  return {
+    id: 'member',
+    insert: ({ id }: { id: string | number }) => `@${id}`,
+    findAll(value: string) {
+      const found: { markup: string; index: number; id: string; display: string }[] = [];
+      for (const m of value.matchAll(mention)) {
+        // Sentence punctuation after the name isn't part of it.
+        const name = m[2]!.replace(/[._-]+$/, '');
+        if (!names.has(name.toLowerCase())) continue;
+        const index = m.index + m[1]!.length;
+        found.push({ markup: `@${name}`, index, id: name, display: `@${name}` });
+      }
+      return found;
+    },
+  };
 }
 
 /** At sending: "@username" of a member becomes its profile link. Others stay as written. */

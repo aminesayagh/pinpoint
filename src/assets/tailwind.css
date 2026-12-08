@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
+/* react-mentions-ts's utility classes, found in its package (its helper file isn't exported). */
+@source '../../node_modules/react-mentions-ts/dist';
 
 /* Tailwind v4 dropped the hand cursor on buttons: every clickable row and icon gets it back. */
 @layer base {
