@@ -179,7 +179,7 @@ export function SavedImages({
   );
 }
 
-/** A comment's screenshot, the whole width; a click shows it full screen. */
+/** A comment's screenshot, whole and at its size; a click shows it full screen. */
 function Shot({ image, onViewer }: { image: Blob; onViewer?: (open: boolean) => void }) {
   const url = useMemo(() => URL.createObjectURL(image), [image]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
@@ -189,10 +189,11 @@ function Shot({ image, onViewer }: { image: Blob; onViewer?: (open: boolean) => 
       <button
         type="button"
         aria-label="Screenshot: open full screen"
-        className="block max-h-48 w-full cursor-zoom-in overflow-hidden rounded-lg border border-default bg-default/30"
+        className="block max-w-full cursor-zoom-in self-start overflow-hidden rounded-lg border border-default"
         onClick={() => (onViewer?.(true), setOpen(true))}
       >
-        <img src={url} alt="" className="mx-auto max-h-48 object-contain" />
+        {/* Whole, at its own size: never wider than the panel, nor taller than 12rem. */}
+        <img src={url} alt="" className="block max-h-48 max-w-full object-contain" />
       </button>
       <MediaViewer
         slides={[{ src: url }]}

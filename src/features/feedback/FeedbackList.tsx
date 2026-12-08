@@ -1,4 +1,4 @@
-import { Check, GripVertical, ListFilter } from 'lucide-react';
+import { Check, ChevronDown, GripVertical, ListFilter } from 'lucide-react';
 import { Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
@@ -501,6 +501,10 @@ function Row({
                 <span className="truncate font-medium">{user?.name ?? 'You'}</span>
                 <span className="flex-none text-xs text-muted">{time}</span>
               </button>
+              {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
+              <IconButton label="Open the comment" onPress={() => setOpen('view')}>
+                <ChevronDown size={16} />
+              </IconButton>
               {draft && <CommentMenu id={c.id} onShow={onShow} onEdit={() => setOpen('edit')} />}
             </div>
             <button
