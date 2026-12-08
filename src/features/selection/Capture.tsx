@@ -341,7 +341,9 @@ export function Capture({
     ) {
       // Right away, the comment box: it can no longer end up in the screenshot.
       await toPage(id, { type: 'pinpoint:select-stop' }).catch(() => {});
-      if ((await toPage(id, { type: 'pinpoint:compose' }).catch(() => false)) !== true) {
+      // A recorded box keeps the size it was recorded at: no handles.
+      const fixed = !!video.current;
+      if ((await toPage(id, { type: 'pinpoint:compose', fixed }).catch(() => false)) !== true) {
         setError('Could not open the comment box on the page. Reload the page and try again.');
         video.current = undefined;
         return setState({ step: 'idle' });

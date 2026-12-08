@@ -81,6 +81,7 @@ export function createPins() {
               box-sizing: border-box; pointer-events: none;
               box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
       ${handleCss('.area')}
+      .area.fixed i { display: none; } /* a recorded box keeps its size */
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
                padding: 0; background: transparent; color-scheme: light; }
     `;
@@ -107,7 +108,7 @@ export function createPins() {
     frameEl,
     () => {
       const p = openPin();
-      return p && boxOf(p);
+      return p && !p.pin.recorded ? boxOf(p) : undefined;
     },
     (r) => {
       const p = openPin();
@@ -255,6 +256,7 @@ export function createPins() {
       button.style.top = `${Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE))}px`;
       if (isOpen) {
         frameEl.hidden = false;
+        frameEl.classList.toggle('fixed', !!pin.recorded);
         Object.assign(frameEl.style, {
           left: `${r.left}px`,
           top: `${r.top}px`,

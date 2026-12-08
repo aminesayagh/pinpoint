@@ -20,7 +20,8 @@ export type ToPage =
   /** `element`: a click selects a page element (MAS-235); otherwise a rectangle is drawn. */
   | { type: 'pinpoint:select-start'; mode?: CaptureMode }
   | { type: 'pinpoint:select-stop' }
-  | { type: 'pinpoint:compose' } // floating comment box next to the selected element
+  /** The floating comment box next to the selection; `fixed`: a recorded box, not resizable. */
+  | { type: 'pinpoint:compose'; fixed?: boolean }
   | { type: 'pinpoint:compose-close' }
   /** MAS-239: the box being recorded, outlined just outside it (so it isn't in the video). */
   | { type: 'pinpoint:rec-box'; rect: { x: number; y: number; width: number; height: number } }
@@ -52,6 +53,8 @@ export interface Pin {
   screen?: string;
   /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
   text?: string;
+  /** MAS-239: a recorded box (the comment has a video): its rectangle can't be resized. */
+  recorded?: boolean;
   created_at?: string;
   /** The connected person (MAS-221), the comments' author. */
   author?: { name: string; avatar_url?: string };

@@ -2,7 +2,7 @@ import { Check, ListFilter } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
-import { getUser, updateComment, type CommentView } from '@/lib/db';
+import { getMedia, getUser, MEDIA_TYPE, updateComment, type CommentView } from '@/lib/db';
 import {
   REVEAL_COMMENT_KEY,
   VIEWS_KEY,
@@ -67,6 +67,24 @@ function usePins(items: CommentView[], tab?: Tab) {
   // The screen size the toolkit emulates on this tab: pins are drawn for it, and again when it
   // changes.
   const [current, setCurrent] = useState<string>();
+  // MAS-239: the comments with a recorded box (a video): their rectangle can't be resized. Read
+  // from their media, not stored twice.
+  const [recorded, setRecorded] = useState<Set<string>>(() => new Set());
+  const ids = items.map((c) => c.id).join();
+  useEffect(() => {
+    let live = true;
+    void Promise.all(
+      ids
+        .split(',')
+        .filter(Boolean)
+        .map(async (id) => ((await getMedia(id, MEDIA_TYPE.video)) ? id : undefined)),
+    ).then((found) => {
+      if (!live) return;
+      const next = new Set(found.filter((id) => id !== undefined));
+      setRecorded((prev) => ([...prev].join() === [...next].join() ? prev : next));
+    });
+    return () => void (live = false);
+  }, [ids]);
   useEffect(() => {
     if (!tab) return;
     const read = () =>
@@ -94,6 +112,7 @@ function usePins(items: CommentView[], tab?: Tab) {
       text: c.content.text.split('\n')[0],
       created_at: c.created_at,
       author,
+      recorded: recorded.has(c.id),
     }));
     const check = () =>
       browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins, current }).then(
@@ -113,7 +132,7 @@ function usePins(items: CommentView[], tab?: Tab) {
       live = false;
       clearTimeout(later);
     };
-  }, [items, tab, asked, user, current]);
+  }, [items, tab, asked, user, current, recorded]);
   // The pins go only when the list closes or the tab changes. Clearing them on each change of
   // the comments closed the open card (a reply sent from it, for one).
   useEffect(() => {

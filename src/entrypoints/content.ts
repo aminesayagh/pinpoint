@@ -101,14 +101,16 @@ export default defineContentScript({
             return new DOMRect(a.x, a.y, a.width, a.height);
           },
           picker.point,
-          {
-            move: picker.resize,
-            // The comment is saved with this rectangle, and its screenshot cut again.
-            end: () => {
-              const area = picker.drawn();
-              if (area) toExtension({ type: 'pinpoint:compose-area', area });
-            },
-          },
+          m.fixed
+            ? undefined
+            : {
+                move: picker.resize,
+                // The comment is saved with this rectangle, and its screenshot cut again.
+                end: () => {
+                  const area = picker.drawn();
+                  if (area) toExtension({ type: 'pinpoint:compose-area', area });
+                },
+              },
         );
       }
       if (m.type === 'pinpoint:rec-box') recBox.show(m.rect);
