@@ -96,16 +96,11 @@ async function apply(tabId: number, view: View) {
 async function emulate(tabId: number, view: View) {
   if (view.screen) {
     const size = SCREENS[view.screen];
-    // A tablet is taller than most laptop windows: the page is shrunk to fit the tab, or its
-    // bottom (and the toolkit there) would be cut off.
+    // At its real size, never shrunk (the reviewer judges the page as it is). A tablet is taller
+    // than most laptop windows: its bottom is then out of view, and the toolkit goes to the top.
     const tab = await browser.tabs.get(tabId);
-    const scale = Math.min(
-      1,
-      (tab.width ?? size.width) / size.width,
-      (tab.height ?? size.height) / size.height,
-    );
-    await send(tabId, 'Emulation.setDeviceMetricsOverride', { ...size, mobile: true, scale });
-    view = { ...view, scale };
+    await send(tabId, 'Emulation.setDeviceMetricsOverride', { ...size, mobile: true });
+    view = { ...view, tall: (tab.height ?? size.height) < size.height };
     await send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   } else {
     await send(tabId, 'Emulation.clearDeviceMetricsOverride');
@@ -121,7 +116,7 @@ async function emulate(tabId: number, view: View) {
  * An emulated tab's screenshot, at its emulated size: the tab's own screenshot shows the whole
  * window, and the crop would land in the wrong place. Not the debugger's screenshot: Chrome draws
  * the shrunk page at full size to take it, and the page flashes. The visible tab instead, cut to
- * the emulated page, which Chrome draws shrunk at its top left. Nothing for a tab shown as it is.
+ * the emulated page, which Chrome draws at its top left. Nothing for a tab shown as it is.
  */
 export async function viewShot(tabId: number) {
   const view = (await views())[tabId];
@@ -131,7 +126,7 @@ export async function viewShot(tabId: number) {
   const bitmap = await createImageBitmap(await (await fetch(shot)).blob());
   const pixels = bitmap.width / (tab.width || bitmap.width); // device pixels per CSS pixel
   const size = SCREENS[view.screen];
-  const scale = (view.scale ?? 1) * pixels;
+  const scale = pixels;
   const width = Math.min(bitmap.width, Math.round(size.width * scale));
   const height = Math.min(bitmap.height, Math.round(size.height * scale));
   const canvas = new OffscreenCanvas(width, height);

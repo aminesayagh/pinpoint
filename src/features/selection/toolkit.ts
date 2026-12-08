@@ -10,7 +10,11 @@ const KEY = 'pinpoint_toolkit_place';
 type Place = { dx: number; dy: number }; // from the window's bottom center to the bar's
 type Size = { width: number; height: number; barTop: number; barHeight: number };
 type FromFrame =
-  { size: Size } | 'on' | 'off' | { drag: 'start' | 'end' | { dx: number; dy: number } };
+  | { size: Size }
+  | 'on'
+  | 'off'
+  | { drag: 'start' | 'end' | { dx: number; dy: number } }
+  | { top: boolean };
 
 export function createToolkit() {
   let place: Place = { dx: 0, dy: 16 };
@@ -21,6 +25,8 @@ export function createToolkit() {
   let told = ''; // what the frame was last told: where its list opens, and the room it has
   let shown = place;
   let removed = false; // taken off the page for good
+  let atTop = false; // the page is taller than the tab: the bar stays at the window's top
+  let heldDy = 0; // the usual height, kept through a drag while the bar is held at the top
 
   const layer = document.createElement('pinpoint-toolkit');
   layer.setAttribute('popover', 'manual');
@@ -63,10 +69,14 @@ export function createToolkit() {
       Math.max(w / 2 + place.dx - size.width / 2, 0),
       Math.max(w - size.width, 0),
     );
-    const top = Math.min(
-      Math.max(h - place.dy - size.barTop - size.barHeight, 0),
-      Math.max(h - size.height, 0),
-    );
+    // A page taller than the tab (a tablet size on a laptop): its bottom is out of view, the bar
+    // goes to the top of the window, which is always in view.
+    const top = atTop
+      ? 0
+      : Math.min(
+          Math.max(h - place.dy - size.barTop - size.barHeight, 0),
+          Math.max(h - size.height, 0),
+        );
     // Where it is drawn: what is kept once dropped, so it never stays outside the window.
     shown = { dx: left + size.width / 2 - w / 2, dy: h - top - size.barTop - size.barHeight };
     Object.assign(frame.style, {
@@ -93,11 +103,14 @@ export function createToolkit() {
     const m = data as FromFrame;
     if (m === 'on' || m === 'off') on = m === 'on';
     else if ('size' in m) size = m.size;
-    else if (m.drag === 'start')
+    else if ('top' in m) atTop = m.top;
+    else if (m.drag === 'start') {
       dragFrom = shown; // where it is drawn, kept inside the window
-    else if (m.drag === 'end') {
+      heldDy = place.dy;
+    } else if (m.drag === 'end') {
       dragFrom = undefined;
-      place = shown;
+      // Held at the top, only the sideways move is kept: its usual height stays for other sizes.
+      place = atTop ? { dx: shown.dx, dy: heldDy } : shown;
       extension(() => browser.storage.local.set({ [KEY]: place }).catch(() => {}));
     } else if (dragFrom) place = { dx: dragFrom.dx + m.drag.dx, dy: dragFrom.dy - m.drag.dy };
     if (m === 'on') {

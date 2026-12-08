@@ -141,8 +141,11 @@ export type Screen = keyof typeof SCREENS;
 export interface View {
   screen?: Screen;
   scheme?: 'light' | 'dark';
-  /** Set by the background: how much a tablet or phone page is shrunk to fit the tab. */
-  scale?: number;
+  /**
+   * Set by the background: the emulated page is taller than the tab, so its bottom is out of
+   * view (the page keeps its real size); the toolkit goes to the top of the window.
+   */
+  tall?: boolean;
 }
 /** A change the toolkit asks for, on top of the tab's current view. `laptop`: no size emulated. */
 export interface ViewChange {

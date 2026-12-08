@@ -144,6 +144,9 @@ export function Toolkit() {
   // reads the site's stylesheets on "on".
   const inSession = !!live?.session;
   useEffect(() => toPage(inSession ? 'on' : 'off'), [inSession]);
+  // An emulated page taller than the tab: the page script puts the bar at the window's top.
+  const tall = !!view.tall;
+  useEffect(() => toPage({ top: tall }), [tall]);
 
   useEffect(() => {
     void toBackground({ type: 'pinpoint:whoami' }).then((t: Tab | undefined) => setTab(t));
