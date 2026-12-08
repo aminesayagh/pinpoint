@@ -15,7 +15,7 @@ import {
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
-import { captureBusy, useStored } from '@/lib/store';
+import { BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { finishSession } from '@/features/linear/submit';
 import { stopRecording } from '@/features/selection/useRecording';
 import { getIssues, getTeamOptions, issueFilter, type BoardIssue } from '@/features/linear/api';
@@ -48,12 +48,12 @@ export function SessionFooter({
   const [error, setError] = useState<string>();
   const unsure = items.filter((i) => i.status === 'unconfirmed').length;
   // A comment being written on the page would be lost: it is saved or thrown away first.
-  const busy = !!useStored(captureBusy);
+  const busy = useCaptureBusy();
 
   if (session.status !== SESSION_STATUS.ended)
     return (
       <footer className={BAR}>
-        {busy && <p className="text-muted">Save or discard the comment on the page first.</p>}
+        {busy && <p className="text-muted">{BUSY_MESSAGE}</p>}
         <Button className="w-full" isDisabled={busy} onPress={onReviewDone}>
           Review done
         </Button>

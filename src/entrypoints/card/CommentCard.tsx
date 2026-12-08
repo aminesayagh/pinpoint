@@ -138,12 +138,13 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
         <Dropdown.Menu
           onAction={(k) => {
             if (k === 'edit') return go({ kind: 'editing', of });
-            if (!confirm.press(of)) return;
-            setMenuOpen(false);
-            void run(
-              () => deleteComment(of),
-              () => (of === c?.id ? toPage('close') : go({ kind: 'view' })),
-            );
+            confirm.press(of, () => {
+              setMenuOpen(false);
+              void run(
+                () => deleteComment(of),
+                () => (of === c?.id ? toPage('close') : go({ kind: 'view' })),
+              );
+            });
           }}
         >
           <Dropdown.Item id="edit" textValue="Edit">

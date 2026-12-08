@@ -51,7 +51,7 @@ export function CommentMenu({
           onAction={(k) => {
             if (k === 'show') return onShow && onShow();
             if (k === 'edit') return onEdit();
-            if (confirm.press(id)) void deleteComment(id);
+            confirm.press(id, () => void deleteComment(id));
           }}
         >
           {onShow !== undefined ? (

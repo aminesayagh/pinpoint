@@ -49,6 +49,7 @@ import { fromPage, toPage } from '@/lib/framePort';
 import { toBackground } from '@/lib/background';
 import { useLive } from '@/lib/useLive';
 import {
+  BUSY_MESSAGE,
   captureBusy,
   contextComment,
   openSession,
@@ -120,8 +121,9 @@ export function Toolkit() {
   const allViews = useStored(views);
   const view: View = (tab && allViews?.[tab.id]) || {};
   const ui = useStored(toolkitUi) ?? {};
-  // A comment being written or a box recorded: Done waits, or it would be lost.
-  const busy = !!useStored(captureBusy);
+  // A comment being written or a box recorded in this window: Done waits, or it would be lost.
+  const busyMarks = useStored(captureBusy);
+  const marked = !!(tab && busyMarks?.[tab.windowId]);
   const [hover, setHover] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
@@ -253,9 +255,17 @@ export function Toolkit() {
    * MAS-253: Done ends the session. The side panel opens on it (within the press, as Chrome
    * requires), to send its comments; with no session in progress, the toolkit leaves the page.
    */
-  function done() {
+  async function done() {
     const s = live?.session;
-    if (!s || busy) return;
+    if (!s || !tab) return;
+    // Marked busy: true only while that window's panel is still open (a closed one leaves it).
+    if (marked) {
+      const panels = await browser.runtime.getContexts({
+        contextTypes: [browser.runtime.ContextType.SIDE_PANEL],
+        windowIds: [tab.windowId],
+      });
+      if (panels.length) return setError(BUSY_MESSAGE);
+    }
     setListOpen(false);
     panel(openSession, { id: s.id });
     void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
@@ -778,20 +788,13 @@ export function Toolkit() {
                     </>
                   )}
                   <Separator orientation="vertical" className="h-5" />
-                  <Hint
-                    label={
-                      busy
-                        ? 'Save or discard the comment first'
-                        : 'End the review, then send from the side panel'
-                    }
-                    placement={tip}
-                  >
+                  {/* Never disabled: a press while a comment is open says why it waits. */}
+                  <Hint label="End the review, then send from the side panel" placement={tip}>
                     <Button
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
-                      isDisabled={busy}
-                      onPress={done}
+                      onPress={() => void done()}
                     >
                       Done
                     </Button>
