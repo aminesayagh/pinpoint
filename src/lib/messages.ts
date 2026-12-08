@@ -136,6 +136,8 @@ export type Screen = keyof typeof SCREENS;
 export interface View {
   screen?: Screen;
   scheme?: 'light' | 'dark';
+  /** Set by the background: how much a tablet or phone page is shrunk to fit the tab. */
+  scale?: number;
 }
 /** The views of the tabs, by tab id, in session storage: kept by the background. */
 export const VIEWS_KEY = 'pinpoint_views';

@@ -59,6 +59,7 @@ export async function setView(tabId: number, view: View) {
       (tab.height ?? size.height) / size.height,
     );
     await send(tabId, 'Emulation.setDeviceMetricsOverride', { ...size, mobile: true, scale });
+    view = { ...view, scale };
     await send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   } else {
     await send(tabId, 'Emulation.clearDeviceMetricsOverride');
@@ -71,15 +72,31 @@ export async function setView(tabId: number, view: View) {
 }
 
 /**
- * An emulated tab's screenshot, at its emulated size: the tab's own screenshot would show the
- * whole window, and the crop would land in the wrong place. Nothing for a tab shown as it is.
+ * An emulated tab's screenshot, at its emulated size: the tab's own screenshot shows the whole
+ * window, and the crop would land in the wrong place. Not the debugger's screenshot: Chrome draws
+ * the shrunk page at full size to take it, and the page flashes. The visible tab instead, cut to
+ * the emulated page, which Chrome draws shrunk at its top left. Nothing for a tab shown as it is.
  */
 export async function viewShot(tabId: number) {
-  if (!(await views())[tabId]?.screen) return;
-  const { data } = (await send(tabId, 'Page.captureScreenshot', { format: 'png' })) as {
-    data: string;
-  };
-  return `data:image/png;base64,${data}`;
+  const view = (await views())[tabId];
+  if (!view?.screen) return;
+  const tab = await browser.tabs.get(tabId);
+  const shot = await browser.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+  const bitmap = await createImageBitmap(await (await fetch(shot)).blob());
+  const pixels = bitmap.width / (tab.width || bitmap.width); // device pixels per CSS pixel
+  const size = SCREENS[view.screen];
+  const scale = (view.scale ?? 1) * pixels;
+  const width = Math.min(bitmap.width, Math.round(size.width * scale));
+  const height = Math.min(bitmap.height, Math.round(size.height * scale));
+  const canvas = new OffscreenCanvas(width, height);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, width, height, 0, 0, width, height);
+  const bytes = new Uint8Array(
+    await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer(),
+  );
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:image/png;base64,${btoa(binary)}`;
 }
 
 /** No session in progress any more: every tab is shown as it is, the toolkit being gone. */
