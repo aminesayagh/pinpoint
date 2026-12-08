@@ -232,8 +232,8 @@ export function Toolkit() {
     <div
       ref={box}
       // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
-      // the side where the window has room (the list's side).
-      className={`flex w-max flex-col items-center gap-1 p-4 ${open ? (layout.up ? 'pt-12' : 'pb-12') : ''}`}
+      // the side where the window has room (the list's side): the tooltip, its gap and its shadow.
+      className={`flex w-max flex-col items-center gap-1 p-4 ${open ? (layout.up ? 'pt-16' : 'pb-16') : ''}`}
       style={{ maxWidth: layout.avail }}
       // Kept open while the pointer is anywhere in the frame (the list, the tooltips' room)…
       onPointerEnter={() => clearTimeout(closing.current)}
