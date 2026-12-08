@@ -469,7 +469,7 @@ function Row({
         className={`p-2 ${open ? '' : 'hover:bg-default/40'}`}
       >
         {/* Only moved, never stretched, while the card changes height. */}
-        <motion.div layout="position" transition={RESIZE} className="flex flex-col gap-1.5">
+        <motion.div layout="position" transition={RESIZE} className="flex flex-col gap-0.5">
           {open ? (
             <CommentItem
               key={open}
@@ -525,7 +525,7 @@ function Row({
               >
                 {title}
               </button>
-              <div className="flex items-center gap-2 pl-[72px]">
+              <div className="mt-1 flex items-center gap-2 pl-[72px]">
                 {/* Its own button: it opens the screenshot full size. */}
                 <SavedThumbnail
                   commentId={c.id}
