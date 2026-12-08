@@ -1,17 +1,16 @@
-import { Button, Description, Input, Label, TextField } from '@heroui/react';
-import { useEffect, useState } from 'react';
+import { Button } from '@heroui/react';
+import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
 import {
   defaultConfigurationId,
   getSession,
   renameSession,
-  SESSION_STATUS,
   SETTING,
   updateConfigurationSettings,
   type CommentView,
   type SessionView,
 } from '@/lib/db';
-import { useBoard, useConfiguration } from '@/lib/useConfiguration';
+import { useConfiguration } from '@/lib/useConfiguration';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { sendOrder } from '@/features/feedback/organize';
 import { getMembers, getTeams, type LinearError, type Team } from './api';
@@ -22,7 +21,10 @@ import { stopRecording } from '@/features/selection/useRecording';
 import { ensureParent, finishSession, reconcile, sendBatch, type BatchResult } from './submit';
 
 type Step =
-  | { name: 'preview' }
+  /** Waiting for the session's settings, to know its team. */
+  | { name: 'start' }
+  /** UC-134: no team yet: picked first, then sent. */
+  | { name: 'team' }
   | { name: 'sending'; done: number; total: number }
   | { name: 'disconnected' }
   | { name: 'resend'; error?: string }
@@ -30,67 +32,21 @@ type Step =
   | { name: 'result'; result?: BatchResult };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const BAR = 'sticky bottom-0 -mx-1 -mb-1 flex flex-col gap-1 bg-surface p-1 text-sm';
-
-/** The send bar, fixed at the bottom of the Session screen (UC-37). */
-export function SendBar({
-  session,
-  items,
-  onOpen,
-}: {
-  session: SessionView;
-  items: CommentView[];
-  onOpen: () => void;
-}) {
-  const connected = !!useBoard()?.connected;
-  const [error, setError] = useState<string>();
-  const drafts = toSend(items).length;
-  const unsure = items.filter((i) => i.status === 'unconfirmed').length;
-  if (!drafts && !unsure) {
-    // All in Linear, yet not ended: the trail couldn't be attached. Try again from here.
-    if (!items.length || session.status === SESSION_STATUS.ended || !connected) return null;
-    const retry = () =>
-      void linearToken()
-        .then((t) => finishSession(t, session.id, () => stopRecording(session.id)))
-        .then(
-          () => setError(undefined),
-          (e: Error) => setError(e.message),
-        );
-    return (
-      <div className={BAR}>
-        {error && <p className="text-danger">{error}</p>}
-        <Button className="w-full" variant="secondary" onPress={retry}>
-          Attach the trail and end the session
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className={BAR}>
-      {!connected ? (
-        <p className="text-muted">Connect Linear in Settings to send these comments.</p>
-      ) : drafts ? (
-        <Button className="w-full" onPress={onOpen}>
-          Send {plural(drafts, 'comment')}
-        </Button>
-      ) : (
-        <Button className="w-full" variant="secondary" onPress={onOpen}>
-          Check {unsure} not confirmed
-        </Button>
-      )}
-    </div>
-  );
-}
-
-/** The Send screen: preview, progress, stopped, result (MAS-206). */
+/**
+ * Sending the comments checked in the ended session (MAS-206, MAS-254): no preview, they go at
+ * once; the team is asked first when none is set. Then progress, stopped, result.
+ */
 export function SendScreen({
   session,
   items,
+  ids,
   onBack,
   onDone,
 }: {
   session: SessionView;
   items: CommentView[];
+  /** The comments checked. */
+  ids: string[];
   onBack: () => void;
   onDone: () => void;
 }) {
@@ -98,34 +54,40 @@ export function SendScreen({
   const config = useConfiguration(session.configuration_id);
   const own = useConfiguration();
   const teamId = config?.teamId;
-  const batch = toSend(items).sort(sendOrder); // UC-109: the order they are created in
+  // UC-109: the order they are created in. Only unsent ones, the checked ones among them.
+  const batch = toSend(items)
+    .filter((c) => ids.includes(c.id))
+    .sort(sendOrder);
   const unsureIds = items.filter((i) => i.status === 'unconfirmed').map((i) => i.id);
   // Only unconfirmed ones left: the screen opens on them, to check.
   const [step, setStep] = useState<Step>(() =>
-    batch.length ? { name: 'preview' } : { name: 'result' },
+    batch.length ? { name: 'start' } : { name: 'result' },
   );
   // The comments sent from this screen, across rounds, to list in the result.
   const [shown, setShown] = useState<string[]>(unsureIds);
   const onBoard = session.parent?.external_id ? session.parent : undefined;
-  // No name yet: the suggestion is offered, to keep or change (MAS-228).
-  const [name, setName] = useState(
-    onBoard ? '' : (session.name ?? suggestedName(session, firstPage(items))),
-  );
+  // No name yet: the suggestion becomes its name (MAS-228); the footer's field changes it.
+  const name = session.name || suggestedName(session, firstPage(items));
   const [teams, setTeams] = useState<Team[]>([]);
   const [error, setError] = useState<string>();
 
+  // Once the settings are read: sent at once, or the team asked first.
+  const loaded = config !== undefined;
+  const askTeam = step.name === 'team' || (step.name === 'start' && loaded && !teamId);
+
   // UC-134: a session started without a team asks for one before sending.
   useEffect(() => {
-    if (step.name !== 'preview' || teamId) return;
+    if (!askTeam || teamId) return;
     let live = true;
     linearToken()
       .then(getTeams)
       .then((t) => live && setTeams(t))
       .catch((e: Error) => live && setError(e.message));
     return () => void (live = false);
-  }, [step.name, teamId]);
+  }, [askTeam, teamId]);
 
   async function pickTeam(id: string) {
+    setStep({ name: 'team' }); // picked here: Send sends, not the team's arrival
     try {
       const team = { type: SETTING.issue_value, field: 'team', value: id };
       await updateConfigurationSettings(session.configuration_id, (rows) => [...rows, team]);
@@ -142,7 +104,7 @@ export function SendScreen({
 
   /**
    * Once all is in Linear, a recording still running stops, the trail and the videos go to the
-   * parent issue and the session ends (UC-10, UC-51). Not yet all sent: nothing stops.
+   * parent issue (UC-51). Not yet all sent: nothing stops.
    */
   const finish = (token: string) =>
     finishSession(token, session.id, () => stopRecording(session.id)).catch((e: Error) =>
@@ -156,7 +118,7 @@ export function SendScreen({
     setShown((ids) => [...new Set([...ids, ...batch.map((c) => c.id)])]);
     try {
       const token = await linearToken();
-      if (!onBoard && name.trim() !== session.name) await renameSession(session.id, name.trim());
+      if (!onBoard && name !== session.name) await renameSession(session.id, name);
       const fresh = await getSession(session.id);
       if (!fresh) return onDone();
       const to = {
@@ -184,6 +146,16 @@ export function SendScreen({
     }
   }
 
+  // Sent at once once the team is known; without one, the team is asked first (askTeam).
+  // Once only, even if the effect runs twice (React's strict mode); after this render.
+  const started = useRef(false);
+  useEffect(() => {
+    if (step.name !== 'start' || !teamId || started.current) return;
+    started.current = true;
+    void Promise.resolve().then(send);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the team is known
+  }, [teamId, step.name]);
+
   async function reconnect() {
     try {
       await connectLinear();
@@ -207,7 +179,7 @@ export function SendScreen({
         </p>
       )}
 
-      {step.name === 'preview' && (
+      {askTeam && (
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
@@ -215,42 +187,17 @@ export function SendScreen({
             void send();
           }}
         >
-          {!teamId && (
-            <div className="flex flex-col gap-1">
-              <p>Pick the team that gets the issues first.</p>
-              <SearchSelect
-                label="Team"
-                placeholder="Pick a team"
-                items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
-                onChange={(id) => void pickTeam(id)}
-                isInvalid
-              />
-            </div>
-          )}
-          {parentLine ? (
-            <div>
-              <p className="text-muted">Goes into</p>
-              <p className="font-medium">{parentLine}</p>
-            </div>
-          ) : (
-            // UC-06: no default name; Send waits for one.
-            <TextField value={name} onChange={setName} autoFocus>
-              <Label>Name this review</Label>
-              <Input />
-              <Description>Linear shows this name above the issues.</Description>
-            </TextField>
-          )}
-          <div>
-            <p className="text-muted">{plural(batch.length, 'issue')}, in this order</p>
-            <ol className="flex flex-col gap-1">
-              {batch.map((i) => (
-                <li key={i.id} className="truncate">
-                  {i.sequence_number} · {titleOf(i, config?.titleTemplate)}
-                </li>
-              ))}
-            </ol>
+          <div className="flex flex-col gap-1">
+            <p>Pick the team that gets the issues first.</p>
+            <SearchSelect
+              label="Team"
+              placeholder="Pick a team"
+              items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
+              onChange={(id) => void pickTeam(id)}
+              isInvalid={!teamId}
+            />
           </div>
-          <Button type="submit" isDisabled={!teamId || (!parentLine && !name.trim())}>
+          <Button type="submit" isDisabled={!teamId}>
             Send {plural(batch.length, 'issue')}
           </Button>
         </form>
@@ -362,7 +309,7 @@ function Result({
         </p>
       )}
       <Button variant="secondary" onPress={onDone}>
-        Back to sessions
+        Back to the session
       </Button>
     </section>
   );

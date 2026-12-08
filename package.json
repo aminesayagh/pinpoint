@@ -13,19 +13,23 @@
     "format": "prettier --write .",
     "test": "node --experimental-strip-types --test test/*.test.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "windows": "bash scripts/windows.sh"
   },
   "packageManager": "pnpm@11.20.0",
   "dependencies": {
     "@heroui/react": "^3.2.8",
     "@heroui/styles": "^3.2.8",
+    "@medv/finder": "^4.0.2",
+    "@webext-core/messaging": "^4.0.2",
     "frimousse": "^0.4.0",
     "idb": "^8.0.4",
     "lucide-react": "1.88.0",
     "motion": "^15.0.1",
     "react": "^19.3.1",
     "react-aria": "^3.53.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "yet-another-react-lightbox": "^3.33.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,4 +1,5 @@
-import { CONTEXT_COMMENT_KEY, type ContextCommentRequest } from '@/lib/messages';
+import { inBackground } from '@/lib/background';
+import { allowedSites, contextComment } from '@/lib/store';
 import { environment } from '@/lib/environment';
 import {
   blockedByChrome,
@@ -18,13 +19,7 @@ import {
   LOG_LEVEL,
   SESSION_STATUS,
 } from '@/lib/db';
-import type {
-  FromPage,
-  FromRecorder,
-  RecorderState,
-  ToBackground,
-  ToRecorder,
-} from '@/lib/messages';
+import type { FromPage, FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
 import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
@@ -79,8 +74,7 @@ function commentOrStart(tab: TabLike) {
     .then(() => inProgress())
     .then(async (yes) => {
       if (yes) {
-        const request: ContextCommentRequest = { at: Date.now(), windowId: tab.windowId };
-        return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+        return contextComment.setValue({ at: Date.now(), windowId: tab.windowId });
       }
       // As Start session in the panel: Linear is needed only to send.
       await createSession({ metadata: environment() });
@@ -90,30 +84,28 @@ function commentOrStart(tab: TabLike) {
 export default defineBackground(() => {
   // The toolkit on the page (MAS-232): its tab, and the tab's screen size and color scheme.
   watchViews();
-  browser.runtime.onMessage.addListener((m: ToBackground, sender, reply) => {
-    const tab = sender.tab;
-    if (m.type === 'pinpoint:whoami')
-      return void reply(tab && { id: tab.id, windowId: tab.windowId });
-    if (m.type === 'pinpoint:view' && tab?.id) {
-      void changeView(tab.id, m.change).then(
-        () => reply(),
-        (e: Error) => reply(e.message),
-      );
-      return true;
-    }
-    if (m.type === 'pinpoint:open-panel') {
-      if (!tab?.windowId) return void reply('no window');
-      void browser.sidePanel.open({ windowId: tab.windowId }).then(
-        () => reply(),
-        (e: Error) => reply(e.message),
-      );
-      return true;
-    }
-    if (m.type === 'pinpoint:view-shot') {
-      void viewShot(m.tabId).then(reply, () => reply());
-      return true;
-    }
-  });
+  // The toolkit's and the side panel's requests (lib/background.ts).
+  inBackground('whoami', ({ sender }) =>
+    sender.tab?.id ? { id: sender.tab.id, windowId: sender.tab.windowId } : undefined,
+  );
+  inBackground('view', ({ sender, data }) =>
+    sender.tab?.id
+      ? changeView(sender.tab.id, data).then(
+          () => undefined,
+          (e: Error) => e.message,
+        )
+      : 'no tab',
+  );
+  inBackground('openPanel', ({ sender }) =>
+    sender.tab?.windowId
+      ? browser.sidePanel.open({ windowId: sender.tab.windowId }).then(
+          () => undefined,
+          (e: Error) => e.message,
+        )
+      : 'no window',
+  );
+  inBackground('viewShot', ({ data }) => viewShot(data).catch(() => undefined));
+
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   browser.runtime.onMessage.addListener((m: FromPage) => {
     if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
@@ -156,9 +148,7 @@ export default defineBackground(() => {
   // Keep the content script registered exactly on the sites the reviewer allowed.
   browser.permissions.onAdded.addListener(syncContentScript);
   browser.permissions.onRemoved.addListener(syncContentScript);
-  browser.storage.local.onChanged.addListener((changes) => {
-    if (changes.allowed_sites) void syncContentScript();
-  });
+  allowedSites.watch(() => void syncContentScript());
   browser.runtime.onInstalled.addListener(() => {
     void syncContentScript();
     void browser.contextMenus

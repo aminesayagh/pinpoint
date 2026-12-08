@@ -28,12 +28,10 @@ export function blockedByChrome(url: string | undefined) {
   );
 }
 
-async function allowedList() {
-  const { allowed_sites = [] } = (await browser.storage.local.get('allowed_sites')) as {
-    allowed_sites?: string[];
-  };
-  return allowed_sites;
-}
+// Loaded when needed: WXT's storage reaches for the extension as it loads, and this file's pure
+// helpers (sitePattern, blockedByChrome) are tested outside of it.
+const sites = async () => (await import('./store.ts')).allowedSites;
+const allowedList = async () => (await sites()).getValue();
 
 /** Sites Pinpoint may review now: the reviewer's list, if Chrome still grants all sites. */
 export async function grantedSites(): Promise<string[]> {
@@ -52,7 +50,7 @@ export async function requestSiteAccess(url: string | undefined) {
   // Ask Chrome first, before any await that could lose the click's user activation.
   if (!(await browser.permissions.request({ origins: [ALL_SITES] }))) return false;
   const list = await allowedList();
-  if (!list.includes(site)) await browser.storage.local.set({ allowed_sites: [...list, site] });
+  if (!list.includes(site)) await (await sites()).setValue([...list, site]);
   return true;
 }
 
@@ -60,9 +58,8 @@ export async function requestSiteAccess(url: string | undefined) {
 export async function removeSiteAccess(url: string | undefined) {
   const site = sitePattern(url);
   if (!site) return false;
-  await browser.storage.local.set({
-    allowed_sites: (await allowedList()).filter((s) => s !== site),
-  });
+  const list = await allowedList();
+  await (await sites()).setValue(list.filter((s) => s !== site));
   return true;
 }
 

@@ -7,65 +7,61 @@ import {
   SESSION_STATUS,
   setSessionParent,
   SETTING,
+  trailWaiting,
   updateConfigurationSettings,
   type CommentView,
   type ConfigurationSetting,
   type SessionView,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
-import { toSend } from '@/features/feedback/issue';
+import { useLive } from '@/lib/useLive';
+import { finishSession } from '@/features/linear/submit';
+import { stopRecording } from '@/features/selection/useRecording';
 import { getIssues, getTeamOptions, issueFilter, type BoardIssue } from '@/features/linear/api';
 import { FieldValues, fromValue, toValue, type Options } from '@/features/linear/LinearSettings';
 import { linearToken } from '@/features/linear/oauth';
-import { finishSession } from '@/features/linear/submit';
-import { stopRecording } from '@/features/selection/useRecording';
 
 const BAR = 'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1 text-sm';
 
 /**
- * The footer of the Session screen (footer.session), like a commit box: the review's name, or an
- * issue of the board picked as its parent, at any time (UC-06, UC-68); then Send (UC-37).
+ * The footer of the Session screen. In progress (footer.session): only Review done, which ends
+ * the session (MAS-253). Ended (footer.ended): like a commit box, the review's name or an issue
+ * of the board picked as its parent (UC-06, UC-68), its settings, then Send n for the comments
+ * checked above (MAS-254).
  */
 export function SessionFooter({
   session,
   items,
+  checked,
+  onReviewDone,
   onSend,
 }: {
   session: SessionView;
   items: CommentView[];
+  /** How many unsent comments are checked. */
+  checked: number;
+  onReviewDone: () => void;
   onSend: () => void;
 }) {
   const connected = !!useBoard()?.connected;
   const [error, setError] = useState<string>();
-  const drafts = toSend(items).length;
   const unsure = items.filter((i) => i.status === 'unconfirmed').length;
-  if (session.status === SESSION_STATUS.ended) return null;
 
-  // All in Linear, yet not ended: the trail couldn't be attached. Try again from here.
-  if (items.length && !drafts && !unsure) {
-    if (!connected) return null;
-    const retry = () =>
-      void linearToken()
-        .then((t) => finishSession(t, session.id, () => stopRecording(session.id)))
-        .then(
-          () => setError(undefined),
-          (e: Error) => setError(e.message),
-        );
+  if (session.status !== SESSION_STATUS.ended)
     return (
       <footer className={BAR}>
-        {error && <p className="text-danger">{error}</p>}
-        <Button className="w-full" variant="secondary" onPress={retry}>
-          Attach the trail and end the session
+        <Button className="w-full" onPress={onReviewDone}>
+          Review done
         </Button>
       </footer>
     );
-  }
 
   // Once a comment went to the board, its parent issue is set: no other name or issue then.
   const started = items.some((i) => i.status !== 'draft');
   return (
     <footer className={BAR}>
       {error && <p className="text-danger">{error}</p>}
+      <AttachTrail session={session} connected={connected} items={items} />
       {!connected && items.length > 0 && (
         <p className="text-muted">Connect Linear in Settings to send these comments.</p>
       )}
@@ -81,13 +77,59 @@ export function SessionFooter({
         )}
         <ButtonGroup className="shrink-0">
           <SendSettings session={session} connected={connected} onError={setError} />
-          <Button isDisabled={!connected || (!drafts && !unsure)} onPress={onSend}>
+          {/* Nothing checked: Send waits, unless some issues wait to be checked on Linear. */}
+          <Button isDisabled={!connected || (!checked && !unsure)} onPress={onSend}>
             <ButtonGroup.Separator />
-            {drafts || !unsure ? 'Send' : 'Check'}
+            {checked ? `Send ${checked}` : unsure ? 'Check' : 'Send'}
           </Button>
         </ButtonGroup>
       </div>
     </footer>
+  );
+}
+
+/**
+ * MAS-257: all is in Linear, but the trail, console log or recording couldn't be attached to the
+ * parent issue: tried again from here, until it is.
+ */
+function AttachTrail({
+  session,
+  connected,
+  items,
+}: {
+  session: SessionView;
+  connected: boolean;
+  items: CommentView[];
+}) {
+  // Asked again when the comments change: a sending just ended.
+  const key = `${session.id}:${items.map((i) => i.status).join()}`;
+  const waiting = useLive(() => trailWaiting(session.id), key).value;
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const [error, setError] = useState<string>();
+  if (!waiting || state === 'done') return null;
+  const retry = () => {
+    setState('busy');
+    void linearToken()
+      .then((t) => finishSession(t, session.id, () => stopRecording(session.id)))
+      .then(
+        () => (setError(undefined), setState('done')),
+        (e: Error) => (setError(e.message), setState('idle')),
+      );
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-muted">
+        {error ?? "The trail and recordings couldn't be attached to the parent issue."}
+      </p>
+      <Button
+        className="w-full"
+        variant="secondary"
+        isDisabled={!connected || state === 'busy'}
+        onPress={retry}
+      >
+        Attach them again
+      </Button>
+    </div>
   );
 }
 

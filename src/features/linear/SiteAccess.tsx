@@ -1,3 +1,4 @@
+import { allowedSites } from '@/lib/store';
 import { CircleX } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button, Card } from '@heroui/react';
@@ -37,12 +38,12 @@ export function SiteAccess({ children }: { children: (allowed: boolean) => React
     check();
     browser.permissions.onAdded.addListener(check);
     browser.permissions.onRemoved.addListener(check);
-    browser.storage.local.onChanged.addListener(check);
+    const unwatch = allowedSites.watch(check);
     return () => {
       live = false;
       browser.permissions.onAdded.removeListener(check);
       browser.permissions.onRemoved.removeListener(check);
-      browser.storage.local.onChanged.removeListener(check);
+      unwatch();
     };
   }, [tab?.url]);
 
@@ -96,10 +97,10 @@ export function AllowedSites() {
   useEffect(() => {
     const load = () => void grantedSites().then(setSites);
     load();
-    browser.storage.local.onChanged.addListener(load);
+    const unwatch = allowedSites.watch(load);
     browser.permissions.onRemoved.addListener(load);
     return () => {
-      browser.storage.local.onChanged.removeListener(load);
+      unwatch();
       browser.permissions.onRemoved.removeListener(load);
     };
   }, []);

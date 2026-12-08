@@ -1,11 +1,13 @@
 import { Header } from '@/components/Header';
 import { ago } from '@/lib/time';
+import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { SESSION_STATUS, getSession, listComments, setSessionStatus } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendScreen } from '@/features/linear/SendScreen';
 import { Capture } from '@/features/selection/Capture';
+import { holdRecording } from '@/features/selection/useRecording';
 import { SiteAccess } from '@/features/linear/SiteAccess';
 import { SessionFooter } from './SessionFooter';
 import { firstPage, suggestedName } from './SessionList';
@@ -15,7 +17,9 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const items = useLive(() => listComments(id), id);
   const s = session.value;
   const [error, setError] = useState<string>();
-  const [sending, setSending] = useState(false);
+  // MAS-254: the comments checked in the ended session, then the ones being sent.
+  const [checked, setChecked] = useState<Set<string>>(() => new Set());
+  const [sending, setSending] = useState<string[]>();
   // The header's right side, where the session's actions show (header.session).
   const [actions, setActions] = useState<HTMLElement | null>(null);
   // After the comments' filter, where + shows.
@@ -38,46 +42,64 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       })
       .catch((e: Error) => setError(`Could not open the session: ${e.message}`));
   }, [id]);
+  // MAS-253: the recording waits whenever the session isn't in progress (ended from the toolkit
+  // too, where the capture tools are no longer here to hold it).
+  const ended = s?.status === SESSION_STATUS.ended;
+  useEffect(() => {
+    if (ended) void holdRecording(id).catch(() => {});
+  }, [ended, id]);
 
   if (!s)
     return session.error ? <p className="text-sm text-danger">{session.error.message}</p> : null;
 
-  const sent = items.value?.some((i) => i.status === 'sent');
+  const change = (status: (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]) =>
+    void setSessionStatus(id, status).then(
+      () => setError(undefined),
+      (e: Error) => setError(`Could not save: ${e.message}`),
+    );
 
   if (sending && items.value)
     return (
       <SendScreen
         session={s}
         items={items.value}
-        onBack={() => setSending(false)}
-        onDone={onBack}
+        ids={sending}
+        onBack={() => setSending(undefined)}
+        onDone={() => (setSending(undefined), setChecked(new Set()))}
       />
     );
+
+  // Only unsent comments can be checked: a sent one leaves the checks.
+  const drafts = new Set(items.value?.filter((c) => c.status === 'draft').map((c) => c.id));
+  const toSend = [...checked].filter((c) => drafts.has(c));
 
   return (
     <div className="flex flex-1 flex-col gap-4">
       <Header
         title={
           s.name || (
-            <span className="font-normal text-muted italic">
-              {suggestedName(s, firstPage(items.value ?? []))}
-            </span>
+            <span className="font-normal">{suggestedName(s, firstPage(items.value ?? []))}</span>
           )
         }
-        subtitle={
-          s.status === SESSION_STATUS.ended &&
-          s.ended_at &&
-          `Ended · ${sent ? 'sent ' : ''}${ago(s.ended_at)}`
-        }
+        subtitle={ended && s.ended_at && `Ended ${ago(s.ended_at)}`}
         onBack={onBack}
-        action={<div ref={setActions} className="flex items-center gap-1" />}
+        action={
+          ended ? (
+            // MAS-253: back in progress; another session in progress is paused.
+            <Button size="sm" variant="outline" onPress={() => change(SESSION_STATUS.in_progress)}>
+              Continue review
+            </Button>
+          ) : (
+            <div ref={setActions} className="flex items-center gap-1" />
+          )
+        }
       />
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
-      {s.status !== SESSION_STATUS.ended && (
+      {!ended && (
         <SiteAccess>
           {(allowed) => (
             <Capture
@@ -90,9 +112,21 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           )}
         </SiteAccess>
       )}
-      {items.value && <FeedbackList items={items.value} onActions={setAddSlot} />}
       {items.value && (
-        <SessionFooter session={s} items={items.value} onSend={() => setSending(true)} />
+        <FeedbackList
+          items={items.value}
+          onActions={setAddSlot}
+          select={ended ? { checked, onChange: setChecked } : undefined}
+        />
+      )}
+      {items.value && (
+        <SessionFooter
+          session={s}
+          items={items.value}
+          checked={toSend.length}
+          onReviewDone={() => change(SESSION_STATUS.ended)}
+          onSend={() => setSending(toSend)}
+        />
       )}
     </div>
   );

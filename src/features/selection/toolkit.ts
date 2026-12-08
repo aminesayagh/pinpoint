@@ -3,9 +3,8 @@
 // this script only places the frame. At first it sits at the bottom center of the window; its grip
 // moves it, and it stays where it was dropped, inside the window, on every page.
 
+import { toolkitPlace } from '@/lib/store';
 import { connectFrame } from './connectFrame';
-
-const KEY = 'pinpoint_toolkit_place';
 
 type Place = { dx: number; dy: number }; // from the window's bottom center to the bar's
 type Size = { width: number; height: number; barTop: number; barHeight: number };
@@ -111,7 +110,7 @@ export function createToolkit() {
       dragFrom = undefined;
       // Held at the top, only the sideways move is kept: its usual height stays for other sizes.
       place = atTop ? { dx: shown.dx, dy: heldDy } : shown;
-      extension(() => browser.storage.local.set({ [KEY]: place }).catch(() => {}));
+      extension(() => toolkitPlace.setValue(place).catch(() => {}));
     } else if (dragFrom) place = { dx: dragFrom.dx + m.drag.dx, dy: dragFrom.dy - m.drag.dy };
     if (m === 'on') {
       told = ''; // tell the frame again
@@ -126,10 +125,10 @@ export function createToolkit() {
   pageDark.addEventListener('change', draw);
   let darkStyles = hasDarkStyles();
   extension(() =>
-    browser.storage.local
-      .get(KEY)
+    toolkitPlace
+      .getValue()
       .then((v) => {
-        if (v[KEY]) place = v[KEY] as Place;
+        if (v) place = v;
         draw();
       })
       .catch(() => {}),

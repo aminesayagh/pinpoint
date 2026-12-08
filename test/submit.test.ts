@@ -379,7 +379,7 @@ test('a failed upload keeps only the videos not yet attached, so none is attache
   assert.equal((await db.listSessionVideos(s.id)).length, 1, 'the first is attached and gone');
 });
 
-test('a recording that ends after its session was sent or deleted is not kept', async () => {
+test('a recording that ends after its session was deleted is not kept', async () => {
   const s = await db.createSession({});
   await db.deleteSession(s.id);
   await db.addSessionVideo(s.id, new Blob(['late']));

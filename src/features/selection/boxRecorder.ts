@@ -4,7 +4,7 @@
 // is recorded as a WebM video. Chrome shows its yellow "debugging" bar while it runs. No sound;
 // the frame rate follows the page: a new image comes only when something on it changes.
 import type { ViewportRect } from './crop';
-import { VIEWS_KEY } from '@/lib/messages';
+import { views as viewsItem } from '@/lib/store';
 
 export interface BoxRecording {
   pause(): void;
@@ -109,7 +109,6 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
  */
 export async function endScreencast(tabId: number, fresh = true) {
   await browser.debugger.sendCommand(target(tabId), 'Page.stopScreencast').catch(() => {});
-  const views = (await browser.storage.session.get(VIEWS_KEY))[VIEWS_KEY] as
-    Record<string, unknown> | undefined;
+  const views = await viewsItem.getValue();
   if (fresh && !views?.[tabId]) await browser.debugger.detach(target(tabId)).catch(() => {});
 }

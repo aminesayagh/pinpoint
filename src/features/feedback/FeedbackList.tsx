@@ -1,10 +1,10 @@
-import { Check, Ellipsis, GripVertical, ListFilter } from 'lucide-react';
+import { Check, GripVertical, ListFilter } from 'lucide-react';
 import { Reorder, useDragControls } from 'motion/react';
-import { Hint, IconButton } from '@/components/IconButton';
-import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
+import { IconButton } from '@/components/IconButton';
+import { Avatar } from '@/components/Avatar';
+import { Card, Checkbox, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import {
-  deleteComment,
   getMedia,
   getUser,
   MEDIA_TYPE,
@@ -12,15 +12,11 @@ import {
   saveMedia,
   updateComment,
   type CommentView,
+  type User,
 } from '@/lib/db';
 import { cropScreenshot } from '@/features/selection/crop';
-import {
-  REVEAL_COMMENT_KEY,
-  VIEWS_KEY,
-  type FromPage,
-  type RevealCommentRequest,
-  type View,
-} from '@/lib/messages';
+import { revealComment, useStored, views } from '@/lib/store';
+import { type FromPage } from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
 import {
@@ -34,6 +30,7 @@ import {
   type SortBy,
 } from './organize';
 import { SavedThumbnail } from './Thumbnail';
+import { CommentItem, CommentMenu, Lead } from './CommentItem';
 
 type Tab = { id: number; page: string };
 
@@ -94,7 +91,9 @@ function usePins(items: CommentView[], tab?: Tab) {
   const [asked, ask] = useState(0);
   // The screen size the toolkit emulates on this tab: pins are drawn for it, and again when it
   // changes.
-  const [current, setCurrent] = useState<string>();
+  const allViews = useStored(views);
+  const screen = tab && allViews?.[tab.id]?.screen;
+  const current = screen && screenOf({ viewport_width: 0, viewport_height: 0, screen });
   // MAS-239: the comments with a recorded box (a video): their rectangle can't be resized. Read
   // from their media, not stored twice.
   const [recorded, setRecorded] = useState<Set<string>>(() => new Set());
@@ -113,18 +112,6 @@ function usePins(items: CommentView[], tab?: Tab) {
     });
     return () => void (live = false);
   }, [ids]);
-  useEffect(() => {
-    if (!tab) return;
-    const read = () =>
-      void browser.storage.session.get(VIEWS_KEY).then((v) => {
-        const screen = (v[VIEWS_KEY] as Record<string, View> | undefined)?.[tab.id]?.screen;
-        setCurrent(screen && screenOf({ viewport_width: 0, viewport_height: 0, screen }));
-      });
-    read();
-    const onChanged = (changes: Record<string, unknown>) => VIEWS_KEY in changes && read();
-    browser.storage.session.onChanged.addListener(onChanged);
-    return () => browser.storage.session.onChanged.removeListener(onChanged);
-  }, [tab]);
   useEffect(() => {
     if (!tab) return;
     const here = items.filter((c) => c.element && pageOf(c) === tab.page);
@@ -194,12 +181,18 @@ function usePins(items: CommentView[], tab?: Tab) {
   return { gone, recheck: () => ask((n) => n + 1) };
 }
 
-/** The comments of a session (UC-26 to UC-30). Read only: a comment is changed from its pin. */
+/**
+ * The comments of a session (UC-26 to UC-30). A row opens its comment in place (MAS-255): its page
+ * may be gone, the comment is read, edited and answered here.
+ */
 export function FeedbackList({
   items,
   onActions,
+  select,
 }: {
   items: CommentView[];
+  /** MAS-254, the ended session: each unsent comment has a checkbox in place of its number. */
+  select?: { checked: Set<string>; onChange: (checked: Set<string>) => void };
   /** The place for the session's +, after the filter. */
   onActions?: (el: HTMLElement | null) => void;
 }) {
@@ -226,21 +219,42 @@ export function FeedbackList({
     );
   }
   const [pending, setPending] = useState<CommentView>();
-  const pendingEdit = useRef(false);
+  const user = useLive(getUser).value;
+  const groups = groupComments(items, group, sort);
+  // Shift-click checks every comment between the last one clicked and this one, as listed.
+  const anchor = useRef<string>(undefined);
+  function check(id: string, on: boolean, shift: boolean) {
+    if (!select) return;
+    const order = groups
+      .flatMap((g) => g.items)
+      .filter((c) => c.status === 'draft')
+      .map((c) => c.id);
+    const [a, b] = [order.indexOf(anchor.current ?? ''), order.indexOf(id)];
+    const ids = shift && a >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [id];
+    const next = new Set(select.checked);
+    for (const x of ids)
+      if (on) next.add(x);
+      else next.delete(x);
+    anchor.current = id;
+    select.onChange(next);
+  }
 
-  const reveal = (c: CommentView, tabId: number, edit = false) =>
+  const reveal = (c: CommentView, tabId: number) =>
     void browser.tabs
-      .sendMessage(tabId, { type: 'pinpoint:reveal', id: c.id, edit })
+      .sendMessage(tabId, { type: 'pinpoint:reveal', id: c.id })
       .then((found: boolean) => found || recheck(), recheck);
 
-  /** `edit`: the ⋯ menu's Edit, the card opens with the comment being edited. */
-  function open(c: CommentView, edit = false) {
+  /** Its pin can show: it has one, and its element isn't known gone from the page shown. */
+  const canShow = (c: CommentView) =>
+    !!c.element && (tab && pageOf(c) === tab.page ? !gone.has(c.id) : !!c.page_url);
+
+  /** Show on the page: on the page shown, its pin scrolls into view and opens; on another page, that page opens first. */
+  function open(c: CommentView) {
     if (tab && pageOf(c) === tab.page) {
-      if (c.element && !gone.has(c.id)) reveal(c, tab.id, edit);
+      if (c.element && !gone.has(c.id)) reveal(c, tab.id);
       return;
     }
     if (!c.page_url) return;
-    pendingEdit.current = edit;
     setPending(c);
     void browser.tabs.update(tab?.id, { url: c.page_url }).catch(() => setPending(undefined));
   }
@@ -255,20 +269,16 @@ export function FeedbackList({
   useEffect(() => {
     if (!ready) return;
     const take = async () => {
-      const stored = await browser.storage.session.get(REVEAL_COMMENT_KEY);
-      const request = stored[REVEAL_COMMENT_KEY] as RevealCommentRequest | undefined;
+      const request = await revealComment.getValue();
       const c = request && items.find((i) => i.id === request.id);
       if (!request || !c) return;
       // Another window's request: its own panel takes it (MAS-249).
       if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
-      await browser.storage.session.remove(REVEAL_COMMENT_KEY);
+      await revealComment.removeValue();
       if (Date.now() - request.at < 15_000) openRef.current(c);
     };
     void take();
-    const onChanged = (changes: Record<string, unknown>) =>
-      REVEAL_COMMENT_KEY in changes && void take();
-    browser.storage.session.onChanged.addListener(onChanged);
-    return () => browser.storage.session.onChanged.removeListener(onChanged);
+    return revealComment.watch(() => void take());
   }, [items, ready]);
 
   useEffect(() => {
@@ -280,7 +290,7 @@ export function FeedbackList({
     let tries = 0;
     const t = setInterval(() => {
       void browser.tabs
-        .sendMessage(tab.id, { type: 'pinpoint:reveal', id: pending.id, edit: pendingEdit.current })
+        .sendMessage(tab.id, { type: 'pinpoint:reveal', id: pending.id })
         .then(
           (found: boolean) => found,
           () => false,
@@ -312,7 +322,7 @@ export function FeedbackList({
           No comments yet. Press +, then drag over what needs a change on the page.
         </p>
       ) : (
-        groupComments(items, group, sort).map((g) => (
+        groups.map((g) => (
           <div key={g.key} className="flex flex-col gap-2">
             <h3 className="truncate text-xs text-muted" title={g.key}>
               {g.label}
@@ -335,18 +345,17 @@ export function FeedbackList({
                 <Row
                   key={c.id}
                   comment={c}
-                  // The reviewer's own words first; the issue title is for Linear.
-                  title={c.content.text.split('\n')[0] ?? ''}
+                  user={user}
                   // Grouped by page, the group says it; by size, the page tells them apart.
                   detail={group === 'page' ? undefined : pageTitle(c)}
-                  onOpen={() => open(c)}
-                  // Its card opens from its pin: none when its element is gone from the page.
-                  onEdit={
-                    c.element && !(tab && pageOf(c) === tab.page && gone.has(c.id))
-                      ? () => open(c, true)
-                      : undefined
-                  }
+                  onShow={canShow(c) && (() => open(c))}
                   onDropped={() => dropped(g.items)}
+                  check={
+                    select && {
+                      on: select.checked.has(c.id),
+                      onChange: (on, shift) => check(c.id, on, shift),
+                    }
+                  }
                 />
               ))}
             </Reorder.Group>
@@ -406,32 +415,42 @@ function Arrange({
 }
 
 /**
- * A row opens its comment: on the page shown, its pin scrolls into view and opens; on another
- * page, that page opens first. Its # is its order; hovered, a draft's # makes way for the handle
- * that reorders it. Its ⋯ menu edits it (in its card on the page) or deletes it.
+ * A comment's row, laid out like the open comment (board: comment-list): its pin's number, the
+ * picture, the name and the time, ⋯; its first line; its screenshot. A click opens it in place.
+ * Hovered, a draft's number makes way for the handle that reorders it.
  */
 function Row({
   comment: c,
-  title,
+  user,
   detail,
-  onOpen,
-  onEdit,
+  onShow,
   onDropped,
+  check,
 }: {
   comment: CommentView;
-  title: string;
+  user?: User;
+  /** The ended session: a checkbox in place of its number, and no reordering. */
+  check?: { on: boolean; onChange: (on: boolean, shift: boolean) => void };
   detail?: string;
-  onOpen: () => void;
-  /** None: its card can't open (its element is gone from the page). */
-  onEdit?: () => void;
+  /** `false`: its page can't show it. */
+  onShow: (() => void) | false;
   onDropped: () => void;
 }) {
   const controls = useDragControls();
   const draft = c.status === 'draft';
-  const [answersOpen, setAnswersOpen] = useState(false);
-  // Delete asks in the menu itself, as in the card: a second press deletes.
-  const [sure, setSure] = useState<number>();
-  const answers = c.answers.length;
+  const [open, setOpen] = useState<'view' | 'edit'>();
+  const box = check && draft && (
+    <RowCheck
+      on={check.on}
+      label={`Check comment ${c.sequence_number}`}
+      onChange={check.onChange}
+    />
+  );
+  // Reordered by its handle while the session is in progress, a draft only.
+  const movable = draft && !check;
+  // The reviewer's own words first; the issue title is for Linear.
+  const title = c.content.text.split('\n')[0] ?? '';
+  const time = c.issue?.external_id ? `Sent · ${c.issue.external_id}` : ago(c.created_at);
   return (
     <Reorder.Item
       value={c.id}
@@ -440,109 +459,108 @@ function Row({
       onDragEnd={onDropped}
       className="group/row list-none"
     >
-      <Card className="gap-1 rounded-lg p-2 hover:bg-default/40">
-        <div className="flex items-center gap-2">
-          {/* Its order; hovered, the handle that reorders it (drafts only: a sent one keeps its #). */}
-          <span className="grid w-8 flex-none place-items-center">
-            <span
-              className={`rounded bg-default/50 px-1 text-xs font-medium tabular-nums text-muted ${draft ? 'group-hover/row:hidden' : ''}`}
-            >
-              #{c.sequence_number}
-            </span>
-            {draft && (
-              <Hint plain label="Drag to reorder">
-                <button
-                  type="button"
-                  aria-label={`Reorder comment ${c.sequence_number}`}
-                  className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
-                  onPointerDown={(e) => controls.start(e)}
-                >
-                  <GripVertical size={16} />
-                </button>
-              </Hint>
-            )}
-          </span>
-          {/* Its own button: it opens the screenshot full size. */}
-          <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
-          <button
-            type="button"
-            className="min-w-0 flex-1 cursor-pointer text-left"
-            aria-label={`Show comment ${c.sequence_number} on its page: ${title}`}
-            onClick={onOpen}
-          >
-            <span className="block truncate">{title}</span>
-            <span className="block truncate text-xs text-muted">
-              {detail && `${detail} · `}
-              {ago(c.created_at)}
-            </span>
-          </button>
-          {draft && (
-            <Dropdown onOpenChange={(o) => o || setSure(undefined)}>
-              <IconButton label="More actions">
-                <Ellipsis size={16} />
-              </IconButton>
-              <Dropdown.Popover placement="bottom end">
-                <Dropdown.Menu
-                  onAction={(k) => {
-                    if (k === 'edit') return onEdit?.();
-                    if (sure === undefined) return setSure(Date.now());
-                    if (Date.now() - sure < 500) return; // the same double-click
-                    void deleteComment(c.id);
-                  }}
-                >
-                  <Dropdown.Item id="edit" textValue="Edit" isDisabled={!onEdit}>
-                    <Label>Edit</Label>
-                  </Dropdown.Item>
-                  <Dropdown.Item
-                    id="delete"
-                    textValue="Delete"
-                    variant="danger"
-                    shouldCloseOnSelect={sure !== undefined}
+      <Card className={`gap-1.5 rounded-lg p-2 ${open ? '' : 'hover:bg-default/40'}`}>
+        {open ? (
+          <CommentItem
+            key={open}
+            comment={c}
+            startEditing={open === 'edit'}
+            onClose={() => setOpen(undefined)}
+            onShow={onShow}
+            lead={box || undefined}
+          />
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
+              <span className="grid w-8 flex-none place-items-center">
+                {box || (
+                  <span className={movable ? 'group-hover/row:hidden' : ''}>
+                    <Lead comment={c} />
+                  </span>
+                )}
+                {movable && (
+                  // No tooltip: the grab cursor says it (the user's choice).
+                  <button
+                    type="button"
+                    aria-label={`Reorder comment ${c.sequence_number}`}
+                    className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
+                    onPointerDown={(e) => controls.start(e)}
                   >
-                    <Label>{sure === undefined ? 'Delete' : 'Delete, sure?'}</Label>
-                  </Dropdown.Item>
-                </Dropdown.Menu>
-              </Dropdown.Popover>
-            </Dropdown>
-          )}
-        </div>
-        {/* Its answers: a count that opens them. */}
-        {answers > 0 && (
-          <div className="pl-[88px] text-xs">
+                    <GripVertical size={16} />
+                  </button>
+                )}
+              </span>
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                aria-label={`Open comment ${c.sequence_number}: ${title}`}
+                onClick={() => setOpen('view')}
+              >
+                <Avatar name={user?.name} url={user?.avatar_url} size={24} />
+                <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+                <span className="flex-none text-xs text-muted">{time}</span>
+              </button>
+              {draft && <CommentMenu id={c.id} onShow={onShow} onEdit={() => setOpen('edit')} />}
+            </div>
             <button
               type="button"
-              className="cursor-pointer text-muted hover:text-foreground"
-              aria-expanded={answersOpen}
-              onClick={() => setAnswersOpen(!answersOpen)}
+              tabIndex={-1}
+              className={`cursor-pointer truncate pl-10 text-left ${draft ? '' : 'text-muted'}`}
+              onClick={() => setOpen('view')}
             >
-              {answers} {answers === 1 ? 'answer' : 'answers'}
+              {title}
             </button>
-            {answersOpen && (
-              <ul className="mt-1 flex flex-col gap-1 border-l border-default pl-2">
-                {c.answers.map((a) => (
-                  <li key={a.id} className="truncate">
-                    {a.content.text.split('\n')[0]}{' '}
-                    <span className="text-muted">· {ago(a.created_at)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-        {(c.status === 'unconfirmed' || c.issue?.url) && (
-          <span className="flex flex-wrap gap-2 pl-[88px] text-xs">
+            <div className="flex items-center gap-2 pl-10">
+              {/* Its own button: it opens the screenshot full size. */}
+              <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
+              {detail && <span className="truncate text-xs text-muted">{detail}</span>}
+            </div>
             {c.status === 'unconfirmed' && (
-              <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
+              <span className="pl-10 text-xs">
+                <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
+              </span>
             )}
-            {c.issue?.url && (
-              <a className="underline" href={c.issue.url} target="_blank" rel="noreferrer">
-                {c.issue.external_id}
-              </a>
-            )}
-          </span>
+          </>
         )}
       </Card>
     </Reorder.Item>
+  );
+}
+
+/**
+ * A row's checkbox (HeroUI), black when checked as the panel's chosen toggles. HeroUI's change
+ * carries no event: the Shift key is read as the click or the key comes.
+ */
+function RowCheck({
+  on,
+  label,
+  onChange,
+}: {
+  on: boolean;
+  label: string;
+  onChange: (on: boolean, shift: boolean) => void;
+}) {
+  const shift = useRef(false);
+  return (
+    <span
+      className="grid"
+      onPointerDownCapture={(e) => (shift.current = e.shiftKey)}
+      onKeyDownCapture={(e) => (shift.current = e.shiftKey)}
+    >
+      <Checkbox
+        isSelected={on}
+        aria-label={label}
+        onChange={(v) => onChange(v, shift.current)}
+        className="[--accent-foreground:var(--background)] [--accent:var(--foreground)]"
+      >
+        <Checkbox.Content>
+          <Checkbox.Control>
+            <Checkbox.Indicator />
+          </Checkbox.Control>
+        </Checkbox.Content>
+      </Checkbox>
+    </span>
   );
 }
 

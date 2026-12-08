@@ -2,8 +2,9 @@
 // a time with ‹ ›; × removes one at once (nothing is uploaded before sending); a click opens the
 // full-screen viewer, which moves from one image to the next ("2 of 4").
 import { Hint, IconButton } from '@/components/IconButton';
+import { MediaViewer } from '@/components/MediaViewer';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type ClipboardEvent, type DragEvent } from 'react';
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -92,21 +93,17 @@ export function PastedImages({
   const urls = useMemo(() => images.map((i) => URL.createObjectURL(i)), [images]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   const [first, setFirst] = useState(0);
-  const [open, setOpen] = useState<number>();
-  const viewer = useRef<HTMLDialogElement>(null);
+  const [open, setOpenState] = useState<number>();
+  // The frame takes the whole window while the viewer shows, and gives it back after.
+  const setOpen = (i: number | undefined) => {
+    onViewer?.(i !== undefined);
+    setOpenState(i);
+  };
   // A removed image can leave the strip past its end: step back.
   const start = Math.max(0, Math.min(first, images.length - SHOWN));
-  useEffect(() => {
-    if (open === undefined) return;
-    if (viewer.current?.open) return;
-    onViewer?.(true);
-    // Once the frame has the whole window: the viewer then fills it.
-    requestAnimationFrame(() => viewer.current?.showModal());
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- opening only, not the handler
-  }, [open]);
+  const slides = useMemo(() => urls.map((src) => ({ src })), [urls]);
   if (!images.length) return null;
 
-  const show = (i: number) => setOpen((i + images.length) % images.length);
   return (
     <div className="flex items-center gap-1">
       {images.length > SHOWN && (
@@ -156,56 +153,7 @@ export function PastedImages({
           <ChevronRight size={16} />
         </IconButton>
       )}
-      <dialog
-        ref={viewer}
-        className="m-0 h-dvh max-h-none w-dvw max-w-none items-center justify-center gap-3 bg-transparent p-3 text-white open:flex backdrop:bg-black/90"
-        onClose={() => {
-          setOpen(undefined);
-          onViewer?.(false);
-        }}
-        onClick={(e) => e.target === e.currentTarget && viewer.current?.close()}
-        onKeyDown={(e) => {
-          // Esc closes the viewer only, not the card or the edit around it.
-          if (e.key === 'Escape') e.nativeEvent.stopImmediatePropagation();
-          if (e.key === 'ArrowLeft') show((open ?? 0) - 1);
-          if (e.key === 'ArrowRight') show((open ?? 0) + 1);
-        }}
-      >
-        {open !== undefined && (
-          <>
-            {images.length > 1 && (
-              <button
-                type="button"
-                aria-label="Previous image"
-                title="Previous image"
-                onClick={() => show(open - 1)}
-              >
-                <ChevronLeft size={28} />
-              </button>
-            )}
-            <figure className="flex max-h-full max-w-full flex-col items-center gap-2">
-              <img
-                src={urls[open]}
-                alt={`Image ${open + 1} of ${images.length}, full screen`}
-                className="max-h-[90dvh] max-w-full rounded-lg bg-white shadow-2xl"
-              />
-              <figcaption className="text-sm">
-                {open + 1} of {images.length}
-              </figcaption>
-            </figure>
-            {images.length > 1 && (
-              <button
-                type="button"
-                aria-label="Next image"
-                title="Next image"
-                onClick={() => show(open + 1)}
-              >
-                <ChevronRight size={28} />
-              </button>
-            )}
-          </>
-        )}
-      </dialog>
+      <MediaViewer slides={slides} index={open} onClose={() => setOpen(undefined)} />
     </div>
   );
 }

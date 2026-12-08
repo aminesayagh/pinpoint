@@ -172,6 +172,19 @@ test('an answer needs its comment, still a draft', async () => {
   await assert.rejects(db.addComment({ ...answer, parent_comment_id: 'gone' }), /no longer/);
 });
 
+test('an ended session still takes answers on its drafts, not new comments', async () => {
+  const s = await db.createSession({});
+  const draft = await db.addComment({ ...page, ...text('Size list'), session_id: s.id });
+  const sent = await db.addComment({ ...page, ...text('Pay now'), session_id: s.id });
+  await db.requestIssue(sent.id, 'Pay now');
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.ended);
+  const answer = { ...text('Same on mobile'), session_id: s.id, metadata: page.metadata };
+  await db.addComment({ ...answer, parent_comment_id: draft.id });
+  assert.equal((await db.getComment(draft.id))?.answers.length, 1);
+  await assert.rejects(db.addComment({ ...answer, parent_comment_id: sent.id }), /no longer/);
+  await assert.rejects(db.addComment({ ...page, ...text('New'), session_id: s.id }), /ended/);
+});
+
 test('a board issue picked for two sessions stays while one of them is left', async () => {
   const parent = { id: 'lin-1', external_id: 'WEB-42', title: 'Checkout redesign', url: 'u' };
   const a = await db.createSession({ parent });
@@ -180,20 +193,27 @@ test('a board issue picked for two sessions stays while one of them is left', as
   assert.equal((await db.getSession(b.id))?.name, 'Checkout redesign');
 });
 
-test('a session ends once every comment is sent, and then takes nothing new', async () => {
+test('all sent once every comment is in Linear; an ended session can continue', async () => {
   const s = await db.createSession({});
+  const other = await db.createSession({});
   const a = await db.addComment({ ...page, ...text('One'), session_id: s.id });
   const b = await db.addComment({ ...page, ...text('Two'), session_id: s.id });
   await db.requestIssue(a.id, 'One');
   await db.confirmIssue(a.id, 'WEB-1', 'u1');
-  assert.equal(await db.endIfAllSent(s.id), false, 'one is still a draft');
+  assert.equal(await db.allSent(s.id), false, 'one is still a draft');
   await db.requestIssue(b.id, 'Two');
-  assert.equal(await db.endIfAllSent(s.id), false, 'one is not confirmed');
+  assert.equal(await db.allSent(s.id), false, 'one is not confirmed');
   await db.confirmIssue(b.id, 'WEB-2', 'u2');
-  assert.equal(await db.endIfAllSent(s.id), true);
-  assert.equal((await db.getSession(s.id))?.status, db.SESSION_STATUS.ended);
+  assert.equal(await db.allSent(s.id), true);
+  // MAS-253: Review done ends it; Continue review brings it back, and pauses the other one.
+  await db.setSessionStatus(other.id, db.SESSION_STATUS.in_progress);
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.ended);
+  assert.ok((await db.getSession(s.id))?.ended_at);
   await assert.rejects(db.addComment({ ...page, ...text('Three'), session_id: s.id }), /ended/);
-  await assert.rejects(db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress), /ended/);
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress);
+  assert.equal((await db.getSession(s.id))?.status, db.SESSION_STATUS.in_progress);
+  assert.equal((await db.getSession(s.id))?.ended_at, undefined);
+  assert.equal((await db.getSession(other.id))?.status, db.SESSION_STATUS.paused);
 });
 
 test('the connected person is kept once per board, and forgotten on disconnect', async () => {
@@ -254,4 +274,16 @@ test('UC-06: a session gets a name or a board issue at any time, either way roun
     'Checkout redesign',
     "the board's issue is never renamed",
   );
+});
+
+test('the trail waits while all is sent but a recording is still here (MAS-257)', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment({ ...page, ...text('One'), session_id: s.id });
+  await db.addSessionVideo(s.id, new Blob(['rec']));
+  assert.equal(await db.trailWaiting(s.id), false, 'a comment is still a draft');
+  await db.requestIssue(c.id, 'One');
+  await db.confirmIssue(c.id, 'WEB-1', 'u1');
+  assert.equal(await db.trailWaiting(s.id), true);
+  await db.deleteSessionVideos(s.id);
+  assert.equal(await db.trailWaiting(s.id), false, 'attached, so deleted here');
 });
