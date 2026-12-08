@@ -1,6 +1,7 @@
 import { Check, Ellipsis, GripVertical, ListFilter } from 'lucide-react';
 import { Reorder, useDragControls } from 'motion/react';
 import { Hint, IconButton } from '@/components/IconButton';
+import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Card, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -410,8 +411,8 @@ function Row({
   const controls = useDragControls();
   const draft = c.status === 'draft';
   const [answersOpen, setAnswersOpen] = useState(false);
-  // Delete asks in the menu itself, as in the card: a second press deletes.
-  const [sure, setSure] = useState(false); // "Delete" pressed: "Yes, delete it" shows
+  // Delete asks in the menu itself, as in the card: "Are you sure?", then deletes.
+  const confirm = useConfirmDelete();
   const answers = c.answers.length;
   return (
     <Reorder.Item
@@ -458,7 +459,7 @@ function Row({
             </span>
           </button>
           {draft && (
-            <Dropdown onOpenChange={(o) => o || setSure(false)}>
+            <Dropdown {...confirm.menu(c.id)}>
               <IconButton label="More actions">
                 <Ellipsis size={16} />
               </IconButton>
@@ -466,8 +467,7 @@ function Row({
                 <Dropdown.Menu
                   onAction={(k) => {
                     if (k === 'edit') return onEdit?.();
-                    if (k === 'delete') return setSure(true);
-                    void deleteComment(c.id);
+                    if (confirm.press(c.id)) void deleteComment(c.id);
                   }}
                 >
                   <Dropdown.Item id="edit" textValue="Edit" isDisabled={!onEdit}>
@@ -479,13 +479,8 @@ function Row({
                     variant="danger"
                     shouldCloseOnSelect={false}
                   >
-                    <Label>Delete</Label>
+                    <Label>{confirm.label(c.id)}</Label>
                   </Dropdown.Item>
-                  {sure && (
-                    <Dropdown.Item id="confirm" textValue="Yes, delete it" variant="danger">
-                      <Label>Yes, delete it</Label>
-                    </Dropdown.Item>
-                  )}
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown>

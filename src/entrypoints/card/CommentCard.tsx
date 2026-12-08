@@ -7,6 +7,7 @@
 import { toPage } from '@/lib/framePort';
 import { Hint, IconButton } from '@/components/IconButton';
 import { MediaViewer } from '@/components/MediaViewer';
+import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Ellipsis, Play, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
@@ -62,10 +63,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   const [replyText, setReplyText] = useState('');
   // Room under the card while a menu is open, so it opens below without being squeezed.
   const [menuOpen, setMenuOpen] = useState(false);
-  // Delete asks in the menu itself: "Delete" shows "Yes, delete it" under it, which deletes;
-  // closing the menu cancels. A second item, not a second press: no double-click counts wrong.
-  // A second press within half a second is the same double-click, not a confirmation.
-  const [sure, setSure] = useState<string>(); // the comment or answer whose deletion is asked
+  // Delete asks in the menu itself: "Are you sure?", then deletes (see useConfirmDelete).
+  const confirm = useConfirmDelete();
 
   const go = (next: State) => (setState(next), setError(''));
   /** Runs a change; resolves true once saved, false after showing why it wasn't. */
@@ -142,7 +141,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   const draft = c.status === 'draft';
 
   const menu = (of: string) => (
-    <Dropdown onOpenChange={(open) => (setMenuOpen(open), open || setSure(undefined))}>
+    <Dropdown {...confirm.menu(of, setMenuOpen)}>
       <IconButton label="More actions">
         <Ellipsis size={16} />
       </IconButton>
@@ -150,7 +149,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
         <Dropdown.Menu
           onAction={(k) => {
             if (k === 'edit') return go({ kind: 'editing', of });
-            if (k === 'delete') return setSure(of);
+            if (!confirm.press(of)) return;
+            setMenuOpen(false);
             void run(
               () => deleteComment(of),
               () => (of === c?.id ? toPage('close') : go({ kind: 'view' })),
@@ -166,13 +166,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             variant="danger"
             shouldCloseOnSelect={false}
           >
-            <Label>Delete</Label>
+            <Label>{confirm.label(of)}</Label>
           </Dropdown.Item>
-          {sure === of && (
-            <Dropdown.Item id="confirm" textValue="Yes, delete it" variant="danger">
-              <Label>Yes, delete it</Label>
-            </Dropdown.Item>
-          )}
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown>

@@ -1,5 +1,6 @@
 import { Ellipsis } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
+import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Card, Dropdown, Label, SearchField, Tabs } from '@heroui/react';
 import { useState } from 'react';
 import {
@@ -102,11 +103,8 @@ function Group({
   counts?: Map<string, { total: number; sent: number; firstPage?: string }>;
   onOpen: (id: string) => void;
 }) {
-  // Delete asks in the menu itself: "Delete" shows "Yes, delete it" under it, which deletes;
-  // closing the menu cancels. A second item, not a second press: a double-click on "Delete" (or
-  // a quick confirm) never counts wrong.
-  // A second press within half a second is the same double-click, not a confirmation.
-  const [sure, setSure] = useState<string>(); // the session whose deletion is asked
+  // Delete asks in the menu itself: "Are you sure?", then deletes (see useConfirmDelete).
+  const confirm = useConfirmDelete();
   const [error, setError] = useState<string>();
   if (!sessions.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
@@ -130,7 +128,7 @@ function Group({
                         : plural(c?.total ?? 0, 'comment')}
                     </span>
                   </button>
-                  <Dropdown onOpenChange={(open) => open || setSure(undefined)}>
+                  <Dropdown {...confirm.menu(s.id)}>
                     <IconButton
                       label="More actions"
                       aria-label={`More actions for ${s.name || 'this session'}`}
@@ -139,16 +137,15 @@ function Group({
                     </IconButton>
                     <Dropdown.Popover>
                       <Dropdown.Menu
-                        onAction={(k) =>
-                          k === 'delete'
-                            ? setSure(s.id)
-                            : // A recording of it stops first; its video is then dropped with it.
-                              void stopRecording(s.id)
-                                .then(() => deleteSession(s.id))
-                                .then(
-                                  () => setError(undefined),
-                                  (e: Error) => setError(`Could not delete: ${e.message}`),
-                                )
+                        onAction={() =>
+                          confirm.press(s.id) &&
+                          // A recording of it stops first; its video is then dropped with it.
+                          void stopRecording(s.id)
+                            .then(() => deleteSession(s.id))
+                            .then(
+                              () => setError(undefined),
+                              (e: Error) => setError(`Could not delete: ${e.message}`),
+                            )
                         }
                       >
                         <Dropdown.Item
@@ -157,13 +154,8 @@ function Group({
                           variant="danger"
                           shouldCloseOnSelect={false}
                         >
-                          <Label>Delete</Label>
+                          <Label>{confirm.label(s.id)}</Label>
                         </Dropdown.Item>
-                        {sure === s.id && (
-                          <Dropdown.Item id="confirm" textValue="Yes, delete it" variant="danger">
-                            <Label>Yes, delete it</Label>
-                          </Dropdown.Item>
-                        )}
                       </Dropdown.Menu>
                     </Dropdown.Popover>
                   </Dropdown>
