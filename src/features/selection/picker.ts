@@ -3,7 +3,8 @@
 // page's elements shows: that's the developer's concern, not the reviewer's. Behind the scenes,
 // the smallest element around the rectangle is recorded for the developer and anchors the pin.
 // A click without a drag takes the element under the pointer. The toolkit's element cursor
-// (MAS-235) only clicks: the element under the pointer is outlined, and a click takes it.
+// (MAS-235): the element under the pointer is outlined, and a click takes it; a drag takes the
+// smallest element around the dragged area, outlined as it grows. Its screenshot is the element.
 // While active, a transparent layer covers the page, so the site receives none of these clicks.
 // The layer is a popover (top layer), placed inside an open modal dialog when there is one.
 import type { CaptureMode, FromPage } from '@/lib/messages';
@@ -57,13 +58,17 @@ export function createPicker(send: (m: FromPage) => void) {
         .drag { position: fixed; display: none; border: 2px solid #2563eb; border-radius: 2px;
                 box-sizing: border-box; pointer-events: none;
                 box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
+        .area { position: fixed; display: none; border: 1px dashed #2563eb; box-sizing: border-box;
+                pointer-events: none; }
         .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
                 font: 12px/1.4 system-ui, sans-serif; color: white; background: #1e293b;
                 padding: 6px 10px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
       </style>
       <div class="drag"></div>
-      <div class="hint">${pick ? 'Click the element that needs a change' : 'Drag over what needs a change'} · Esc cancels</div>`;
+      <div class="area"></div>
+      <div class="hint">${pick ? 'Click the element that needs a change, or drag around several' : 'Drag over what needs a change'} · Esc cancels</div>`;
     const drag = root.querySelector<HTMLElement>('.drag')!;
+    const areaBox = root.querySelector<HTMLElement>('.area')!; // the element cursor's dragged area
     // An open modal dialog makes everything outside it inert: the layer goes inside the topmost one.
     const modal = [...document.querySelectorAll(':modal')].at(-1);
     (modal ?? document.documentElement).append(layer);
@@ -96,8 +101,13 @@ export function createPicker(send: (m: FromPage) => void) {
     });
     layer.addEventListener('pointermove', (e) => {
       if (pick) {
-        // The element a click would take, outlined; the rest of the page dims around it.
-        const el = elementAt(e.clientX, e.clientY);
+        // The element a click (or the drag so far) would take, outlined; the page dims around it.
+        if (origin) {
+          const box = boxTo(e);
+          dragging ||= box.width >= DRAG_MIN || box.height >= DRAG_MIN;
+        }
+        if (dragging) place(areaBox, boxTo(e));
+        const el = dragging ? enclosing(boxTo(e)) : elementAt(e.clientX, e.clientY);
         layer.classList.toggle('dragging', !!el);
         if (!el) return void (drag.style.display = 'none');
         const r = el.getBoundingClientRect();
@@ -111,10 +121,14 @@ export function createPicker(send: (m: FromPage) => void) {
     });
     layer.addEventListener('pointerup', (e) => {
       if (!origin) return;
-      const box = dragging && !pick ? boxTo(e) : undefined;
-      const el = box ? enclosing(box) : elementAt(e.clientX, e.clientY);
+      const dragged = dragging ? boxTo(e) : undefined;
+      const el = dragged ? enclosing(dragged) : elementAt(e.clientX, e.clientY);
+      // The element cursor's screenshot is the element; the rectangle tool's, the rectangle.
+      const box = pick ? undefined : dragged;
       origin = undefined;
+      dragging = false;
       drag.style.display = 'none';
+      areaBox.style.display = 'none';
       layer.classList.remove('dragging');
       if (!el) return;
       // Where the cursor was, from the element's corner: it moves with the element on scroll.
