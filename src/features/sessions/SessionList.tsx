@@ -1,5 +1,5 @@
 import { Ellipsis } from 'lucide-react';
-import { Button, Dropdown, Label, Tabs } from '@heroui/react';
+import { Button, Card, Dropdown, Label, Tabs } from '@heroui/react';
 import { useState } from 'react';
 import {
   commentCounts,
@@ -88,66 +88,68 @@ function Group({
   if (!sessions.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
     <section className="flex flex-col gap-2">
-      <ul className="flex flex-col divide-y divide-default rounded-lg border border-default">
-        {sessions.map((s) => {
-          const c = counts?.get(s.id);
-          return (
-            <li key={s.id}>
-              <div className="flex items-center gap-1 pr-2">
-                <button
-                  className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-default/40"
-                  onClick={() => onOpen(s.id)}
-                >
-                  <span className={`text-sm ${s.name ? 'font-medium' : 'text-muted italic'}`}>
-                    {s.name || suggestedName(s, c?.firstPage)}
-                  </span>
-                  <span className="text-xs text-muted">
-                    {s.status === SESSION_STATUS.ended && s.ended_at
-                      ? `Ended · sent ${ago(s.ended_at)}`
-                      : plural(c?.total ?? 0, 'comment')}
-                  </span>
-                </button>
-                <Dropdown onOpenChange={(open) => open || setSure(undefined)}>
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`More actions for ${s.name || 'this session'}`}
+      <Card className="overflow-hidden p-0">
+        <ul className="flex flex-col divide-y divide-default">
+          {sessions.map((s) => {
+            const c = counts?.get(s.id);
+            return (
+              <li key={s.id}>
+                <div className="flex items-center gap-1 pr-2">
+                  <button
+                    className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-default/40"
+                    onClick={() => onOpen(s.id)}
                   >
-                    <Ellipsis size={16} />
-                  </Button>
-                  <Dropdown.Popover>
-                    <Dropdown.Menu
-                      onAction={() =>
-                        sure?.id !== s.id
-                          ? setSure({ id: s.id, at: Date.now() })
-                          : Date.now() - sure.at < 500
-                            ? undefined
-                            : // A recording of it stops first; its video is then dropped with it.
-                              void stopRecording(s.id)
-                                .then(() => deleteSession(s.id))
-                                .then(
-                                  () => setError(undefined),
-                                  (e: Error) => setError(`Could not delete: ${e.message}`),
-                                )
-                      }
+                    <span className={`text-sm ${s.name ? 'font-medium' : 'text-muted italic'}`}>
+                      {s.name || suggestedName(s, c?.firstPage)}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {s.status === SESSION_STATUS.ended && s.ended_at
+                        ? `Ended · sent ${ago(s.ended_at)}`
+                        : plural(c?.total ?? 0, 'comment')}
+                    </span>
+                  </button>
+                  <Dropdown onOpenChange={(open) => open || setSure(undefined)}>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`More actions for ${s.name || 'this session'}`}
                     >
-                      <Dropdown.Item
-                        id="delete"
-                        textValue="Delete"
-                        variant="danger"
-                        shouldCloseOnSelect={sure?.id === s.id}
+                      <Ellipsis size={16} />
+                    </Button>
+                    <Dropdown.Popover>
+                      <Dropdown.Menu
+                        onAction={() =>
+                          sure?.id !== s.id
+                            ? setSure({ id: s.id, at: Date.now() })
+                            : Date.now() - sure.at < 500
+                              ? undefined
+                              : // A recording of it stops first; its video is then dropped with it.
+                                void stopRecording(s.id)
+                                  .then(() => deleteSession(s.id))
+                                  .then(
+                                    () => setError(undefined),
+                                    (e: Error) => setError(`Could not delete: ${e.message}`),
+                                  )
+                        }
                       >
-                        <Label>{sure?.id === s.id ? 'Are you sure?' : 'Delete'}</Label>
-                      </Dropdown.Item>
-                    </Dropdown.Menu>
-                  </Dropdown.Popover>
-                </Dropdown>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                        <Dropdown.Item
+                          id="delete"
+                          textValue="Delete"
+                          variant="danger"
+                          shouldCloseOnSelect={sure?.id === s.id}
+                        >
+                          <Label>{sure?.id === s.id ? 'Are you sure?' : 'Delete'}</Label>
+                        </Dropdown.Item>
+                      </Dropdown.Menu>
+                    </Dropdown.Popover>
+                  </Dropdown>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}

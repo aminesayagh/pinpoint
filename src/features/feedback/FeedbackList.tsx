@@ -1,5 +1,5 @@
 import { Check, ListFilter } from 'lucide-react';
-import { Button, Dropdown, Header, Label, Separator } from '@heroui/react';
+import { Button, Card, Dropdown, Header, Label, Separator } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { getUser, updateComment, type CommentView } from '@/lib/db';
 import type { FromPage } from '@/lib/messages';
@@ -276,37 +276,39 @@ function Row({
   onOpen: () => void;
 }) {
   return (
-    <li className="flex flex-col gap-1 rounded-lg border border-default p-2 hover:bg-default/40">
-      <div className="flex items-center gap-3">
-        {/* Its own button: it opens the screenshot full size. */}
-        <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
-        <button
-          type="button"
-          className="min-w-0 flex-1 cursor-pointer text-left"
-          aria-label={`Show comment ${c.sequence_number} on its page: ${title}`}
-          onClick={onOpen}
-        >
-          <span className="block truncate">
-            {c.sequence_number} · {title}
+    <li>
+      <Card className="gap-1 p-2 hover:bg-default/40">
+        <div className="flex items-center gap-3">
+          {/* Its own button: it opens the screenshot full size. */}
+          <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
+          <button
+            type="button"
+            className="min-w-0 flex-1 cursor-pointer text-left"
+            aria-label={`Show comment ${c.sequence_number} on its page: ${title}`}
+            onClick={onOpen}
+          >
+            <span className="block truncate">
+              {c.sequence_number} · {title}
+            </span>
+            <span className="block truncate text-xs text-muted">
+              {detail && `${detail} · `}
+              {ago(c.created_at)}
+            </span>
+          </button>
+        </div>
+        {(c.status === 'unconfirmed' || c.issue?.url) && (
+          <span className="flex flex-wrap gap-2 pl-13 text-xs">
+            {c.status === 'unconfirmed' && (
+              <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
+            )}
+            {c.issue?.url && (
+              <a className="underline" href={c.issue.url} target="_blank" rel="noreferrer">
+                {c.issue.external_id}
+              </a>
+            )}
           </span>
-          <span className="block truncate text-xs text-muted">
-            {detail && `${detail} · `}
-            {ago(c.created_at)}
-          </span>
-        </button>
-      </div>
-      {(c.status === 'unconfirmed' || c.issue?.url) && (
-        <span className="flex flex-wrap gap-2 pl-13 text-xs">
-          {c.status === 'unconfirmed' && (
-            <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
-          )}
-          {c.issue?.url && (
-            <a className="underline" href={c.issue.url} target="_blank" rel="noreferrer">
-              {c.issue.external_id}
-            </a>
-          )}
-        </span>
-      )}
+        )}
+      </Card>
     </li>
   );
 }

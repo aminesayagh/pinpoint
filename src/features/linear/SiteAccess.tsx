@@ -1,5 +1,5 @@
 import { CircleX } from 'lucide-react';
-import { Button, Tooltip } from '@heroui/react';
+import { Button, Card, Tooltip } from '@heroui/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   blockedByChrome,
@@ -60,7 +60,7 @@ export function SiteAccess({ children }: { children: (allowed: boolean) => React
   return (
     <>
       {message && (
-        <section className="flex flex-col gap-3 rounded-lg border border-default p-3">
+        <Card className="p-3">
           {/* Only while there is something to do: once a site is allowed, nothing is said
               about it again (removing it is in Settings › Manage account). */}
           {blockedByChrome(tab?.url) ? (
@@ -82,7 +82,7 @@ export function SiteAccess({ children }: { children: (allowed: boolean) => React
             )
           )}
           {error && <p className="text-sm text-danger">{error}</p>}
-        </section>
+        </Card>
       )}
       {children(usable)}
     </>

@@ -1,5 +1,14 @@
 import { LogOut, Ellipsis } from 'lucide-react';
-import { Button, Description, Dropdown, Input, Label, TextField, Tooltip } from '@heroui/react';
+import {
+  Button,
+  Card,
+  Description,
+  Dropdown,
+  Input,
+  Label,
+  TextField,
+  Tooltip,
+} from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {
@@ -325,11 +334,7 @@ function ConfigurationFile({
         </p>
       )}
       {incoming && (
-        <section
-          role="alertdialog"
-          aria-labelledby="import-title"
-          className="flex flex-col gap-2 rounded-lg border border-default p-3 text-sm"
-        >
+        <Card role="alertdialog" aria-labelledby="import-title" className="gap-2 p-3 text-sm">
           <p id="import-title" className="font-semibold">
             Replace your settings with this file?
           </p>
@@ -355,7 +360,7 @@ function ConfigurationFile({
               Replace
             </Button>
           </div>
-        </section>
+        </Card>
       )}
     </>
   );
@@ -475,7 +480,7 @@ export function FieldValues({
       </ul>
       {error && <p className="text-sm text-danger">{error}</p>}
       {form ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-default p-2">
+        <Card className="gap-2 p-2">
           {form.editing ? (
             <p className="text-sm">{FIELD_NAMES[form.editing.field as Field]}</p>
           ) : (
@@ -505,7 +510,7 @@ export function FieldValues({
               {form.editing ? 'Save value' : add}
             </Button>
           </div>
-        </div>
+        </Card>
       ) : (
         <Button size="sm" variant="secondary" className="self-start" onPress={() => setForm({})}>
           {add}
