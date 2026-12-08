@@ -1,12 +1,36 @@
 // What a comment records about the selected element (MAS-68). Everything here is best effort:
 // pages change, and a selector or position may no longer match later.
 // Data minimization: no form values, no child HTML, and only a short text.
+import { finder } from '@medv/finder';
 import type { PageContext } from '@/lib/messages';
 
 const SAFE_ATTRS = /^(id|class|role|type|name|href|src|alt|title|placeholder|for|aria-.+)$/;
 
-/** CSS path from the nearest unique id (or the root) down to the element. */
+/**
+ * A short CSS selector that finds the element again (@medv/finder): ids, classes and stable
+ * attributes when they are unique, positions only where needed, so the pin survives small page
+ * changes. Only harmless attributes: the selector goes into the Linear issue. A tight budget, as
+ * the trail asks for one on every click; past it, finder falls back to a positional path.
+ */
 export function selectorFor(el: Element) {
+  try {
+    return finder(el, {
+      // Generated names (css-1x2y3z, a hash, digits) change with each build: never used.
+      idName: (n) => !/\d{3,}|^[a-f0-9-]{8,}$|^:/.test(n),
+      className: (n) => !/\d{3,}|^(css|sc|jsx|svelte|emotion)-|__[a-z0-9]{5,}$/i.test(n),
+      attr: (name, value) =>
+        /^(name|role|type|aria-label|data-testid|data-test|data-cy)$/.test(name) &&
+        value.length < 60,
+      timeoutMs: 200,
+      maxNumberOfPathChecks: 2000,
+    });
+  } catch {
+    return pathFor(el); // past the budget, or no longer in the page
+  }
+}
+
+/** The fallback: a CSS path from the nearest unique id (or the root) down to the element. */
+function pathFor(el: Element) {
   const parts: string[] = [];
   for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) {
     if (e.id && document.querySelectorAll(`#${CSS.escape(e.id)}`).length === 1) {
