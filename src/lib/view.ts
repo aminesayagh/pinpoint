@@ -31,9 +31,11 @@ export async function setView(tabId: number, view: View) {
     await browser.debugger.detach(target(tabId)).catch(() => {});
     return save(tabId);
   }
+  // Chrome gives the same error whoever is attached. Attached already by Pinpoint (the tab has a
+  // view saved, cleared on detach): go on. By another tool: say so, Pinpoint can't emulate then.
+  const ours = tabId in (await views());
   await browser.debugger.attach(target(tabId), '1.3').catch((e: Error) => {
-    // Attached already by Pinpoint: fine. By another tool: say so, Pinpoint can't emulate then.
-    if (!/already attached/i.test(e.message) || /another debugger/i.test(e.message)) throw e;
+    if (!ours || !/already attached/i.test(e.message)) throw e;
   });
   if (view.screen) {
     const size = SCREENS[view.screen];

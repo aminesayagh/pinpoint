@@ -88,7 +88,8 @@ export function createToolkit() {
     const m = data as FromFrame;
     if (m === 'on' || m === 'off') on = m === 'on';
     else if ('size' in m) size = m.size;
-    else if (m.drag === 'start') dragFrom = place;
+    else if (m.drag === 'start')
+      dragFrom = shown; // where it is drawn, kept inside the window
     else if (m.drag === 'end') {
       dragFrom = undefined;
       place = shown;

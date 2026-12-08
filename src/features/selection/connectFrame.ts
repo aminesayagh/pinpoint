@@ -11,20 +11,30 @@ export function connectFrame(
   // message to an origin the frame isn't at is dropped by the browser. Read now, inside the
   // callers' guard: after an extension reload it throws.
   const origins = [...new Set([`chrome-extension://${browser.runtime.id}`, new URL(url).origin])];
-  const secret = crypto.randomUUID();
-  const lines = origins.map((origin) => ({ origin, channel: new MessageChannel() }));
-  for (const { channel } of lines) channel.port1.onmessage = (e) => onMessage(e.data);
+  // Not `randomUUID()`: it is missing on http:// pages (a staging site).
+  const secret = [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const open = () =>
+    origins.map((origin) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (e) => onMessage(e.data);
+      return { origin, channel };
+    });
+  let lines = open();
   frame.src = `${url}#${secret}`;
-  // Once: an end can be handed over only once. The address is set before the frame is on the
-  // page, so its first load is the extension page, not a blank one.
-  frame.addEventListener(
-    'load',
-    () => {
-      for (const { origin, channel } of lines)
-        frame.contentWindow?.postMessage({ pinpointPort: secret }, origin, [channel.port2]);
-    },
-    { once: true },
-  );
-  // To every line: only the one the frame took leads anywhere.
-  return (m: unknown) => lines.forEach(({ channel }) => channel.port1.postMessage(m));
+  // On every load, new lines: moving the frame (into a modal dialog, and out) reloads it, and an
+  // end can be handed over only once. Messages sent before a load wait on the lines it gets.
+  frame.addEventListener('load', () => {
+    for (const { origin, channel } of lines)
+      frame.contentWindow?.postMessage({ pinpointPort: secret }, origin, [channel.port2]);
+    const sent = lines;
+    lines = open();
+    current = sent;
+  });
+  let current: typeof lines = [];
+  // To the lines the frame took: only one of them leads anywhere. Before the first load, queued
+  // on the lines it will get.
+  return (m: unknown) =>
+    (current.length ? current : lines).forEach(({ channel }) => channel.port1.postMessage(m));
 }
