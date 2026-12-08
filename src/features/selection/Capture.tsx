@@ -214,6 +214,9 @@ export function Capture({
             setState({ step: 'idle' });
           });
       }
+      // Only the end of a selection from here: the toolkit's frame, on the same tab, sends its own
+      // messages to the background (whoami, view, open-panel), which reach this listener too.
+      if (m.type !== 'pinpoint:selected' && m.type !== 'pinpoint:select-cancelled') return;
       if (!sender.tab?.id || sender.tab.id !== selectingTab.current) return;
       selectingTab.current = undefined;
       if (m.type === 'pinpoint:select-cancelled') return setState({ step: 'idle' });

@@ -2,7 +2,7 @@
 // background only. While attached, Chrome shows its yellow "debugging this browser" bar; it
 // detaches once the tab is back to how it is. Cancelling that bar detaches too: the tab is then
 // shown as it is again.
-import { SCREENS, VIEW_LOST_KEY, VIEWS_KEY, type View } from './messages';
+import { SCREENS, VIEW_LOST_KEY, VIEWS_KEY, type View, type ViewChange } from './messages';
 
 const target = (tabId: number) => ({ tabId });
 const send = (tabId: number, method: string, params?: object) =>
@@ -36,18 +36,64 @@ async function lost(tabId: number, why?: string) {
   await browser.storage.session.set({ [VIEW_LOST_KEY]: all });
 }
 
-export async function setView(tabId: number, view: View) {
+// One change at a time: two quick clicks (Tablet, then Phone) would each attach and save, and
+// the second would take the first's debugger for another tool's.
+let changing: Promise<unknown> = Promise.resolve();
+function queue<T>(run: () => Promise<T>) {
+  const next = changing.then(run);
+  changing = next.catch(() => {});
+  return next;
+}
+// The tabs Pinpoint's debugger is attached to (the saved views say so too, after a restart).
+const attached = new Set<number>();
+
+/** Shows the tab this way. */
+export const setView = (tabId: number, view: View) => queue(() => apply(tabId, view));
+
+/**
+ * The toolkit's change, on top of the tab's view as it is now (not as the toolkit last saw it:
+ * a size chosen right after a scheme would otherwise undo it). `laptop`: no size emulated.
+ */
+export const changeView = (tabId: number, change: ViewChange) =>
+  queue(async () => {
+    const now = (await views())[tabId] ?? {};
+    const next: View = { screen: now.screen, scheme: now.scheme };
+    if (change.screen) next.screen = change.screen === 'laptop' ? undefined : change.screen;
+    if (change.scheme) next.scheme = change.scheme;
+    return apply(tabId, next);
+  });
+
+async function apply(tabId: number, view: View) {
   await lost(tabId); // a new choice: the last loss is old news
   if (!view.screen && !view.scheme) {
     await browser.debugger.detach(target(tabId)).catch(() => {});
+    attached.delete(tabId);
     return save(tabId);
   }
-  // Chrome gives the same error whoever is attached. Attached already by Pinpoint (the tab has a
-  // view saved, cleared on detach): go on. By another tool: say so, Pinpoint can't emulate then.
-  const ours = tabId in (await views());
-  await browser.debugger.attach(target(tabId), '1.3').catch((e: Error) => {
-    if (!ours || !/already attached/i.test(e.message)) throw e;
-  });
+  // Chrome gives the same error whoever is attached. Attached already by Pinpoint: go on. By
+  // another tool: say so, Pinpoint can't emulate then.
+  const ours = attached.has(tabId) || tabId in (await views());
+  const fresh = await browser.debugger.attach(target(tabId), '1.3').then(
+    () => true,
+    (e: Error) => {
+      if (!ours || !/already attached/i.test(e.message)) throw e;
+      return false;
+    },
+  );
+  attached.add(tabId);
+  try {
+    await emulate(tabId, view);
+  } catch (e) {
+    // Attached for nothing: let go, or the tab would stay attached with no view saved for it.
+    if (fresh) {
+      await browser.debugger.detach(target(tabId)).catch(() => {});
+      attached.delete(tabId);
+    }
+    throw e;
+  }
+}
+
+async function emulate(tabId: number, view: View) {
   if (view.screen) {
     const size = SCREENS[view.screen];
     // A tablet is taller than most laptop windows: the page is shrunk to fit the tab, or its
@@ -114,6 +160,7 @@ export function watchViews() {
   browser.debugger.onDetach.addListener((source, reason) => {
     const tabId = source.tabId;
     if (!tabId) return;
+    attached.delete(tabId);
     void (async () => {
       const view = (await views())[tabId];
       const again = Date.now() - (retried.get(tabId) ?? 0) > 5000; // never a detach loop

@@ -25,7 +25,7 @@ import type {
   ToBackground,
   ToRecorder,
 } from '@/lib/messages';
-import { clearViews, setView, viewShot, watchViews } from '@/lib/view';
+import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
 const MENU = 'pinpoint-comment';
@@ -37,12 +37,13 @@ const inProgress = async () =>
 // counts: this item always can, where the record button of the panel may not.
 const MENU_RECORD = 'pinpoint-record';
 const syncMenu = async () => {
-  const session = await inProgress().catch(() => false);
+  const session = await inProgress().catch(() => true); // unsure: keep things as they are
   // Not created yet, on the first run: onInstalled creates them, then syncs.
   await browser.contextMenus.update(MENU, { title: menuTitle(session) }).catch(() => {});
   await browser.contextMenus
     .update(MENU_RECORD, { visible: RECORDING_ENABLED && session })
     .catch(() => {});
+  return session;
 };
 
 type TabLike = { id?: number; windowId: number; url?: string };
@@ -94,7 +95,7 @@ export default defineBackground(() => {
     if (m.type === 'pinpoint:whoami')
       return void reply(tab && { id: tab.id, windowId: tab.windowId });
     if (m.type === 'pinpoint:view' && tab?.id) {
-      void setView(tab.id, m.view).then(
+      void changeView(tab.id, m.change).then(
         () => reply(),
         (e: Error) => reply(e.message),
       );
@@ -179,10 +180,9 @@ export default defineBackground(() => {
   void syncMenu();
   browser.storage.session.onChanged.addListener((changes) => {
     if (!changes[DB_CHANGED]) return;
-    void syncMenu();
     // The session ended or was left: its toolkit is gone, and with it the way back from a
     // phone size or dark mode.
-    void inProgress()
+    void syncMenu()
       .then((yes) => (yes ? undefined : clearViews()))
       .catch(() => {});
   });

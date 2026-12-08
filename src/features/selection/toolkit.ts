@@ -131,9 +131,14 @@ export function createToolkit() {
     layer.showPopover?.();
   };
   reparent();
-  const watch = new MutationObserver(reparent);
+  // Also when a site removes an open dialog without closing it (many frameworks do): the bar,
+  // inside it, would go with it. A cheap check per batch of changes: is the bar still on the page.
+  const watch = new MutationObserver((records) => {
+    if (!layer.isConnected || records.some((r) => r.type === 'attributes')) reparent();
+  });
   watch.observe(document.documentElement, {
     subtree: true,
+    childList: true,
     attributeFilter: ['open'],
   });
   draw();

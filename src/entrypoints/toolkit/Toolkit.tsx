@@ -44,6 +44,7 @@ import {
   type Screen,
   type ToBackground,
   type View,
+  type ViewChange,
 } from '@/lib/messages';
 import { fromPage, toPage } from '@/lib/framePort';
 import { useLive } from '@/lib/useLive';
@@ -55,6 +56,8 @@ import { pageTitle, sizeLabel } from '@/features/feedback/organize';
 
 const UI_KEY = 'pinpoint_toolkit_ui';
 /** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
+/** The toolkit's size for each of those names. */
+const SIZE_SCREEN: Record<string, Screen> = { Tablet: 'tablet', Mobile: 'phone' };
 const SCREEN_NAME: Record<string, string> = {
   Desktop: 'Laptop',
   Tablet: 'Tablet',
@@ -137,7 +140,10 @@ export function Toolkit() {
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
 
-  useEffect(() => toPage(live?.session ? 'on' : 'off'), [live?.session]);
+  // On the session's start and end only, not at every change of the database: the page script
+  // reads the site's stylesheets on "on".
+  const inSession = !!live?.session;
+  useEffect(() => toPage(inSession ? 'on' : 'off'), [inSession]);
 
   useEffect(() => {
     void toBackground({ type: 'pinpoint:whoami' }).then((t: Tab | undefined) => setTab(t));
@@ -217,18 +223,25 @@ export function Toolkit() {
     panel(CONTEXT_COMMENT_KEY, { mode: cursor } satisfies Omit<ContextCommentRequest, 'at'>);
   }
 
-  function show(next: View) {
+  /** Resolves once the page shows the change; false if it failed (the error is shown). */
+  function show(change: ViewChange) {
     setError(undefined);
-    void toBackground({ type: 'pinpoint:view', view: next }).then(
-      (e: string | undefined) => setError(e && `Could not change the page: ${e}`),
-      (e: Error) => setError(`Could not change the page: ${e.message}`),
+    return toBackground({ type: 'pinpoint:view', change }).then(
+      (e: string | undefined) => {
+        setError(e && `Could not change the page: ${e}`);
+        return !e;
+      },
+      (e: Error) => {
+        setError(`Could not change the page: ${e.message}`);
+        return false;
+      },
     );
   }
-  const screen = (s?: Screen) => show({ ...view, screen: s });
+  const screen = (s?: Screen) => void show({ screen: s ?? 'laptop' });
   // MAS-250: the chosen scheme, or the page's own (the computer's, as nothing is emulated). The
   // choice stays explicit: "as the computer" can't be read from here while a scheme is emulated.
   const dark = view.scheme ? view.scheme === 'dark' : !!layout.dark;
-  const toggleScheme = () => show({ ...view, scheme: dark ? 'light' : 'dark' });
+  const toggleScheme = () => void show({ scheme: dark ? 'light' : 'dark' });
   // A site without dark styles looks the same either way: the button would do nothing.
   const noDarkMode = layout.darkStyles === false && !dark;
 
@@ -306,10 +319,17 @@ export function Toolkit() {
               className="max-h-72 overflow-y-auto"
               onAction={(id) => {
                 setListOpen(false);
-                panel(REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
-                  RevealCommentRequest,
-                  'at'
-                >);
+                const reveal = () =>
+                  panel(REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
+                    RevealCommentRequest,
+                    'at'
+                  >);
+                // A comment made at another screen size has its pin only at that size: the page
+                // switches to it first.
+                const c = comments.find((x) => x.id === id);
+                const at = c && sizeLabel(c.metadata.viewport_width);
+                if (!at || !layout.avail || sizeLabel(layout.avail) === at) return reveal();
+                void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && reveal());
               }}
             >
               {/* Comments at more than one screen size: a section per size, so the reviewer knows

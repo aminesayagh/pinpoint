@@ -139,6 +139,11 @@ export interface View {
   /** Set by the background: how much a tablet or phone page is shrunk to fit the tab. */
   scale?: number;
 }
+/** A change the toolkit asks for, on top of the tab's current view. `laptop`: no size emulated. */
+export interface ViewChange {
+  screen?: Screen | 'laptop';
+  scheme?: 'light' | 'dark';
+}
 /** The views of the tabs, by tab id, in session storage: kept by the background. */
 export const VIEWS_KEY = 'pinpoint_views';
 /** By tab id: why Chrome took the tab's view away and Pinpoint couldn't put it back. */
@@ -149,7 +154,7 @@ export type ToBackground =
   /** Reply: the sender's tab ({ id, windowId }). */
   | { type: 'pinpoint:whoami' }
   /** Shows the sender's tab this way. Reply: an error message, or nothing. */
-  | { type: 'pinpoint:view'; view: View }
+  | { type: 'pinpoint:view'; change: ViewChange }
   /** A screenshot of an emulated tab, as Chrome draws it for the page. Reply: a data URL, or nothing. */
   | { type: 'pinpoint:view-shot'; tabId: number }
   /**
