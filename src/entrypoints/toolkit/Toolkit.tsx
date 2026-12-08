@@ -21,7 +21,6 @@ import {
   Header,
   ToggleButtonGroup,
   Toolbar,
-  useMediaQuery,
   type Tooltip,
 } from '@heroui/react';
 import { Hint } from '@/components/IconButton';
@@ -61,7 +60,12 @@ const SCREEN_NAME: Record<string, string> = {
   Tablet: 'Tablet',
   Mobile: 'Phone',
 };
-type Layout = { up: boolean; avail?: number };
+/**
+ * From the page: where the list opens, how wide the bar may be, whether the page is dark now (its
+ * own reading: the frame is forced to light), and whether the site has dark styles at all
+ * (undefined: it couldn't tell, some stylesheets being out of reach).
+ */
+type Layout = { up: boolean; avail?: number; dark?: boolean; darkStyles?: boolean };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
@@ -95,10 +99,16 @@ export function Toolkit() {
   const [hover, setHover] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
+  // A tap or click elsewhere on the page takes the focus out of the frame: the bar closes (a tap
+  // that opened it has no "pointer left" to close it).
+  useEffect(() => {
+    const left = () => setHover(false);
+    window.addEventListener('blur', left);
+    return () => window.removeEventListener('blur', left);
+  }, []);
   const [listOpen, setListOpen] = useState(false);
+  const listButton = useRef<HTMLSpanElement>(null);
   const [dragging, setDragging] = useState(false);
-  // The computer's own scheme, followed: it may switch at sunset while the page is open.
-  const osDark = useMediaQuery('(prefers-color-scheme: dark)');
   const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
   const [lostError, setLostError] = useState<string>(); // a view Chrome took away
   const error = commandError ?? lostError;
@@ -213,12 +223,12 @@ export function Toolkit() {
     );
   }
   const screen = (s?: Screen) => show({ ...view, screen: s });
-  const dark = (view.scheme ?? (osDark ? 'dark' : 'light')) === 'dark';
-  // Back to the computer's own scheme when it matches: nothing left to emulate.
-  const toggleScheme = () => {
-    const next = dark ? 'light' : 'dark';
-    show({ ...view, scheme: next === (osDark ? 'dark' : 'light') ? undefined : next });
-  };
+  // MAS-250: the chosen scheme, or the page's own (the computer's, as nothing is emulated). The
+  // choice stays explicit: "as the computer" can't be read from here while a scheme is emulated.
+  const dark = view.scheme ? view.scheme === 'dark' : !!layout.dark;
+  const toggleScheme = () => show({ ...view, scheme: dark ? 'light' : 'dark' });
+  // A site without dark styles looks the same either way: the button would do nothing.
+  const noDarkMode = layout.darkStyles === false && !dark;
 
   // The grip. The pointer: total distance from where the drag started, in screen pixels, since
   // the frame moves with the bar (frame coordinates, as React Aria's useMove measures them, would
@@ -331,6 +341,16 @@ export function Toolkit() {
         className={`flex w-max flex-col items-center gap-1 px-2 py-4 ${open ? (layout.up ? 'pt-16' : 'pb-16') : ''}`}
         style={{ maxWidth: layout.avail }}
         {...frameHover}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          if (listOpen) {
+            setListOpen(false);
+            listButton.current?.querySelector('button')?.focus(); // back to the button that opened it
+          } else {
+            setHover(false);
+            (document.activeElement as HTMLElement | null)?.blur();
+          }
+        }}
         {...focusWithinProps}
       >
         {layout.up && list}
@@ -366,19 +386,30 @@ export function Toolkit() {
             </Hint>
             <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
               {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
+              {/* MAS-247: the closed bar's count is a button, for the keyboard and for a tap: it
+                  opens the bar, which then stays open while the focus is in it. */}
               {!open && (
-                <motion.span
+                <motion.div
                   key="count"
                   layout="position"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={SPRING}
-                  className="flex h-8 items-center gap-1.5 px-1.5 text-sm whitespace-nowrap"
-                  title="Comments"
                 >
-                  <MessageSquare size={16} className="shrink-0" />
-                  <span className="tabular-nums">{comments.length}</span>
-                </motion.span>
+                  <Hint label="Open the toolkit" placement={tip}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg px-1.5"
+                      aria-label={`Open the toolkit, ${comments.length} comment${comments.length === 1 ? '' : 's'}`}
+                      aria-expanded={false}
+                      onPress={() => setHover(true)}
+                    >
+                      <MessageSquare size={16} className="shrink-0" />
+                      <span className="tabular-nums">{comments.length}</span>
+                    </Button>
+                  </Hint>
+                </motion.div>
               )}
               {open && (
                 <motion.div
@@ -453,30 +484,42 @@ export function Toolkit() {
                     </Tool>
                   </ToggleButtonGroup>
                   <Separator orientation="vertical" className="h-5" />
-                  <Hint label={dark ? 'Back to light' : 'Dark mode'} placement={tip}>
+                  <Hint
+                    label={
+                      noDarkMode
+                        ? 'This site has no dark mode'
+                        : dark
+                          ? 'Back to light'
+                          : 'Dark mode'
+                    }
+                    placement={tip}
+                  >
                     <Button
                       isIconOnly
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
                       aria-label={dark ? 'Back to light' : 'Dark mode'}
+                      isDisabled={noDarkMode}
                       onPress={toggleScheme}
                     >
                       {dark ? <Sun size={16} /> : <Moon size={16} />}
                     </Button>
                   </Hint>
                   <Separator orientation="vertical" className="h-5" />
-                  <Tool
-                    label="The session's comments"
-                    tip={tip}
-                    isSelected={listOpen}
-                    onChange={setListOpen}
-                    wide
-                  >
-                    <MessageSquare size={16} />
-                    <span className="tabular-nums">{comments.length}</span>
-                    <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
-                  </Tool>
+                  <span ref={listButton} className="contents">
+                    <Tool
+                      label="The session's comments"
+                      tip={tip}
+                      isSelected={listOpen}
+                      onChange={setListOpen}
+                      wide
+                    >
+                      <MessageSquare size={16} />
+                      <span className="tabular-nums">{comments.length}</span>
+                      <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+                    </Tool>
+                  </span>
                   <Separator orientation="vertical" className="h-5" />
                   <Tool
                     label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
