@@ -1,10 +1,10 @@
 // The comment card, opened from a pin on the reviewed page (MAS-202: UC-75 open, UC-81 time,
-import { IconButton } from '@/components/IconButton';
 // UC-32 edit, UC-33 delete; MAS-203: UC-15 answer, UC-76 make an answer its own issue), drawn as
 // comment-card on the board (MAS-222): a header, then each comment and answer with the person's
 // picture, name and time, then the reply row. An extension frame: it reads and writes the comment
 // itself, and the side panel follows through the database's change notification. It tells the page
 // script (pins.ts) its height and when to close.
+import { IconButton } from '@/components/IconButton';
 import { Ellipsis, Split, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';

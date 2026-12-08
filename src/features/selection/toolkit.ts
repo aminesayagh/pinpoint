@@ -18,6 +18,7 @@ export function createToolkit() {
   let dragFrom: Place | undefined;
   let told = ''; // what the frame was last told: where its list opens, and the room it has
   let shown = place;
+  let removed = false; // taken off the page for good
 
   const layer = document.createElement('pinpoint-toolkit');
   layer.setAttribute('popover', 'manual');
@@ -41,6 +42,7 @@ export function createToolkit() {
     try {
       call();
     } catch {
+      removed = true;
       layer.remove();
     }
   };
@@ -103,9 +105,20 @@ export function createToolkit() {
       .catch(() => {}),
   );
 
-  const modal = [...document.querySelectorAll(':modal')].at(-1);
-  (modal ?? document.documentElement).append(layer);
-  layer.showPopover?.();
+  // An open modal dialog makes everything outside it inert: the bar goes inside the topmost one,
+  // and back out when it closes. Dialogs open and close all along the page's life.
+  const reparent = () => {
+    const parent = [...document.querySelectorAll(':modal')].at(-1) ?? document.documentElement;
+    if (removed || layer.parentElement === parent) return;
+    parent.append(layer);
+    layer.showPopover?.();
+  };
+  reparent();
+  const watch = new MutationObserver(reparent);
+  watch.observe(document.documentElement, {
+    subtree: true,
+    attributeFilter: ['open'],
+  });
   draw();
 
   return {
@@ -113,6 +126,10 @@ export function createToolkit() {
       hidden = yes;
       draw();
     },
-    remove: () => layer.remove(),
+    remove() {
+      removed = true;
+      watch.disconnect();
+      layer.remove();
+    },
   };
 }

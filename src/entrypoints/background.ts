@@ -25,7 +25,7 @@ import type {
   ToBackground,
   ToRecorder,
 } from '@/lib/messages';
-import { setView, viewShot, watchViews } from '@/lib/view';
+import { clearViews, setView, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
 const MENU = 'pinpoint-comment';
@@ -170,7 +170,13 @@ export default defineBackground(() => {
   // The menu says what it will do: comment while a session is in progress, start one otherwise.
   void syncMenu();
   browser.storage.session.onChanged.addListener((changes) => {
-    if (changes[DB_CHANGED]) void syncMenu();
+    if (!changes[DB_CHANGED]) return;
+    void syncMenu();
+    // The session ended or was left: its toolkit is gone, and with it the way back from a
+    // phone size or dark mode.
+    void inProgress()
+      .then((yes) => (yes ? undefined : clearViews()))
+      .catch(() => {});
   });
 
   // Right-click › Pinpoint: see commentOrStart. Record this tab: see MENU_RECORD.

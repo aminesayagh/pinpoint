@@ -58,7 +58,7 @@ type Tab = { id: number; windowId: number };
 
 const toParent = (m: unknown) => parent.postMessage({ pinpoint: m }, '*');
 const toBackground = (m: ToBackground) => browser.runtime.sendMessage(m);
-const osDark = matchMedia('(prefers-color-scheme: dark)').matches;
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
 
 /** The side panel does the work: opened now, in the click (Chrome allows it only then). */
 function toPanel(tab: Tab | undefined, key: string, request: object) {
@@ -82,6 +82,13 @@ export function Toolkit() {
   const [listOpen, setListOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [settled, setSettled] = useState(false);
+  // The computer's own scheme, followed: it may switch at sunset while the page is open.
+  const [osDark, setOsDark] = useState(systemDark.matches);
+  useEffect(() => {
+    const changed = () => setOsDark(systemDark.matches);
+    systemDark.addEventListener('change', changed);
+    return () => systemDark.removeEventListener('change', changed);
+  }, []);
   const [error, setError] = useState<string>();
   // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<{ up: boolean; avail?: number }>({ up: true });

@@ -11,11 +11,19 @@ const send = (tabId: number, method: string, params?: object) =>
 async function views(): Promise<Record<string, View>> {
   return ((await browser.storage.session.get(VIEWS_KEY))[VIEWS_KEY] as Record<string, View>) ?? {};
 }
-async function save(tabId: number, view?: View) {
-  const all = await views();
-  if (view && (view.screen || view.scheme)) all[tabId] = view;
-  else delete all[tabId];
-  await browser.storage.session.set({ [VIEWS_KEY]: all });
+// One save at a time: two at once (a tab closing while another changes) would each write back
+// the record they read, and one change would be lost.
+let saving: Promise<unknown> = Promise.resolve();
+function save(tabId: number, view?: View) {
+  const next = saving.then(async () => {
+    const all = await views();
+    if (!view && !(tabId in all)) return;
+    if (view && (view.screen || view.scheme)) all[tabId] = view;
+    else delete all[tabId];
+    await browser.storage.session.set({ [VIEWS_KEY]: all });
+  });
+  saving = next.catch(() => {});
+  return next;
 }
 
 export async function setView(tabId: number, view: View) {
@@ -24,13 +32,20 @@ export async function setView(tabId: number, view: View) {
     return save(tabId);
   }
   await browser.debugger.attach(target(tabId), '1.3').catch((e: Error) => {
-    if (!/already attached/i.test(e.message)) throw e;
+    // Attached already by Pinpoint: fine. By another tool: say so, Pinpoint can't emulate then.
+    if (!/already attached/i.test(e.message) || /another debugger/i.test(e.message)) throw e;
   });
   if (view.screen) {
-    await send(tabId, 'Emulation.setDeviceMetricsOverride', {
-      ...SCREENS[view.screen],
-      mobile: true,
-    });
+    const size = SCREENS[view.screen];
+    // A tablet is taller than most laptop windows: the page is shrunk to fit the tab, or its
+    // bottom (and the toolkit there) would be cut off.
+    const tab = await browser.tabs.get(tabId);
+    const scale = Math.min(
+      1,
+      (tab.width ?? size.width) / size.width,
+      (tab.height ?? size.height) / size.height,
+    );
+    await send(tabId, 'Emulation.setDeviceMetricsOverride', { ...size, mobile: true, scale });
     await send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   } else {
     await send(tabId, 'Emulation.clearDeviceMetricsOverride');
@@ -52,6 +67,11 @@ export async function viewShot(tabId: number) {
     data: string;
   };
   return `data:image/png;base64,${data}`;
+}
+
+/** No session in progress any more: every tab is shown as it is, the toolkit being gone. */
+export async function clearViews() {
+  for (const id of Object.keys(await views())) await setView(Number(id), {}).catch(() => {});
 }
 
 /** The yellow bar cancelled, or the tab closed: the tab is shown as it is. */

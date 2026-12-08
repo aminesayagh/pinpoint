@@ -1,11 +1,11 @@
 // The comment field (board: comment-field, MAS-222): one field for a new comment, in the comment
-import { Hint } from '@/components/IconButton';
 // box on the page and as the reply field of the comment card, and for editing a comment. A new
 // comment starts as one line and opens into a card once something is written: the text, then a
 // bar with emoji, mention and image, and the send button. Editing is the same card with × and ✓
 // instead. Emoji open in a picker of their own, under the bar, over what is below. What appears
 // after a change of state comes in smoothly (Motion), unless the reviewer's system asks for less
 // motion (MotionConfig in each frame).
+import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { EmojiPicker } from 'frimousse';
 import { AnimatePresence, motion } from 'motion/react';
