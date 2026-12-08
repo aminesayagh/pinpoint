@@ -142,7 +142,7 @@ export function CommentItem({
   );
 
   return (
-    <motion.div layout="position" className="flex flex-col gap-2.5" {...appear}>
+    <motion.div layout="position" className="flex flex-col gap-0.5" {...appear}>
       {/* The header: its number (or ✓), the picture that closes it, the name, the time, ⋯. */}
       <div className="flex items-center gap-2">
         <span className="grid w-8 flex-none place-items-center">
@@ -167,26 +167,28 @@ export function CommentItem({
           )}
         </div>
       </div>
-      {/* Under the name, as in its row (pl-10: the number's column and its gap). */}
-      <div className="flex flex-col gap-2.5 pl-10">
-        <AnimatePresence initial={false} mode="popLayout">
-          {editing === c.id ? (
-            <motion.div key="editing" layout="position" {...appear}>
-              {editor(c)}
-            </motion.div>
-          ) : (
-            <motion.p
-              key="text"
-              layout="position"
-              className="break-words whitespace-pre-wrap"
-              {...appear}
-            >
-              {c.content.text}
-            </motion.p>
-          )}
-        </AnimatePresence>
-        {/* After the text (MAS-240): small squares, the screenshot first, as in the card. */}
-        <SavedImages commentId={c.id} screenshot className="" />
+      {/* Its text and media under its name, as an answer's (pl-[72px]: the number's column,
+          the picture and their gaps). */}
+      <AnimatePresence initial={false} mode="popLayout">
+        {editing === c.id ? (
+          <motion.div key="editing" layout="position" className="pl-[72px]" {...appear}>
+            {editor(c)}
+          </motion.div>
+        ) : (
+          <motion.p
+            key="text"
+            layout="position"
+            className="pl-[72px] break-words whitespace-pre-wrap"
+            {...appear}
+          >
+            {c.content.text}
+          </motion.p>
+        )}
+      </AnimatePresence>
+      {/* After the text (MAS-240): small squares, the screenshot first, as in the card. */}
+      <SavedImages commentId={c.id} screenshot className="pt-1 pl-[72px]" />
+      {/* Its answers and the reply row, their pictures under the comment's (pl-10). */}
+      <div className="mt-2 flex flex-col gap-2.5 pl-10">
         {/* Its answers: picture, name, time and tools, then the text, as in the card. */}
         <AnimatePresence initial={false} mode="popLayout">
           {c.answers.map((a) =>

@@ -510,18 +510,18 @@ function Row({
             <button
               type="button"
               tabIndex={-1}
-              className={`cursor-pointer truncate pl-10 text-left ${draft ? '' : 'text-muted'}`}
+              className={`cursor-pointer truncate pl-[72px] text-left ${draft ? '' : 'text-muted'}`}
               onClick={() => setOpen('view')}
             >
               {title}
             </button>
-            <div className="flex items-center gap-2 pl-10">
+            <div className="flex items-center gap-2 pl-[72px]">
               {/* Its own button: it opens the screenshot full size. */}
               <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
               {detail && <span className="truncate text-xs text-muted">{detail}</span>}
             </div>
             {c.status === 'unconfirmed' && (
-              <span className="pl-10 text-xs">
+              <span className="pl-[72px] text-xs">
                 <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
               </span>
             )}
