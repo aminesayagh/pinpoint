@@ -187,6 +187,8 @@ export function FeedbackList({
       const request = stored[REVEAL_COMMENT_KEY] as RevealCommentRequest | undefined;
       const c = request && items.find((i) => i.id === request.id);
       if (!request || !c) return;
+      // Another window's request: its own panel takes it (MAS-249).
+      if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
       await browser.storage.session.remove(REVEAL_COMMENT_KEY);
       if (Date.now() - request.at < 15_000) openRef.current(c);
     };

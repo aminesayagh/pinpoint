@@ -116,6 +116,8 @@ export function readConsoleEntry(detail: unknown): ConsoleEntry | undefined {
 export const CONTEXT_COMMENT_KEY = 'pinpoint_context_comment';
 export interface ContextCommentRequest {
   at: number;
+  /** The window it comes from: only that window's side panel takes it (MAS-249). */
+  windowId?: number;
   /** From the toolkit's cursors; the right-click menu draws a rectangle. */
   mode?: CaptureMode;
 }
@@ -128,6 +130,8 @@ export type CaptureMode = 'area' | 'element';
 export const REVEAL_COMMENT_KEY = 'pinpoint_reveal_comment';
 export interface RevealCommentRequest {
   at: number;
+  /** The window it comes from: only that window's side panel takes it (MAS-249). */
+  windowId?: number;
   id: string;
 }
 

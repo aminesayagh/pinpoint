@@ -148,6 +148,8 @@ export function Capture({
       // Not for a session that isn't the one in progress (another window's panel takes it), nor
       // while a comment is being selected or written: that one would be lost.
       if (!request || pausedRef.current || stateRef.current.step !== 'idle') return;
+      // Another window's request: its own panel takes it (MAS-249).
+      if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
       await browser.storage.session.remove(CONTEXT_COMMENT_KEY);
       // Same as Add comment: the reviewer selects first, the comment comes after.
       if (Date.now() - request.at < 15_000) void addComment(request.mode);

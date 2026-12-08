@@ -217,7 +217,8 @@ export function Toolkit() {
   function panel(key: string, request: object) {
     if (!tab) return; // the buttons wait for it
     setError(undefined);
-    toPanel(key, request).catch((e: Error) =>
+    // With its window: only that window's side panel takes it (MAS-249).
+    toPanel(key, { ...request, windowId: tab.windowId }).catch((e: Error) =>
       setError(`Could not open the side panel: ${e.message}`),
     );
   }
