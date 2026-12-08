@@ -31,6 +31,13 @@ export const revealComment = storage.defineItem<RevealCommentRequest>(
 );
 /** A session to show, asked from the toolkit's Done: the panel takes it. */
 export const openSession = storage.defineItem<OpenSessionRequest>('session:pinpoint_open_session');
+/**
+ * A comment being written or a box being recorded on the page: the session can't end meanwhile,
+ * or it would be lost (Done in the toolkit, Review done in the panel).
+ */
+export const captureBusy = storage.defineItem<boolean>('session:pinpoint_capture_busy', {
+  fallback: false,
+});
 /** Sites the reviewer allowed, as match patterns (`http://localhost/*`). See lib/sites.ts. */
 export const allowedSites = storage.defineItem<string[]>('local:allowed_sites', { fallback: [] });
 /** The toolkit's place on the page: from the window's bottom center to the bar's. */

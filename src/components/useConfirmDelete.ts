@@ -3,7 +3,7 @@ import { useState } from 'react';
 /**
  * Delete in a ⋯ menu: the first press asks ("Delete" becomes "Are you sure?"), the next one
  * deletes. The menu stays open in between, so a quick confirming press counts; only a
- * double-click on "Delete" (two presses within 250 ms) counts once. Closing the menu cancels.
+ * double-click on "Delete" (two presses within 500 ms, Windows' default) counts once. Closing the menu cancels.
  * One per list: each menu is named by its owner's id.
  */
 export function useConfirmDelete() {
@@ -26,7 +26,7 @@ export function useConfirmDelete() {
         setAsked({ id, at: Date.now() });
         return false;
       }
-      if (Date.now() - asked.at < 250) return false; // the same double-click
+      if (Date.now() - asked.at < 500) return false; // the same double-click
       setOpen(undefined);
       setAsked(undefined);
       return true;

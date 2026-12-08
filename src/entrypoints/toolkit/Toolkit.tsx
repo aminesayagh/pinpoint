@@ -49,6 +49,7 @@ import { fromPage, toPage } from '@/lib/framePort';
 import { toBackground } from '@/lib/background';
 import { useLive } from '@/lib/useLive';
 import {
+  captureBusy,
   contextComment,
   openSession,
   recBox,
@@ -119,6 +120,8 @@ export function Toolkit() {
   const allViews = useStored(views);
   const view: View = (tab && allViews?.[tab.id]) || {};
   const ui = useStored(toolkitUi) ?? {};
+  // A comment being written or a box recorded: Done waits, or it would be lost.
+  const busy = !!useStored(captureBusy);
   const [hover, setHover] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
@@ -252,7 +255,7 @@ export function Toolkit() {
    */
   function done() {
     const s = live?.session;
-    if (!s) return;
+    if (!s || busy) return;
     setListOpen(false);
     panel(openSession, { id: s.id });
     void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
@@ -775,8 +778,21 @@ export function Toolkit() {
                     </>
                   )}
                   <Separator orientation="vertical" className="h-5" />
-                  <Hint label="End the review, then send from the side panel" placement={tip}>
-                    <Button size="sm" variant="ghost" className="rounded-lg" onPress={done}>
+                  <Hint
+                    label={
+                      busy
+                        ? 'Save or discard the comment first'
+                        : 'End the review, then send from the side panel'
+                    }
+                    placement={tip}
+                  >
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg"
+                      isDisabled={busy}
+                      onPress={done}
+                    >
                       Done
                     </Button>
                   </Hint>

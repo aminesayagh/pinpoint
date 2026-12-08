@@ -13,7 +13,7 @@ import {
   type RecBoxState,
 } from '@/lib/messages';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
-import { contextComment, recBox, views } from '@/lib/store';
+import { captureBusy, contextComment, recBox, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import type { View } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
@@ -83,6 +83,12 @@ export function Capture({
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  // While a comment is written or a box recorded, the session can't end: it would be lost.
+  const busy = state.step === 'commenting' || state.step === 'recording';
+  useEffect(() => {
+    void captureBusy.setValue(busy);
+  }, [busy]);
+  useEffect(() => () => void captureBusy.setValue(false), []);
 
   useEffect(() => {
     const gone = (tabId: number) => {
