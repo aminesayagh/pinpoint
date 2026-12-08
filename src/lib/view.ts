@@ -2,15 +2,14 @@
 // background only. While attached, Chrome shows its yellow "debugging this browser" bar; it
 // detaches once the tab is back to how it is. Cancelling that bar detaches too: the tab is then
 // shown as it is again.
-import { SCREENS, VIEW_LOST_KEY, VIEWS_KEY, type View, type ViewChange } from './messages';
+import { SCREENS, type View, type ViewChange } from './messages';
+import { views as viewsItem, viewsLost } from './store';
 
 const target = (tabId: number) => ({ tabId });
 const send = (tabId: number, method: string, params?: object) =>
   browser.debugger.sendCommand(target(tabId), method, params);
 
-async function views(): Promise<Record<string, View>> {
-  return ((await browser.storage.session.get(VIEWS_KEY))[VIEWS_KEY] as Record<string, View>) ?? {};
-}
+const views = () => viewsItem.getValue();
 // One save at a time: two at once (a tab closing while another changes) would each write back
 // the record they read, and one change would be lost.
 let saving: Promise<unknown> = Promise.resolve();
@@ -20,20 +19,18 @@ function save(tabId: number, view?: View) {
     if (!view && !(tabId in all)) return;
     if (view && (view.screen || view.scheme)) all[tabId] = view;
     else delete all[tabId];
-    await browser.storage.session.set({ [VIEWS_KEY]: all });
+    await viewsItem.setValue(all);
   });
   saving = next.catch(() => {});
   return next;
 }
 
 async function lost(tabId: number, why?: string) {
-  const all =
-    ((await browser.storage.session.get(VIEW_LOST_KEY))[VIEW_LOST_KEY] as Record<string, string>) ??
-    {};
+  const all = await viewsLost.getValue();
   if (why) all[tabId] = why;
   else if (tabId in all) delete all[tabId];
   else return;
-  await browser.storage.session.set({ [VIEW_LOST_KEY]: all });
+  await viewsLost.setValue(all);
 }
 
 // One change at a time: two quick clicks (Tablet, then Phone) would each attach and save, and

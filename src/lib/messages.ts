@@ -117,11 +117,6 @@ export function readConsoleEntry(detail: unknown): ConsoleEntry | undefined {
   };
 }
 
-/**
- * Background → side panel, through chrome.storage.session: the panel may still be opening when
- * the menu is clicked, so it picks the request up when it starts. Older than 15 s is ignored.
- */
-export const CONTEXT_COMMENT_KEY = 'pinpoint_context_comment';
 export interface ContextCommentRequest {
   at: number;
   /** The window it comes from: only that window's side panel takes it (MAS-249). */
@@ -132,8 +127,6 @@ export interface ContextCommentRequest {
 /** `record` (MAS-239): a box is drawn, then what happens in it is recorded. */
 export type CaptureMode = 'area' | 'element' | 'record';
 
-/** MAS-239: the box recording in progress, kept by the side panel for the toolkit. */
-export const REC_BOX_KEY = 'pinpoint_rec_box';
 export interface RecBoxState {
   tabId: number;
   paused: boolean;
@@ -142,11 +135,6 @@ export interface RecBoxState {
   at: number;
 }
 
-/**
- * Toolkit → side panel, as above: a comment chosen in the toolkit's list (MAS-236). The panel
- * opens its page if needed and its pin.
- */
-export const REVEAL_COMMENT_KEY = 'pinpoint_reveal_comment';
 export interface RevealCommentRequest {
   at: number;
   /** The window it comes from: only that window's side panel takes it (MAS-249). */
@@ -175,10 +163,6 @@ export interface ViewChange {
   screen?: Screen | 'laptop';
   scheme?: 'light' | 'dark';
 }
-/** The views of the tabs, by tab id, in session storage: kept by the background. */
-export const VIEWS_KEY = 'pinpoint_views';
-/** By tab id: why Chrome took the tab's view away and Pinpoint couldn't put it back. */
-export const VIEW_LOST_KEY = 'pinpoint_view_lost';
 
 /** Toolkit and side panel → background. */
 export type ToBackground =

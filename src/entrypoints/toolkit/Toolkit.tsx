@@ -37,30 +37,31 @@ import {
 } from 'react';
 import { listComments, listSessions, SESSION_STATUS } from '@/lib/db';
 import {
-  CONTEXT_COMMENT_KEY,
-  REC_BOX_KEY,
-  REVEAL_COMMENT_KEY,
-  VIEW_LOST_KEY,
-  VIEWS_KEY,
   type CaptureMode,
-  type ContextCommentRequest,
-  type RevealCommentRequest,
   type Screen,
   type ToBackground,
   type FromPage,
-  type RecBoxState,
   type View,
   type ViewChange,
 } from '@/lib/messages';
 import { fromPage, toPage } from '@/lib/framePort';
 import { useLive } from '@/lib/useLive';
+import {
+  contextComment,
+  recBox,
+  revealComment,
+  toolkitUi,
+  useStored,
+  views,
+  viewsLost,
+} from '@/lib/store';
+import type { WxtStorageItem } from 'wxt/utils/storage';
 import { pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
 // places it). Closed, it shows the grip and the comment count; hovering opens it, the pin keeps it
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
-const UI_KEY = 'pinpoint_toolkit_ui';
 /**
  * The dark mode button (MAS-238) is hidden for now: Chrome reports "dark" to the page, but many
  * sites switch theme with their own toggle or a saved choice, and don't change. See MAS-251.
@@ -85,7 +86,6 @@ type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
-type Ui = { pinned?: boolean };
 type Tab = { id: number; windowId: number };
 
 const toBackground = (m: ToBackground) => browser.runtime.sendMessage(m);
@@ -95,11 +95,14 @@ const toBackground = (m: ToBackground) => browser.runtime.sendMessage(m);
  * Asks the side panel to act. It is opened first, within the press (Chrome allows it only during a
  * user gesture); the request is written once it opens, never queued for a panel that won't come.
  */
-async function toPanel(key: string, request: object) {
+async function toPanel<T extends { at: number }>(
+  item: WxtStorageItem<T | null, Record<string, unknown>>,
+  request: Omit<T, 'at'>,
+) {
   // Through the background: this frame, on a web page, has no `sidePanel` API.
   const error = (await toBackground({ type: 'pinpoint:open-panel' })) as string | undefined;
   if (error) throw new Error(error);
-  await browser.storage.session.set({ [key]: { at: Date.now(), ...request } });
+  await item.setValue({ ...request, at: Date.now() } as T);
 }
 
 async function inProgress() {
@@ -111,8 +114,10 @@ export function Toolkit() {
   const live = useLive(inProgress).value;
   const comments = live?.comments ?? [];
   const [tab, setTab] = useState<Tab>();
-  const [view, setView] = useState<View>({});
-  const [ui, setUi] = useState<Ui>({});
+  // The tab's screen size and color scheme, as the background keeps them.
+  const allViews = useStored(views);
+  const view: View = (tab && allViews?.[tab.id]) || {};
+  const ui = useStored(toolkitUi) ?? {};
   const [hover, setHover] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
@@ -127,7 +132,9 @@ export function Toolkit() {
   const listButton = useRef<HTMLSpanElement>(null);
   const [dragging, setDragging] = useState(false);
   const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
-  const [lostError, setLostError] = useState<string>(); // a view Chrome took away
+  // Chrome took the size or scheme away and it couldn't be put back: say why.
+  const lost = useStored(viewsLost);
+  const lostError = tab && lost?.[tab.id];
   const error = commandError ?? lostError;
   // From the page: where the list opens, and how wide the bar may be.
   // From the page: where the list opens, and how wide the bar may be.
@@ -136,20 +143,9 @@ export function Toolkit() {
   const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
   // MAS-239: a box being recorded on this tab (the side panel records it): the bar shows its
   // time, Pause and Save, and stays open.
-  const [rec, setRec] = useState<RecBoxState>();
+  const recording = useStored(recBox);
+  const rec = tab && recording?.tabId === tab.id ? recording : undefined;
   const [tick, setTick] = useState(() => Date.now());
-  useEffect(() => {
-    if (!tab) return;
-    const read = () =>
-      void browser.storage.session.get(REC_BOX_KEY).then((v) => {
-        const r = v[REC_BOX_KEY] as RecBoxState | undefined;
-        setRec(r?.tabId === tab.id ? r : undefined);
-      });
-    read();
-    const onChanged = (changes: Record<string, unknown>) => REC_BOX_KEY in changes && read();
-    browser.storage.session.onChanged.addListener(onChanged);
-    return () => browser.storage.session.onChanged.removeListener(onChanged);
-  }, [tab]);
   useEffect(() => {
     if (!rec || rec.paused) return;
     const t = setInterval(() => setTick(Date.now()), 500);
@@ -190,28 +186,11 @@ export function Toolkit() {
 
   useEffect(() => {
     void toBackground({ type: 'pinpoint:whoami' }).then((t: Tab | undefined) => setTab(t));
-    void browser.storage.local.get(UI_KEY).then((v) => setUi((v[UI_KEY] as Ui) ?? {}));
     return fromPage((m) => {
       const layout = (m as { pinpointToolkit?: Layout })?.pinpointToolkit;
       if (layout) setLayout(layout);
     });
   }, []);
-
-  // The tab's screen size and color scheme, as the background keeps them.
-  useEffect(() => {
-    if (!tab) return;
-    const read = () =>
-      void browser.storage.session.get([VIEWS_KEY, VIEW_LOST_KEY]).then((v) => {
-        setView((v[VIEWS_KEY] as Record<string, View> | undefined)?.[tab.id] ?? {});
-        // Chrome took the size or scheme away and it couldn't be put back: say why.
-        setLostError((v[VIEW_LOST_KEY] as Record<string, string> | undefined)?.[tab.id]);
-      });
-    read();
-    const onChanged = (changes: Record<string, unknown>) =>
-      (VIEWS_KEY in changes || VIEW_LOST_KEY in changes) && read();
-    browser.storage.session.onChanged.addListener(onChanged);
-    return () => browser.storage.session.onChanged.removeListener(onChanged);
-  }, [tab]);
 
   // The frame takes the size of the bar and its list.
   const box = useRef<HTMLDivElement>(null);
@@ -249,22 +228,24 @@ export function Toolkit() {
     return () => o.disconnect();
   }, []);
 
-  function saveUi(next: Ui) {
-    setUi(next);
-    void browser.storage.local.set({ [UI_KEY]: next });
+  function saveUi(next: { pinned?: boolean }) {
+    void toolkitUi.setValue(next);
   }
 
-  function panel(key: string, request: object) {
+  function panel<T extends { at: number; windowId?: number }>(
+    item: WxtStorageItem<T | null, Record<string, unknown>>,
+    request: Omit<T, 'at' | 'windowId'>,
+  ) {
     if (!tab) return; // the buttons wait for it
     setError(undefined);
     // With its window: only that window's side panel takes it (MAS-249).
-    toPanel(key, { ...request, windowId: tab.windowId }).catch((e: Error) =>
+    toPanel(item, { ...request, windowId: tab.windowId } as Omit<T, 'at'>).catch((e: Error) =>
       setError(`Could not open the side panel: ${e.message}`),
     );
   }
   function capture(cursor: CaptureMode) {
     setListOpen(false);
-    panel(CONTEXT_COMMENT_KEY, { mode: cursor } satisfies Omit<ContextCommentRequest, 'at'>);
+    panel(contextComment, { mode: cursor });
   }
 
   /** Resolves once the page shows the change; false if it failed (the error is shown). */
@@ -363,11 +344,7 @@ export function Toolkit() {
               className="max-h-72 overflow-y-auto"
               onAction={(id) => {
                 setListOpen(false);
-                const reveal = () =>
-                  panel(REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
-                    RevealCommentRequest,
-                    'at'
-                  >);
+                const reveal = () => panel(revealComment, { id: String(id) });
                 // A comment made at another screen size has its pin only at that size: the page
                 // switches to it first.
                 const c = comments.find((x) => x.id === id);

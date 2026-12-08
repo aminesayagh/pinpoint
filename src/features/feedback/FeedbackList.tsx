@@ -14,13 +14,8 @@ import {
   type CommentView,
 } from '@/lib/db';
 import { cropScreenshot } from '@/features/selection/crop';
-import {
-  REVEAL_COMMENT_KEY,
-  VIEWS_KEY,
-  type FromPage,
-  type RevealCommentRequest,
-  type View,
-} from '@/lib/messages';
+import { revealComment, useStored, views } from '@/lib/store';
+import { type FromPage } from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
 import {
@@ -94,7 +89,9 @@ function usePins(items: CommentView[], tab?: Tab) {
   const [asked, ask] = useState(0);
   // The screen size the toolkit emulates on this tab: pins are drawn for it, and again when it
   // changes.
-  const [current, setCurrent] = useState<string>();
+  const allViews = useStored(views);
+  const screen = tab && allViews?.[tab.id]?.screen;
+  const current = screen && screenOf({ viewport_width: 0, viewport_height: 0, screen });
   // MAS-239: the comments with a recorded box (a video): their rectangle can't be resized. Read
   // from their media, not stored twice.
   const [recorded, setRecorded] = useState<Set<string>>(() => new Set());
@@ -113,18 +110,6 @@ function usePins(items: CommentView[], tab?: Tab) {
     });
     return () => void (live = false);
   }, [ids]);
-  useEffect(() => {
-    if (!tab) return;
-    const read = () =>
-      void browser.storage.session.get(VIEWS_KEY).then((v) => {
-        const screen = (v[VIEWS_KEY] as Record<string, View> | undefined)?.[tab.id]?.screen;
-        setCurrent(screen && screenOf({ viewport_width: 0, viewport_height: 0, screen }));
-      });
-    read();
-    const onChanged = (changes: Record<string, unknown>) => VIEWS_KEY in changes && read();
-    browser.storage.session.onChanged.addListener(onChanged);
-    return () => browser.storage.session.onChanged.removeListener(onChanged);
-  }, [tab]);
   useEffect(() => {
     if (!tab) return;
     const here = items.filter((c) => c.element && pageOf(c) === tab.page);
@@ -255,20 +240,16 @@ export function FeedbackList({
   useEffect(() => {
     if (!ready) return;
     const take = async () => {
-      const stored = await browser.storage.session.get(REVEAL_COMMENT_KEY);
-      const request = stored[REVEAL_COMMENT_KEY] as RevealCommentRequest | undefined;
+      const request = await revealComment.getValue();
       const c = request && items.find((i) => i.id === request.id);
       if (!request || !c) return;
       // Another window's request: its own panel takes it (MAS-249).
       if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
-      await browser.storage.session.remove(REVEAL_COMMENT_KEY);
+      await revealComment.removeValue();
       if (Date.now() - request.at < 15_000) openRef.current(c);
     };
     void take();
-    const onChanged = (changes: Record<string, unknown>) =>
-      REVEAL_COMMENT_KEY in changes && void take();
-    browser.storage.session.onChanged.addListener(onChanged);
-    return () => browser.storage.session.onChanged.removeListener(onChanged);
+    return revealComment.watch(() => void take());
   }, [items, ready]);
 
   useEffect(() => {

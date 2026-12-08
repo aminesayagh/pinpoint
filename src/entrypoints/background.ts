@@ -1,4 +1,4 @@
-import { CONTEXT_COMMENT_KEY, type ContextCommentRequest } from '@/lib/messages';
+import { allowedSites, contextComment } from '@/lib/store';
 import { environment } from '@/lib/environment';
 import {
   blockedByChrome,
@@ -79,8 +79,7 @@ function commentOrStart(tab: TabLike) {
     .then(() => inProgress())
     .then(async (yes) => {
       if (yes) {
-        const request: ContextCommentRequest = { at: Date.now(), windowId: tab.windowId };
-        return browser.storage.session.set({ [CONTEXT_COMMENT_KEY]: request });
+        return contextComment.setValue({ at: Date.now(), windowId: tab.windowId });
       }
       // As Start session in the panel: Linear is needed only to send.
       await createSession({ metadata: environment() });
@@ -156,9 +155,7 @@ export default defineBackground(() => {
   // Keep the content script registered exactly on the sites the reviewer allowed.
   browser.permissions.onAdded.addListener(syncContentScript);
   browser.permissions.onRemoved.addListener(syncContentScript);
-  browser.storage.local.onChanged.addListener((changes) => {
-    if (changes.allowed_sites) void syncContentScript();
-  });
+  allowedSites.watch(() => void syncContentScript());
   browser.runtime.onInstalled.addListener(() => {
     void syncContentScript();
     void browser.contextMenus

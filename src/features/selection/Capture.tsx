@@ -6,19 +6,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { addComment as saveNewComment } from '@/lib/db';
 import {
-  CONTEXT_COMMENT_KEY,
   type CaptureMode,
-  type ContextCommentRequest,
   type ToBackground,
   type FromPage,
   type PageContext,
   type ToPage,
   type RecBoxState,
-  REC_BOX_KEY,
-  type View,
-  VIEWS_KEY,
 } from '@/lib/messages';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
+import { contextComment, recBox, views } from '@/lib/store';
+import type { View } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
 import { cropScreenshot, type ViewportRect } from './crop';
 import { RECORDING_ENABLED } from '@/lib/recorder';
@@ -94,7 +91,7 @@ export function Capture({
       if (r && tabId === r.tabId) {
         rec.current = undefined;
         r.recording.discard();
-        void browser.storage.session.remove(REC_BOX_KEY);
+        void recBox.removeValue();
         return setState({ step: 'idle' });
       }
       if (tabId !== composeTab.current) return;
@@ -115,10 +112,9 @@ export function Capture({
   // A recording left by a side panel that was closed meanwhile (its cleanup below never ran): the
   // toolkit would show it running forever. It ends, thrown away.
   useEffect(() => {
-    void browser.storage.session.get(REC_BOX_KEY).then((v) => {
-      const stale = v[REC_BOX_KEY] as RecBoxState | undefined;
+    void recBox.getValue().then((stale) => {
       if (!stale || rec.current) return;
-      void browser.storage.session.remove(REC_BOX_KEY);
+      void recBox.removeValue();
       void toPage(stale.tabId, { type: 'pinpoint:rec-box-end' }).catch(() => {});
       void endScreencast(stale.tabId);
     });
@@ -132,7 +128,7 @@ export function Capture({
       if (rec.current) {
         rec.current.recording.discard();
         void toPage(rec.current.tabId, { type: 'pinpoint:rec-box-end' }).catch(() => {});
-        void browser.storage.session.remove(REC_BOX_KEY);
+        void recBox.removeValue();
         rec.current = undefined;
       }
     },
@@ -187,23 +183,18 @@ export function Capture({
 
   useEffect(() => {
     const take = async () => {
-      const stored = await browser.storage.session.get(CONTEXT_COMMENT_KEY);
-      const request = stored[CONTEXT_COMMENT_KEY] as ContextCommentRequest | undefined;
+      const request = await contextComment.getValue();
       // Not for a session that isn't the one in progress (another window's panel takes it), nor
       // while a comment is being selected or written: that one would be lost.
       if (!request || pausedRef.current || stateRef.current.step !== 'idle') return;
       // Another window's request: its own panel takes it (MAS-249).
       if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
-      await browser.storage.session.remove(CONTEXT_COMMENT_KEY);
+      await contextComment.removeValue();
       // Same as Add comment: the reviewer selects first, the comment comes after.
       if (Date.now() - request.at < 15_000) void addComment(request.mode);
     };
     void take();
-    const onChanged = (changes: Record<string, unknown>) => {
-      if (CONTEXT_COMMENT_KEY in changes) void take();
-    };
-    browser.storage.session.onChanged.addListener(onChanged);
-    return () => browser.storage.session.onChanged.removeListener(onChanged);
+    return contextComment.watch(() => void take());
   }, [addComment]);
 
   function cancel() {
@@ -222,7 +213,7 @@ export function Capture({
         if (!r || sender.tab?.id !== r.tabId) return;
         if (m.cmd === 'save' || m.cmd === 'discard') {
           rec.current = undefined;
-          void browser.storage.session.remove(REC_BOX_KEY);
+          void recBox.removeValue();
           void toPage(r.tabId, { type: 'pinpoint:rec-box-end' }).catch(() => {});
           if (m.cmd === 'discard') {
             r.recording.discard();
@@ -247,7 +238,7 @@ export function Capture({
           r.recording.resume();
           r.state = { ...s, paused: false, at: Date.now() };
         }
-        void browser.storage.session.set({ [REC_BOX_KEY]: r.state });
+        void recBox.setValue(r.state);
         return;
       }
       // The background keeps the trail and the console; the comments list saves a resize and
@@ -309,12 +300,9 @@ export function Capture({
       if (m.type === 'pinpoint:select-cancelled') return setState({ step: 'idle' });
       const { id, windowId } = sender.tab;
       // The size the toolkit emulates on the tab, saved with the comment.
-      void browser.storage.session
-        .get(VIEWS_KEY)
-        .then(
-          (v) =>
-            (screen.current = (v[VIEWS_KEY] as Record<string, View> | undefined)?.[id]?.screen),
-        )
+      void views
+        .getValue()
+        .then((v) => (screen.current = v[id]?.screen))
         .catch(() => (screen.current = undefined));
       void (async () => {
         const failed = (e: unknown) => {
@@ -347,7 +335,7 @@ export function Capture({
               dataUrl,
               state,
             };
-            await browser.storage.session.set({ [REC_BOX_KEY]: state });
+            await recBox.setValue(state);
             void toPage(id, { type: 'pinpoint:rec-box', rect: m.rect }).catch(() => {});
             setState({ step: 'recording', context: m.context });
           } catch (e) {
