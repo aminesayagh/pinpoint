@@ -12,7 +12,7 @@ import {
   Tablet,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useFocusWithin, useHover, useMove } from 'react-aria';
+import { useFocusRing, useHover, useMove } from 'react-aria';
 import {
   Button,
   ListBox,
@@ -54,11 +54,7 @@ import { pageTitle } from '@/features/feedback/organize';
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
 const UI_KEY = 'pinpoint_toolkit_ui';
-type Layout = {
-  up: boolean;
-  avail?: number;
-  at?: { x: number; y: number; width: number; height: number };
-};
+type Layout = { up: boolean; avail?: number };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
@@ -69,9 +65,13 @@ type Tab = { id: number; windowId: number };
 const toBackground = (m: ToBackground) => browser.runtime.sendMessage(m);
 
 /** The side panel does the work: opened now, in the click (Chrome allows it only then). */
-function toPanel(tab: Tab | undefined, key: string, request: object) {
-  if (tab) void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-  void browser.storage.session.set({ [key]: { at: Date.now(), ...request } });
+/**
+ * Asks the side panel to act. It is opened first, within the press (Chrome allows it only during a
+ * user gesture); the request is written once it opens, never queued for a panel that won't come.
+ */
+async function toPanel(tab: Tab, key: string, request: object) {
+  await browser.sidePanel.open({ windowId: tab.windowId });
+  await browser.storage.session.set({ [key]: { at: Date.now(), ...request } });
 }
 
 async function inProgress() {
@@ -86,18 +86,20 @@ export function Toolkit() {
   const [view, setView] = useState<View>({});
   const [ui, setUi] = useState<Ui>({});
   const [hover, setHover] = useState(false);
-  const [focused, setFocused] = useState(false); // the keyboard focus inside the toolkit
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
   const [listOpen, setListOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   // The computer's own scheme, followed: it may switch at sunset while the page is open.
   const osDark = useMediaQuery('(prefers-color-scheme: dark)');
-  const [error, setError] = useState<string>();
+  const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
+  const [lostError, setLostError] = useState<string>(); // a view Chrome took away
+  const error = commandError ?? lostError;
   // From the page: where the list opens, and how wide the bar may be.
-  // From the page: where the list opens, how wide the bar may be, and while dragging (the frame
-  // then covers the window), where the bar's usual frame is in it.
+  // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<Layout>({ up: true });
+  // The keyboard focus inside keeps it open; a click's focus doesn't (the bar closes as usual).
+  const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
   const open = hover || focused || !!ui.pinned || listOpen || dragging;
   // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
   // Opened by the bar itself, not by the frame's transparent margin around it…
@@ -111,7 +113,6 @@ export function Toolkit() {
       closing.current = setTimeout(() => setHover(false), 300);
     },
   });
-  const { focusWithinProps } = useFocusWithin({ onFocusWithinChange: setFocused });
   // The list closes with the bar, unless the bar stays open (pinned, or the keyboard in it).
   if (listOpen && !hover && !focused && !ui.pinned) setListOpen(false);
   // Tooltips toward the middle of the window, where the frame makes room for them.
@@ -135,8 +136,7 @@ export function Toolkit() {
       void browser.storage.session.get([VIEWS_KEY, VIEW_LOST_KEY]).then((v) => {
         setView((v[VIEWS_KEY] as Record<string, View> | undefined)?.[tab.id] ?? {});
         // Chrome took the size or scheme away and it couldn't be put back: say why.
-        const lost = (v[VIEW_LOST_KEY] as Record<string, string> | undefined)?.[tab.id];
-        if (lost) setError(lost);
+        setLostError((v[VIEW_LOST_KEY] as Record<string, string> | undefined)?.[tab.id]);
       });
     read();
     const onChanged = (changes: Record<string, unknown>) =>
@@ -186,15 +186,23 @@ export function Toolkit() {
     void browser.storage.local.set({ [UI_KEY]: next });
   }
 
+  function panel(key: string, request: object) {
+    if (!tab) return; // the buttons wait for it
+    setError(undefined);
+    toPanel(tab, key, request).catch((e: Error) =>
+      setError(`Could not open the side panel: ${e.message}`),
+    );
+  }
   function capture(cursor: CaptureMode) {
     setListOpen(false);
-    toPanel(tab, CONTEXT_COMMENT_KEY, { mode: cursor } satisfies Omit<ContextCommentRequest, 'at'>);
+    panel(CONTEXT_COMMENT_KEY, { mode: cursor } satisfies Omit<ContextCommentRequest, 'at'>);
   }
 
   function show(next: View) {
     setError(undefined);
-    void toBackground({ type: 'pinpoint:view', view: next }).then((e: string | undefined) =>
-      setError(e && `Could not change the page: ${e}`),
+    void toBackground({ type: 'pinpoint:view', view: next }).then(
+      (e: string | undefined) => setError(e && `Could not change the page: ${e}`),
+      (e: Error) => setError(`Could not change the page: ${e.message}`),
     );
   }
   const screen = (s?: Screen) => show({ ...view, screen: s });
@@ -205,28 +213,42 @@ export function Toolkit() {
     show({ ...view, scheme: next === (osDark ? 'dark' : 'light') ? undefined : next });
   };
 
-  // The grip, with React Aria's useMove: the pointer, or the arrow keys once it has the focus.
-  // While it moves, the page spreads the frame over the window and keeps it still (useMove
-  // measures in the frame, which mustn't move under the pointer): the bar moves inside it.
-  const total = useRef({ x: 0, y: 0 });
-  const { moveProps } = useMove({
-    onMoveStart() {
-      total.current = { x: 0, y: 0 };
+  // The grip. The pointer: total distance from where the drag started, in screen pixels, since
+  // the frame moves with the bar (frame coordinates, as React Aria's useMove measures them, would
+  // shift under the pointer). Pointer capture keeps the events coming past the frame's edge.
+  const drag = useRef<{ id: number; x: number; y: number }>(undefined);
+  const pointer = {
+    onPointerDown(e: React.PointerEvent) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { id: e.pointerId, x: e.screenX, y: e.screenY };
       setDragging(true);
       toPage({ drag: 'start' });
     },
-    onMove(e) {
-      const step = e.pointerType === 'keyboard' ? (e.shiftKey ? 50 : 10) : 1;
-      total.current = {
-        x: total.current.x + e.deltaX * step,
-        y: total.current.y + e.deltaY * step,
-      };
-      toPage({ drag: { dx: total.current.x, dy: total.current.y } });
+    onPointerMove(e: React.PointerEvent) {
+      const d = drag.current;
+      if (d?.id === e.pointerId) toPage({ drag: { dx: e.screenX - d.x, dy: e.screenY - d.y } });
     },
-    onMoveEnd() {
+    // Up, cancelled or capture lost: ended once.
+    onLostPointerCapture() {
+      if (!drag.current) return;
+      drag.current = undefined;
       setDragging(false);
       toPage({ drag: 'end' });
     },
+  };
+  // The arrow keys, once the grip has the focus: React Aria's useMove (Shift for bigger steps).
+  const keys = useRef({ x: 0, y: 0 });
+  const { moveProps } = useMove({
+    onMoveStart() {
+      keys.current = { x: 0, y: 0 };
+      toPage({ drag: 'start' });
+    },
+    onMove(e) {
+      const step = e.shiftKey ? 50 : 10;
+      keys.current = { x: keys.current.x + e.deltaX * step, y: keys.current.y + e.deltaY * step };
+      toPage({ drag: { dx: keys.current.x, dy: keys.current.y } });
+    },
+    onMoveEnd: () => toPage({ drag: 'end' }),
   });
 
   // The list grows out of the bar, from its side.
@@ -249,7 +271,7 @@ export function Toolkit() {
               className="max-h-72 overflow-y-auto"
               onAction={(id) => {
                 setListOpen(false);
-                toPanel(tab, REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
+                panel(REVEAL_COMMENT_KEY, { id: String(id) } satisfies Omit<
                   RevealCommentRequest,
                   'at'
                 >);
@@ -279,17 +301,7 @@ export function Toolkit() {
     // The whole frame. The bar keeps its place in it, centered and on the side it is anchored to
     // (the window's edge it is nearer): the frame keeps its larger size while the bar shrinks, and
     // grows after the bar does, so a box at the frame's corner would jump.
-    <div
-      className={`flex justify-center ${layout.at ? 'fixed' : 'h-dvh w-full'} ${layout.up ? 'items-end' : 'items-start'}`}
-      style={
-        layout.at && {
-          left: layout.at.x,
-          top: layout.at.y,
-          width: layout.at.width,
-          height: layout.at.height,
-        }
-      }
-    >
+    <div className={`flex h-dvh w-full justify-center ${layout.up ? 'items-end' : 'items-start'}`}>
       <div
         ref={box}
         // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
@@ -315,19 +327,22 @@ export function Toolkit() {
           className="border border-default bg-surface"
           style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
-          <div {...barHover}>
+          <div {...barHover} className="flex items-center pl-1">
+            {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. Outside
+                  the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
+                  they move the bar. */}
+            <Hint label="Move the toolkit" plain placement={tip}>
+              <button
+                type="button"
+                aria-label="Move the toolkit"
+                className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
+                {...pointer}
+                onKeyDown={moveProps.onKeyDown}
+              >
+                <GripVertical size={16} />
+              </button>
+            </Hint>
             <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
-              {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. */}
-              <Hint label="Move the toolkit" plain placement={tip}>
-                <button
-                  type="button"
-                  aria-label="Move the toolkit"
-                  className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
-                  {...moveProps}
-                >
-                  <GripVertical size={16} />
-                </button>
-              </Hint>
               {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
               {!open && (
                 <motion.span
@@ -361,6 +376,7 @@ export function Toolkit() {
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Draw over what needs a change"
+                      isDisabled={!tab}
                       onPress={() => capture('area')}
                     >
                       <Crop size={16} />
@@ -373,6 +389,7 @@ export function Toolkit() {
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Select a page element"
+                      isDisabled={!tab}
                       onPress={() => capture('element')}
                     >
                       <SquareDashedMousePointer size={16} />

@@ -69,23 +69,15 @@ export function createToolkit() {
     );
     // Where it is drawn: what is kept once dropped, so it never stays outside the window.
     shown = { dx: left + size.width / 2 - w / 2, dy: h - top - size.barTop - size.barHeight };
-    // While dragging, the frame covers the window and stays still: the bar is drawn inside it, at
-    // `at` (React Aria's useMove measures the pointer in the frame, which mustn't move).
-    const at = dragFrom && { x: left, y: top, width: size.width, height: size.height };
-    Object.assign(
-      frame.style,
-      at
-        ? { left: '0px', top: '0px', width: `${w}px`, height: `${h}px` }
-        : {
-            left: `${left}px`,
-            top: `${top}px`,
-            width: `${size.width}px`,
-            height: `${size.height}px`,
-          },
-    );
+    Object.assign(frame.style, {
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${size.width}px`,
+      height: `${size.height}px`,
+    });
     // Its list opens above the bar in the lower half of the window, below it in the upper half.
     // On a phone-size page the bar wraps: it may be as wide as the window.
-    const layout = { up: top + size.barTop > h / 2, avail: w, at };
+    const layout = { up: top + size.barTop > h / 2, avail: w };
     if (JSON.stringify(layout) !== told) {
       told = JSON.stringify(layout);
       toFrame({ pinpointToolkit: layout });
@@ -95,9 +87,8 @@ export function createToolkit() {
   function fromFrame(data: unknown) {
     const m = data as FromFrame;
     if (m === 'on' || m === 'off') on = m === 'on';
-    else if ('size' in m) {
-      if (!dragFrom) size = m.size; // measured in the window-wide frame, it would be wrong
-    } else if (m.drag === 'start')
+    else if ('size' in m) size = m.size;
+    else if (m.drag === 'start')
       dragFrom = shown; // where it is drawn, kept inside the window
     else if (m.drag === 'end') {
       dragFrom = undefined;
