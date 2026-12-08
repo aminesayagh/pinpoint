@@ -18,6 +18,7 @@ import {
   ListBox,
   Separator,
   ToggleButton,
+  Header,
   ToggleButtonGroup,
   Toolbar,
   useMediaQuery,
@@ -47,13 +48,19 @@ import {
 } from '@/lib/messages';
 import { fromPage, toPage } from '@/lib/framePort';
 import { useLive } from '@/lib/useLive';
-import { pageTitle } from '@/features/feedback/organize';
+import { pageTitle, sizeLabel } from '@/features/feedback/organize';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
 // places it). Closed, it shows the grip and the comment count; hovering opens it, the pin keeps it
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
 const UI_KEY = 'pinpoint_toolkit_ui';
+/** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
+const SCREEN_NAME: Record<string, string> = {
+  Desktop: 'Laptop',
+  Tablet: 'Tablet',
+  Mobile: 'Phone',
+};
 type Layout = { up: boolean; avail?: number };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
@@ -251,6 +258,22 @@ export function Toolkit() {
     onMoveEnd: () => toPage({ drag: 'end' }),
   });
 
+  // The session's comments by the screen size they were made at, in the order sizes first appear.
+  const screens = [...Map.groupBy(comments, (c) => sizeLabel(c.metadata.viewport_width)).entries()];
+  const row = (c: (typeof comments)[number]) => (
+    <ListBox.Item
+      key={c.id}
+      id={c.id}
+      textValue={c.content.text}
+      className="flex-col items-start gap-0 rounded-lg py-1"
+    >
+      <span className="w-full truncate text-sm">
+        {c.sequence_number} · {c.content.text.split('\n')[0]}
+      </span>
+      <span className="w-full truncate text-xs text-muted">{pageTitle(c)}</span>
+    </ListBox.Item>
+  );
+
   // The list grows out of the bar, from its side.
   const list = (
     <AnimatePresence>
@@ -277,19 +300,18 @@ export function Toolkit() {
                 >);
               }}
             >
-              {comments.map((c) => (
-                <ListBox.Item
-                  key={c.id}
-                  id={c.id}
-                  textValue={c.content.text}
-                  className="flex-col items-start gap-0 rounded-lg py-1"
-                >
-                  <span className="w-full truncate text-sm">
-                    {c.sequence_number} · {c.content.text.split('\n')[0]}
-                  </span>
-                  <span className="w-full truncate text-xs text-muted">{pageTitle(c)}</span>
-                </ListBox.Item>
-              ))}
+              {/* Comments at more than one screen size: a section per size, so the reviewer knows
+                  which ones the page at its current size shows. One size only: no heading. */}
+              {screens.length > 1
+                ? screens.map(([size, items]) => (
+                    <ListBox.Section key={size} id={size}>
+                      <Header className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted">
+                        {SCREEN_NAME[size] ?? size}
+                      </Header>
+                      {items.map(row)}
+                    </ListBox.Section>
+                  ))
+                : comments.map(row)}
             </ListBox>
           )}
         </motion.div>

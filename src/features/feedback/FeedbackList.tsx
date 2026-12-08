@@ -68,6 +68,7 @@ function usePins(items: CommentView[], tab?: Tab) {
       selector: c.element!.selector,
       area: c.element!.area,
       size: { width: c.element!.width, height: c.element!.height },
+      screen: c.metadata.viewport_width,
       text: c.content.text.split('\n')[0],
       created_at: c.created_at,
       author,

@@ -5,6 +5,7 @@
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
 import type { Area, FromPage, Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
+import { sizeLabel } from '@/features/feedback/organize';
 import { connectFrame } from './connectFrame';
 import { addHandles, handleCss } from './resize';
 
@@ -340,10 +341,24 @@ export function createPins() {
   document.addEventListener('pointerdown', (e) => e.target !== layer && close(), true);
 
   /** Draws the pins; returns, for each, whether its element is on the page. */
+  // A comment made at one screen size (laptop, tablet, phone) shows its pin only at that size:
+  // the page is laid out differently at another. Drawn again when the size changes.
+  let all: Pin[] = [];
+  let shownAt = sizeLabel(innerWidth);
+  window.addEventListener('resize', () => {
+    if (sizeLabel(innerWidth) === shownAt) return;
+    shownAt = sizeLabel(innerWidth);
+    set(all);
+  });
+
   function set(list: Pin[]) {
+    all = list;
+    shownAt = sizeLabel(innerWidth);
     for (const { button } of pins) button.remove();
     pins = [];
     const found = list.map((pin) => {
+      // Another size: not drawn, and not lost either.
+      if (pin.screen && sizeLabel(pin.screen) !== shownAt) return true;
       const el = find(pin.selector);
       if (!el) return false;
       const button = document.createElement('button');

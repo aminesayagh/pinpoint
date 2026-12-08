@@ -40,6 +40,8 @@ export interface Pin {
   area?: Area;
   /** The element's size when the comment was made: `area` is in it (pins.ts scales it). */
   size?: { width: number; height: number };
+  /** The window's width when the comment was made: its pin shows only at that screen size. */
+  screen?: number;
   /** For the pill shown on hover (MAS-222): the first line of the comment, and when. */
   text?: string;
   created_at?: string;
