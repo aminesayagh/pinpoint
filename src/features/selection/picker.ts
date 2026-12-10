@@ -131,16 +131,12 @@ export function createPicker(send: (m: FromPage) => void) {
       areaBox.style.display = 'none';
       layer.classList.remove('dragging');
       if (!el) return;
-      // Where the cursor was, from the element's corner: it moves with the element on scroll.
-      const r = el.getBoundingClientRect();
-      lastPoint = { dx: e.clientX - r.left, dy: e.clientY - r.top };
       select(el, box);
     });
     window.addEventListener('keydown', onKey, true);
   }
 
   let lastSelected: Element | undefined;
-  let lastPoint: { dx: number; dy: number } | undefined;
   /** In the element's size when chosen (`lastSize`): scaled with the element as it resizes. */
   let lastArea: { dx: number; dy: number; width: number; height: number } | undefined;
   let lastSize: { width: number; height: number } | undefined;
@@ -197,12 +193,6 @@ export function createPicker(send: (m: FromPage) => void) {
 
   /** The element chosen last: where the comment box goes. */
   const selected = () => lastSelected;
-  /** Where the cursor was when it was chosen, now (the element may have scrolled). */
-  const point = () => {
-    if (!lastSelected?.isConnected || !lastPoint) return;
-    const r = lastSelected.getBoundingClientRect();
-    return { x: r.left + lastPoint.dx, y: r.top + lastPoint.dy };
-  };
 
   /** The captured rectangle, now: where the ring goes around it. */
   function area(): ViewportRect | undefined {
@@ -237,5 +227,5 @@ export function createPicker(send: (m: FromPage) => void) {
       height: Math.round(lastArea.height),
     };
 
-  return { start, stop, selected, point, area, resize, drawn };
+  return { start, stop, selected, area, resize, drawn };
 }

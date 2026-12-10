@@ -7,6 +7,7 @@ import type { Area, FromPage, Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
 import { sizeLabel } from '@/features/feedback/organize';
 import { connectFrame } from './connectFrame';
+import { placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
 
 const SIZE = 32;
@@ -267,20 +268,23 @@ export function createPins() {
     }
     if (over) placePill();
     if (open) {
-      const button = pins.find((p) => p.pin.id === open!.id)?.button;
-      if (!button || button.hidden) close();
+      const p = pins.find((x) => x.pin.id === open!.id);
+      const button = p?.button;
+      if (!p || !button || button.hidden) close();
       else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
       else {
+        // Beside the rectangle and its pin (pins of one rectangle step leftward, into it).
         const r = button.getBoundingClientRect();
-        const h = open.frame.offsetHeight - 2 * PAD;
-        // Right of the pin, left of it when there is no room, always inside the window.
-        const right = r.right + GAP;
-        const left =
-          right + CARD <= document.documentElement.clientWidth
-            ? right
-            : Math.max(GAP, r.left - GAP - CARD);
-        const top = Math.max(GAP, Math.min(r.top, innerHeight - h - GAP));
-        Object.assign(open.frame.style, { left: `${left - PAD}px`, top: `${top - PAD}px` });
+        const box = boxOf(p);
+        const left = Math.min(r.left, box.left);
+        const top = Math.min(r.top, box.top);
+        const around = new DOMRect(
+          left,
+          top,
+          Math.max(r.right, box.right) - left,
+          Math.max(r.bottom, box.bottom) - top,
+        );
+        void placeBeside(around, open.frame, { gap: GAP, pad: PAD });
       }
     }
     // ponytail: follows scrolling and layout changes every frame, like the comment box. Fine for

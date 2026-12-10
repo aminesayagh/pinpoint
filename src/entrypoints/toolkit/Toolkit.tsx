@@ -39,6 +39,7 @@ import {
 } from 'react';
 import { listComments, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
 import {
+  SHORTCUTS,
   type CaptureMode,
   type Screen,
   type FromPage,
@@ -288,6 +289,25 @@ export function Toolkit() {
         );
     });
   }
+  // MAS-265: each capture tool's keyboard shortcut. Alt+Shift+key always works (the page hears it
+  // when Chrome doesn't); one set at chrome://extensions/shortcuts shows too, read again each time
+  // the tools open.
+  const [shortcuts, setShortcuts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!open) return;
+    void browser.commands
+      .getAll()
+      .then((all) =>
+        setShortcuts(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
+      )
+      .catch(() => {});
+  }, [open]);
+  const keyOf = (command: string) => `Alt+Shift+${SHORTCUTS[command]!.key}`;
+  const withKey = (label: string, command: string) => {
+    const set = shortcuts[command];
+    const keys = set && set !== keyOf(command) ? `${keyOf(command)} or ${set}` : keyOf(command);
+    return `${label} · ${keys}`;
+  };
   function capture(cursor: CaptureMode) {
     setListOpen(false);
     void panel(contextComment, { mode: cursor });
@@ -659,39 +679,45 @@ export function Toolkit() {
                 >
                   {/* The ways to start a comment (UC-141, MAS-239): each starts the capture at once,
                       during which the bar is hidden; Esc leaves it. */}
-                  <Hint label="Draw over what needs a change" placement={tip}>
+                  <Hint
+                    label={withKey('Draw over what needs a change', 'draw-area')}
+                    placement={tip}
+                  >
                     <Button
                       isIconOnly
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Draw over what needs a change"
+                      aria-keyshortcuts={keyOf('draw-area')}
                       isDisabled={!tab}
                       onPress={() => capture('area')}
                     >
                       <Crop size={16} />
                     </Button>
                   </Hint>
-                  <Hint label="Select a page element" placement={tip}>
+                  <Hint label={withKey('Select a page element', 'select-element')} placement={tip}>
                     <Button
                       isIconOnly
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Select a page element"
+                      aria-keyshortcuts={keyOf('select-element')}
                       isDisabled={!tab}
                       onPress={() => capture('element')}
                     >
                       <SquareDashedMousePointer size={16} />
                     </Button>
                   </Hint>
-                  <Hint label="Record a box of the page" placement={tip}>
+                  <Hint label={withKey('Record a box of the page', 'record-box')} placement={tip}>
                     <Button
                       isIconOnly
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Record a box of the page"
+                      aria-keyshortcuts={keyOf('record-box')}
                       isDisabled={!tab}
                       onPress={() => capture('record')}
                     >
@@ -820,7 +846,7 @@ export function Toolkit() {
                   <Separator orientation="vertical" className="h-5" />
                   {/* Never disabled: a press while a comment is open says why it waits. */}
                   <Hint label="End the review, then send from the side panel" placement={tip}>
-                    <Button size="sm" variant="ghost" className="rounded-lg" onPress={done}>
+                    <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
                       Done
                     </Button>
                   </Hint>
@@ -853,13 +879,11 @@ const SCREEN_LABEL = { laptop: 'Desktop', tablet: 'Tablet', phone: 'Mobile' } as
 const Count = ({ n }: { n: number }) =>
   n > 0 ? <span className="text-xs tabular-nums">({n})</span> : null;
 
-/** HeroUI's chosen look in the board's black (its foreground), with the panel's small rounding. */
-const CHOSEN =
-  // `!`: a detached group gives its buttons HeroUI's pill rounding.
-  'rounded-lg! [--toggle-button-bg-selected:var(--foreground)] ' +
-  '[--toggle-button-bg-selected-hover:var(--foreground)] ' +
-  '[--toggle-button-bg-selected-pressed:var(--foreground)] ' +
-  '[--toggle-button-fg-selected:var(--background)]';
+/**
+ * HeroUI's ghost look as it is, chosen state included (the user's choice for the toolkit), with the
+ * panel's small rounding. `!`: a detached group gives its buttons HeroUI's pill rounding.
+ */
+const CHOSEN = 'rounded-lg!';
 
 /** A tool of the bar, with its tooltip: in a group (`id`), or on its own (`isSelected`). */
 function Tool({

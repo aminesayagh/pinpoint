@@ -4,6 +4,7 @@
 // for their own field (ChatGPT does) cannot take it. This script draws the ring and places the frame.
 
 import { connectFrame } from './connectFrame';
+import { placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
 
 const WIDTH = 360; // room for the emoji picker under the field
@@ -21,13 +22,11 @@ export function createComposer() {
   const FOCUS_EVENTS = ['blur', 'focusout'] as const;
 
   /**
-   * `point`: where the cursor was when the element was chosen. The box opens there, so it is on
-   * screen even for a tall element; without it, next to the element. `resize`: the ring's corners
+   * The box opens beside the element, never over it (placeBeside). `resize`: the ring's corners
    * resize the captured rectangle (`move` while dragging, `end` once released).
    */
   function open(
     target: () => DOMRect,
-    point?: () => { x: number; y: number } | undefined,
     resize?: { move: (r: DOMRect) => void; end: (r: DOMRect) => void },
   ) {
     close();
@@ -83,7 +82,6 @@ export function createComposer() {
     });
     for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
 
-    // Below the cursor (or the element), above it when there is no room, always inside the window.
     let full = false;
     let size = 44 + 2 * PAD;
     const place = () => {
@@ -101,25 +99,9 @@ export function createComposer() {
         width: `${r.width + 6}px`,
         height: `${r.height + 6}px`,
       });
-      const h = box.offsetHeight - 2 * PAD;
-      const p = point?.();
-      // The cursor, kept inside the window: the element may reach past it.
-      const at = p && {
-        x: Math.min(Math.max(p.x, 0), document.documentElement.clientWidth),
-        y: Math.min(Math.max(p.y, 0), innerHeight),
-      };
-      const below = (at ? at.y : r.bottom) + GAP;
-      const above = (at ? at.y : r.top) - GAP - h;
-      const fitsBelow = below + h <= innerHeight;
-      const top = fitsBelow ? below : above >= 0 ? above : Math.max(GAP, innerHeight - h - GAP);
-      box.classList.toggle('above', !fitsBelow && above >= 0);
-      // The box's pin (on its left) next to the cursor.
-      const x = at ? at.x - 12 : r.left;
-      const left = Math.max(
-        GAP,
-        Math.min(Math.max(GAP, x), document.documentElement.clientWidth - WIDTH - GAP),
-      );
-      Object.assign(box.style, { top: `${top - PAD}px`, left: `${left - PAD}px` });
+      void placeBeside(r, box, { gap: GAP, pad: PAD }).then((at) => {
+        if (!full) box.classList.toggle('above', at.startsWith('top'));
+      });
       frame = requestAnimationFrame(place); // follows scrolling and layout changes
     };
 

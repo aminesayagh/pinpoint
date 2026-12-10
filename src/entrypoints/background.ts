@@ -19,7 +19,14 @@ import {
   LOG_LEVEL,
   SESSION_STATUS,
 } from '@/lib/db';
-import type { FromPage, FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
+import {
+  SHORTCUTS,
+  type CaptureMode,
+  type FromPage,
+  type FromRecorder,
+  type RecorderState,
+  type ToRecorder,
+} from '@/lib/messages';
 import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
@@ -44,7 +51,8 @@ const syncMenu = async () => {
 type TabLike = { id?: number; windowId: number; url?: string };
 
 /**
- * Right-click › Pinpoint, and Alt+Shift+S: open the panel (only allowed right now, in the gesture).
+ * Right-click › Pinpoint, and the capture shortcuts (SHORTCUTS): open the panel (only allowed right
+ * now, in the gesture).
  * With a session in progress, it then starts selecting: a comment always starts with the
  * reviewer's own selection. Without one, it starts a session, as Start session does; the panel
  * opens on it. The site is allowed in the same gesture: without it, neither a session nor a
@@ -52,7 +60,7 @@ type TabLike = { id?: number; windowId: number; url?: string };
  * Pinpoint's list. The request is left in session storage, where the panel finds it even when
  * it is only opening now.
  */
-function commentOrStart(tab: TabLike) {
+function commentOrStart(tab: TabLike, mode?: CaptureMode) {
   void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
   const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;
   // First, while the click still lets Chrome show its prompt (no prompt once all sites are
@@ -74,10 +82,12 @@ function commentOrStart(tab: TabLike) {
     .then(() => inProgress())
     .then(async (yes) => {
       if (yes) {
-        return contextComment.setValue({ at: Date.now(), windowId: tab.windowId });
+        return contextComment.setValue({ at: Date.now(), windowId: tab.windowId, mode });
       }
       // As Start session in the panel: Linear is needed only to send.
       await createSession({ metadata: environment() });
+      // A shortcut asked for a tool: it starts once the panel shows the new session.
+      if (mode) await contextComment.setValue({ at: Date.now(), windowId: tab.windowId, mode });
     });
 }
 
@@ -222,8 +232,13 @@ export default defineBackground(() => {
     commentOrStart(tab as TabLike);
   });
 
-  // Alt+Shift+S: the same as the right-click menu.
+  // The capture shortcuts: as the right-click menu, with their tool. From Chrome when it gave
+  // the extension the key, from the page otherwise (SHORTCUTS).
   browser.commands.onCommand.addListener((command, tab) => {
-    if (command === 'select-element' && tab?.windowId) commentOrStart(tab);
+    const mode = SHORTCUTS[command]?.mode;
+    if (mode && tab?.windowId) commentOrStart(tab, mode);
+  });
+  browser.runtime.onMessage.addListener((m: FromPage, sender) => {
+    if (m.type === 'pinpoint:shortcut' && sender.tab?.windowId) commentOrStart(sender.tab, m.mode);
   });
 });
