@@ -31,6 +31,33 @@ export const revealComment = storage.defineItem<RevealCommentRequest>(
 );
 /** A session to show, asked from the toolkit's Done: the panel takes it. */
 export const openSession = storage.defineItem<OpenSessionRequest>('session:pinpoint_open_session');
+/**
+ * By window id: a comment being written or a box recorded on the page, from that window's side
+ * panel. The session can't end or be left meanwhile, or it would be lost (Done in the toolkit,
+ * Review done and Back in the panel). Never left behind: a panel that opens clears its window's
+ * mark, and the background clears it when the panel closes (see `PANEL_PORT`).
+ */
+export const captureBusy = storage.defineItem<Record<string, boolean>>(
+  'session:pinpoint_capture_busy',
+  { fallback: {} },
+);
+export const BUSY_MESSAGE = 'Finish the comment or recording on the page first.';
+
+/** The side panel's connection to the background, named with its window: `panel:12`. */
+export const PANEL_PORT = 'panel:';
+
+export async function setCaptureBusy(windowId: number, busy: boolean) {
+  const all = await captureBusy.getValue();
+  if (!!all[windowId] !== busy) await captureBusy.setValue({ ...all, [windowId]: busy });
+}
+
+/** In the side panel: its own window's mark. */
+export function useCaptureBusy() {
+  const all = useStored(captureBusy);
+  const [windowId, setWindowId] = useState<number>();
+  useEffect(() => void browser.windows.getCurrent().then((w) => setWindowId(w.id)), []);
+  return windowId !== undefined && !!all?.[windowId];
+}
 /** Sites the reviewer allowed, as match patterns (`http://localhost/*`). See lib/sites.ts. */
 export const allowedSites = storage.defineItem<string[]>('local:allowed_sites', { fallback: [] });
 /** The toolkit's place on the page: from the window's bottom center to the bar's. */

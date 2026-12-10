@@ -13,7 +13,7 @@ import {
   type RecBoxState,
 } from '@/lib/messages';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
-import { contextComment, recBox, views } from '@/lib/store';
+import { contextComment, recBox, setCaptureBusy, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import type { View } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
@@ -83,6 +83,20 @@ export function Capture({
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  // While a comment is written or a box recorded, the session can't end: it would be lost.
+  // Marked for this panel's window only: another window's panel doesn't clear it.
+  const busy = state.step === 'commenting' || state.step === 'recording';
+  const [windowId, setWindowId] = useState<number>();
+  useEffect(() => void browser.windows.getCurrent().then((w) => setWindowId(w.id)), []);
+  useEffect(() => {
+    if (windowId !== undefined) void setCaptureBusy(windowId, busy).catch(() => {});
+  }, [busy, windowId]);
+  useEffect(
+    () => () => {
+      if (windowId !== undefined) void setCaptureBusy(windowId, false).catch(() => {});
+    },
+    [windowId],
+  );
 
   useEffect(() => {
     const gone = (tabId: number) => {

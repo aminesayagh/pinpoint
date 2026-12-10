@@ -1,5 +1,5 @@
-import { Check, GripVertical, ListFilter } from 'lucide-react';
-import { Reorder, useDragControls } from 'motion/react';
+import { Check, ChevronDown, GripVertical, ListFilter } from 'lucide-react';
+import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
 import { Card, Checkbox, Dropdown, Header, Label, Separator } from '@heroui/react';
@@ -439,6 +439,7 @@ function Row({
   const controls = useDragControls();
   const draft = c.status === 'draft';
   const [open, setOpen] = useState<'view' | 'edit'>();
+  const [error, setError] = useState('');
   const box = check && draft && (
     <RowCheck
       on={check.on}
@@ -454,76 +455,106 @@ function Row({
   return (
     <Reorder.Item
       value={c.id}
+      // Its place moves; the card below animates its own height (opening, closing).
+      layout="position"
       dragListener={false}
       dragControls={controls}
       onDragEnd={onDropped}
       className="group/row list-none"
     >
-      <Card className={`gap-1.5 rounded-lg p-2 ${open ? '' : 'hover:bg-default/40'}`}>
-        {open ? (
-          <CommentItem
-            key={open}
-            comment={c}
-            startEditing={open === 'edit'}
-            onClose={() => setOpen(undefined)}
-            onShow={onShow}
-            lead={box || undefined}
-          />
-        ) : (
-          <>
-            <div className="flex items-center gap-2">
-              {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
-              <span className="grid w-8 flex-none place-items-center">
-                {box || (
-                  <span className={movable ? 'group-hover/row:hidden' : ''}>
-                    <Lead comment={c} />
-                  </span>
+      <MotionCard
+        layout
+        transition={RESIZE}
+        // In style, so Motion keeps the corners round while the height changes.
+        style={{ borderRadius: 8 }}
+        className={`p-2 ${open ? '' : 'hover:bg-default/40'}`}
+      >
+        {/* Only moved, never stretched, while the card changes height. */}
+        <motion.div layout="position" transition={RESIZE} className="flex flex-col gap-0.5">
+          {open ? (
+            <CommentItem
+              key={open}
+              comment={c}
+              startEditing={open === 'edit'}
+              onClose={() => setOpen(undefined)}
+              onShow={onShow}
+              lead={box || undefined}
+            />
+          ) : (
+            <>
+              <div className="flex items-center gap-2">
+                {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
+                <span className="grid w-8 flex-none place-items-center">
+                  {box || (
+                    <span className={movable ? 'group-hover/row:hidden' : ''}>
+                      <Lead comment={c} />
+                    </span>
+                  )}
+                  {movable && (
+                    // No tooltip: the grab cursor says it (the user's choice).
+                    <button
+                      type="button"
+                      aria-label={`Reorder comment ${c.sequence_number}`}
+                      className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
+                      onPointerDown={(e) => controls.start(e)}
+                    >
+                      <GripVertical size={16} />
+                    </button>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                  aria-label={`Open comment ${c.sequence_number}: ${title}`}
+                  onClick={() => setOpen('view')}
+                >
+                  <Avatar name={user?.name} url={user?.avatar_url} size={24} />
+                  <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+                  <span className="flex-none text-xs text-muted">{time}</span>
+                </button>
+                {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
+                <IconButton label="Open the comment" onPress={() => setOpen('view')}>
+                  <ChevronDown size={16} />
+                </IconButton>
+                {draft && (
+                  <CommentMenu
+                    id={c.id}
+                    onShow={onShow}
+                    onEdit={() => setOpen('edit')}
+                    onError={setError}
+                  />
                 )}
-                {movable && (
-                  // No tooltip: the grab cursor says it (the user's choice).
-                  <button
-                    type="button"
-                    aria-label={`Reorder comment ${c.sequence_number}`}
-                    className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
-                    onPointerDown={(e) => controls.start(e)}
-                  >
-                    <GripVertical size={16} />
-                  </button>
-                )}
-              </span>
+              </div>
               <button
                 type="button"
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-                aria-label={`Open comment ${c.sequence_number}: ${title}`}
+                tabIndex={-1}
+                className={`cursor-pointer truncate pl-[72px] text-left ${draft ? '' : 'text-muted'}`}
                 onClick={() => setOpen('view')}
               >
-                <Avatar name={user?.name} url={user?.avatar_url} size={24} />
-                <span className="truncate font-medium">{user?.name ?? 'You'}</span>
-                <span className="flex-none text-xs text-muted">{time}</span>
+                {title}
               </button>
-              {draft && <CommentMenu id={c.id} onShow={onShow} onEdit={() => setOpen('edit')} />}
-            </div>
-            <button
-              type="button"
-              tabIndex={-1}
-              className={`cursor-pointer truncate pl-10 text-left ${draft ? '' : 'text-muted'}`}
-              onClick={() => setOpen('view')}
-            >
-              {title}
-            </button>
-            <div className="flex items-center gap-2 pl-10">
-              {/* Its own button: it opens the screenshot full size. */}
-              <SavedThumbnail commentId={c.id} alt={`Screenshot of comment ${c.sequence_number}`} />
-              {detail && <span className="truncate text-xs text-muted">{detail}</span>}
-            </div>
-            {c.status === 'unconfirmed' && (
-              <span className="pl-10 text-xs">
-                <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
-              </span>
-            )}
-          </>
-        )}
-      </Card>
+              <div className="mt-1 flex items-center gap-2 pl-[72px]">
+                {/* Its own button: it opens the screenshot full size. */}
+                <SavedThumbnail
+                  commentId={c.id}
+                  alt={`Screenshot of comment ${c.sequence_number}`}
+                />
+                {detail && <span className="truncate text-xs text-muted">{detail}</span>}
+              </div>
+              {c.status === 'unconfirmed' && (
+                <span className="pl-[72px] text-xs">
+                  <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
+                </span>
+              )}
+              {error && (
+                <p role="alert" className="pl-[72px] text-xs text-danger">
+                  {error}
+                </p>
+              )}
+            </>
+          )}
+        </motion.div>
+      </MotionCard>
     </Reorder.Item>
   );
 }
@@ -563,6 +594,10 @@ function RowCheck({
     </span>
   );
 }
+
+/** HeroUI's card, as a Motion element: it animates its height when a row opens or closes. */
+const MotionCard = motion.create(Card);
+const RESIZE = { duration: 0.18, ease: [0.2, 0.8, 0.2, 1] as const };
 
 const Tag = ({ children, warning }: { children: string; warning?: boolean }) => (
   <span className={`rounded bg-default/40 px-1.5 py-0.5 ${warning ? 'text-warning' : ''}`}>

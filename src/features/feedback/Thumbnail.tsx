@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { MediaViewer } from '@/components/MediaViewer';
 import { getMedia, MEDIA_TYPE } from '@/lib/db';
 
-/** 40px screenshot preview; a click shows it full size over the panel (click or Esc closes). */
+/** 48px screenshot preview, the size of the open comment's images; a click shows it full size over the panel (click or Esc closes). */
 export function Thumbnail({ image, alt }: { image: Blob; alt: string }) {
   const url = useMemo(() => URL.createObjectURL(image), [image]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
@@ -12,7 +12,7 @@ export function Thumbnail({ image, alt }: { image: Blob; alt: string }) {
     <>
       <button
         type="button"
-        className="size-10 shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-default bg-default/30"
+        className="size-12 shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-default bg-default/30"
         aria-label={`${alt}: open full screen`}
         onClick={() => setOpen(true)}
       >
@@ -41,6 +41,6 @@ export function SavedThumbnail({ commentId, alt }: { commentId: string; alt: str
   return image ? (
     <Thumbnail image={image} alt={alt} />
   ) : (
-    <span className="size-10 shrink-0 rounded-lg bg-default/30" />
+    <span className="size-12 shrink-0 rounded-lg bg-default/30" />
   );
 }

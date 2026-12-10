@@ -118,14 +118,17 @@ function Group({
                     <Dropdown.Popover>
                       <Dropdown.Menu
                         onAction={() =>
-                          confirm.press(s.id) &&
-                          // A recording of it stops first; its video is then dropped with it.
-                          void stopRecording(s.id)
-                            .then(() => deleteSession(s.id))
-                            .then(
-                              () => setError(undefined),
-                              (e: Error) => setError(`Could not delete: ${e.message}`),
-                            )
+                          confirm.press(
+                            s.id,
+                            () =>
+                              // A recording of it stops first; its video is then dropped with it.
+                              void stopRecording(s.id)
+                                .then(() => deleteSession(s.id))
+                                .then(
+                                  () => setError(undefined),
+                                  (e: Error) => setError(`Could not delete: ${e.message}`),
+                                ),
+                          )
                         }
                       >
                         <Dropdown.Item

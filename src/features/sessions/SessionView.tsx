@@ -4,6 +4,7 @@ import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { SESSION_STATUS, getSession, listComments, setSessionStatus } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
+import { BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendScreen } from '@/features/linear/SendScreen';
 import { Capture } from '@/features/selection/Capture';
@@ -24,6 +25,11 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const [actions, setActions] = useState<HTMLElement | null>(null);
   // After the comments' filter, where + shows.
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
+  // Leaving would close the comment box on the page and lose what is written there.
+  const busy = useCaptureBusy();
+  const back = () => (busy ? setError(BUSY_MESSAGE) : onBack());
+  // The comment or recording is finished: why Back waited no longer holds.
+  if (!busy && error === BUSY_MESSAGE) setError(undefined);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.error && session.value === undefined && items.value !== undefined;
@@ -82,7 +88,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
           )
         }
         subtitle={ended && s.ended_at && `Ended ${ago(s.ended_at)}`}
-        onBack={onBack}
+        onBack={back}
         action={
           ended ? (
             // MAS-253: back in progress; another session in progress is paused.

@@ -1,14 +1,35 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Delete in a ⋯ menu: the first press asks ("Delete" becomes "Are you sure?"), the next one
- * deletes. The menu stays open in between, so a quick confirming press counts; only a
- * double-click on "Delete" (two presses within 250 ms) counts once. Closing the menu cancels.
- * One per list: each menu is named by its owner's id.
+ * deletes. The menu stays open in between. A double or triple click on "Delete" only asks: a
+ * click that the browser counts as the second (or third) of a series, by the system's
+ * double-click time, never confirms; nor does a key held down. The confirm is a click after that
+ * time, or a new key press. Closing the menu cancels. One per list: each menu is named by its
+ * owner's id.
  */
 export function useConfirmDelete() {
   const [open, setOpen] = useState<string>(); // the menu shown
-  const [asked, setAsked] = useState<{ id: string; at: number }>();
+  const [asked, setAsked] = useState<string>();
+  // Whether the click being handled repeats the one before. React Aria runs the item's action in
+  // its click handler (a key press clicks it too, with a count of 0); these listeners, on the
+  // document's capture phase, run before it.
+  const repeat = useRef(false);
+  const held = useRef(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => void (held.current = e.repeat);
+    const up = () => void (held.current = false);
+    const click = (e: MouseEvent) =>
+      void (repeat.current = e.detail > 1 || (e.detail === 0 && held.current));
+    document.addEventListener('keydown', key, true);
+    document.addEventListener('keyup', up, true);
+    document.addEventListener('click', click, true);
+    return () => {
+      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('keyup', up, true);
+      document.removeEventListener('click', click, true);
+    };
+  }, []);
   return {
     /** For the Dropdown: open or closed from here. */
     menu: (id: string, onOpenChange?: (open: boolean) => void) => ({
@@ -19,17 +40,14 @@ export function useConfirmDelete() {
         onOpenChange?.(o);
       },
     }),
-    label: (id: string) => (asked?.id === id ? 'Are you sure?' : 'Delete'),
-    /** The Delete item pressed: true when this press deletes (the menu then closes). */
-    press(id: string) {
-      if (asked?.id !== id) {
-        setAsked({ id, at: Date.now() });
-        return false;
-      }
-      if (Date.now() - asked.at < 250) return false; // the same double-click
+    label: (id: string) => (asked === id ? 'Are you sure?' : 'Delete'),
+    /** The Delete item pressed: the first press asks; the next one closes the menu and deletes. */
+    press(id: string, onDelete: () => void) {
+      if (asked !== id) return setAsked(id);
+      if (repeat.current) return; // a double or triple click, or a key held down
       setOpen(undefined);
       setAsked(undefined);
-      return true;
+      onDelete();
     },
   };
 }
