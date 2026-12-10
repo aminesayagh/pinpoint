@@ -113,7 +113,6 @@ export default defineContentScript({
             const a = picker.area()!;
             return new DOMRect(a.x, a.y, a.width, a.height);
           },
-          picker.point,
           m.fixed
             ? undefined
             : {
