@@ -18,12 +18,15 @@ export function useConfirmDelete() {
   const held = useRef(false);
   useEffect(() => {
     const key = (e: KeyboardEvent) => void (held.current = e.repeat);
+    const up = () => void (held.current = false);
     const click = (e: MouseEvent) =>
       void (repeat.current = e.detail > 1 || (e.detail === 0 && held.current));
     document.addEventListener('keydown', key, true);
+    document.addEventListener('keyup', up, true);
     document.addEventListener('click', click, true);
     return () => {
       document.removeEventListener('keydown', key, true);
+      document.removeEventListener('keyup', up, true);
       document.removeEventListener('click', click, true);
     };
   }, []);

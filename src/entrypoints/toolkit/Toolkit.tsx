@@ -108,6 +108,8 @@ async function toPanel<T extends { at: number }>(
   await item.setValue({ ...request, at: Date.now() } as T);
 }
 
+const STARTING = 'Pinpoint is still starting on this page. Try again in a moment.';
+
 async function inProgress() {
   const s = (await listSessions()).find((x) => x.status === SESSION_STATUS.in_progress);
   return { session: s, comments: s ? await listComments(s.id) : [] };
@@ -141,6 +143,8 @@ export function Toolkit() {
   const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
   // The comment or recording is finished: why Done waited no longer holds.
   if (!marked && commandError === BUSY_MESSAGE) setError(undefined);
+  // Its tab is known now: Done no longer waits for it.
+  if (tab && commandError === STARTING) setError(undefined);
   // Chrome took the size or scheme away and it couldn't be put back: say why.
   const lost = useStored(viewsLost);
   const lostError = tab && lost?.[tab.id];
@@ -261,7 +265,11 @@ export function Toolkit() {
     const s = live?.session;
     if (!s) return;
     // Its window unknown, so is its mark: a comment may be open there.
-    if (!tab) return setError('Pinpoint is still starting on this page. Try again in a moment.');
+    if (!tab) {
+      // Asked when the toolkit loaded; that may have failed (the background restarting): again.
+      void toBackground('whoami').then(setTab, () => {});
+      return setError(STARTING);
+    }
     // Synchronous, so the panel opens within the press. The mark is never stale (captureBusy).
     if (marked) return setError(BUSY_MESSAGE);
     setListOpen(false);
