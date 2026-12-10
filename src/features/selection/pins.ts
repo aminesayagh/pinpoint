@@ -267,19 +267,32 @@ export function createPins() {
     }
     if (over) placePill();
     if (open) {
-      const button = pins.find((p) => p.pin.id === open!.id)?.button;
-      if (!button || button.hidden) close();
+      const p = pins.find((x) => x.pin.id === open!.id);
+      const button = p?.button;
+      if (!p || !button || button.hidden) close();
       else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
       else {
         const r = button.getBoundingClientRect();
         const h = open.frame.offsetHeight - 2 * PAD;
-        // Right of the pin, left of it when there is no room, always inside the window.
-        const right = r.right + GAP;
-        const left =
-          right + CARD <= document.documentElement.clientWidth
-            ? right
-            : Math.max(GAP, r.left - GAP - CARD);
-        const top = Math.max(GAP, Math.min(r.top, innerHeight - h - GAP));
+        const width = document.documentElement.clientWidth;
+        // MAS-264: never over its own rectangle, which shows what the comment is about. Right of
+        // the pin (on the rectangle's corner), else left of the rectangle, else under it, else
+        // above it; over it only when none fits (a rectangle as big as the window).
+        const box = boxOf(p);
+        const atPin = Math.max(GAP, Math.min(r.top, innerHeight - h - GAP));
+        const across = Math.max(GAP, Math.min(box.left, width - CARD - GAP));
+        const spots = [
+          { left: r.right + GAP, top: atPin },
+          { left: box.left - GAP - CARD, top: atPin },
+          { left: across, top: box.bottom + GAP },
+          { left: across, top: box.top - GAP - h },
+        ];
+        const fits = (q: { left: number; top: number }) =>
+          q.left >= GAP && q.left + CARD <= width && q.top >= GAP && q.top + h <= innerHeight;
+        const { left, top } = spots.find(fits) ?? {
+          left: Math.max(GAP, Math.min(r.right + GAP, width - CARD - GAP)),
+          top: atPin,
+        };
         Object.assign(open.frame.style, { left: `${left - PAD}px`, top: `${top - PAD}px` });
       }
     }
