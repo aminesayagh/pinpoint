@@ -142,11 +142,17 @@ export default defineBackground(() => {
     })();
   });
 
-  // A side panel closed while a comment was open on the page: its window's mark goes (captureBusy).
+  // The window marks (captureBusy), written here only, one after another: two writes at once
+  // would each keep the other's old value.
+  let marks = Promise.resolve();
+  const mark = (windowId: number, busy: boolean) =>
+    (marks = marks.then(() => setCaptureBusy(windowId, busy)).catch(() => {}));
+  inBackground('setBusy', ({ data }) => void mark(data.windowId, data.busy));
+  // A side panel closed while a comment was open on the page: its window's mark goes.
   browser.runtime.onConnect.addListener((port) => {
     if (!port.name.startsWith(PANEL_PORT)) return;
     const windowId = Number(port.name.slice(PANEL_PORT.length));
-    port.onDisconnect.addListener(() => void setCaptureBusy(windowId, false).catch(() => {}));
+    port.onDisconnect.addListener(() => void mark(windowId, false));
   });
 
   // Clicking the toolbar icon opens the side panel.

@@ -48,7 +48,8 @@ export function SessionFooter({
   const [error, setError] = useState<string>();
   const unsure = items.filter((i) => i.status === 'unconfirmed').length;
   // A comment being written on the page would be lost: it is saved or thrown away first.
-  const busy = useCaptureBusy();
+  // In any window: ending the session would close a comment written in another one too.
+  const busy = useCaptureBusy().anywhere;
 
   if (session.status !== SESSION_STATUS.ended)
     return (

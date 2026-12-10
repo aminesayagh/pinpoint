@@ -76,6 +76,8 @@ export type FromPage =
   /** `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). */
   | { type: 'pinpoint:compose-save'; text: string; images?: string[] }
   | { type: 'pinpoint:compose-cancel' }
+  /** The comment box now holds text or images, or no longer does (MAS-259). */
+  | { type: 'pinpoint:compose-written'; written: boolean }
   /** One step of the interaction trail (UC-108), kept by the background. */
   | { type: 'pinpoint:step'; page: PageState; step?: Step }
   /** `at`: set by the content script, never by the page (its clock may be faked). */

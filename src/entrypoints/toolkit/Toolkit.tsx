@@ -49,6 +49,7 @@ import { fromPage, toPage } from '@/lib/framePort';
 import { toBackground } from '@/lib/background';
 import { useLive } from '@/lib/useLive';
 import {
+  anyBusy,
   BUSY_MESSAGE,
   captureBusy,
   contextComment,
@@ -123,9 +124,9 @@ export function Toolkit() {
   const allViews = useStored(views);
   const view: View = (tab && allViews?.[tab.id]) || {};
   const ui = useStored(toolkitUi) ?? {};
-  // A comment being written or a box recorded in this window: Done waits, or it would be lost.
-  const busyMarks = useStored(captureBusy);
-  const marked = !!(tab && busyMarks?.[tab.windowId]);
+  // A comment being written or a box recorded, in any window (the session is shared by all, and
+  // the tab may have moved): Done waits, or it would be lost.
+  const marked = anyBusy(useStored(captureBusy));
   const [hover, setHover] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
@@ -250,11 +251,12 @@ export function Toolkit() {
     item: WxtStorageItem<T | null, Record<string, unknown>>,
     request: Omit<T, 'at' | 'windowId'>,
   ) {
-    if (!tab) return; // the buttons wait for it
+    if (!tab) return Promise.resolve(false); // the buttons wait for it
     setError(undefined);
-    // With its window: only that window's side panel takes it (MAS-249).
-    toPanel(item, { ...request, windowId: tab.windowId } as Omit<T, 'at'>).catch((e: Error) =>
-      setError(`Could not open the side panel: ${e.message}`),
+    // With its window: only that window's side panel takes it (MAS-249). True once it took it.
+    return toPanel(item, { ...request, windowId: tab.windowId } as Omit<T, 'at'>).then(
+      () => true,
+      (e: Error) => (setError(`Could not open the side panel: ${e.message}`), false),
     );
   }
   /**
@@ -264,7 +266,7 @@ export function Toolkit() {
   function done() {
     const s = live?.session;
     if (!s) return;
-    // Its window unknown, so is its mark: a comment may be open there.
+    // Its window unknown, the panel can't be opened there.
     if (!tab) {
       // Asked when the toolkit loaded; that may have failed (the background restarting): again.
       void toBackground('whoami').then(setTab, () => {});
@@ -273,14 +275,17 @@ export function Toolkit() {
     // Synchronous, so the panel opens within the press. The mark is never stale (captureBusy).
     if (marked) return setError(BUSY_MESSAGE);
     setListOpen(false);
-    panel(openSession, { id: s.id });
-    void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
-      setError(`Could not end the session: ${e.message}`),
-    );
+    // Ended once the panel shows it (MAS-259): a panel that can't open leaves it in progress.
+    void panel(openSession, { id: s.id }).then((opened) => {
+      if (opened)
+        void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
+          setError(`Could not end the session: ${e.message}`),
+        );
+    });
   }
   function capture(cursor: CaptureMode) {
     setListOpen(false);
-    panel(contextComment, { mode: cursor });
+    void panel(contextComment, { mode: cursor });
   }
 
   /** Resolves once the page shows the change; false if it failed (the error is shown). */

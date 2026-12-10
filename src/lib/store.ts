@@ -35,7 +35,8 @@ export const openSession = storage.defineItem<OpenSessionRequest>('session:pinpo
  * By window id: a comment being written or a box recorded on the page, from that window's side
  * panel. The session can't end or be left meanwhile, or it would be lost (Done in the toolkit,
  * Review done and Back in the panel). Never left behind: a panel that opens clears its window's
- * mark, and the background clears it when the panel closes (see `PANEL_PORT`).
+ * mark, and the background clears it when the panel closes (see `PANEL_PORT`). Only the background
+ * writes it, one write after another (`setBusy`): two writers would overwrite each other.
  */
 export const captureBusy = storage.defineItem<Record<string, boolean>>(
   'session:pinpoint_capture_busy',
@@ -46,17 +47,25 @@ export const BUSY_MESSAGE = 'Finish the comment or recording on the page first.'
 /** The side panel's connection to the background, named with its window: `panel:12`. */
 export const PANEL_PORT = 'panel:';
 
+/** Whether a comment is being written, or a box recorded, in any window. */
+export const anyBusy = (all: Record<string, boolean> | undefined) =>
+  Object.values(all ?? {}).some(Boolean);
+
+/** The write itself: in the background only, through its queue (see `captureBusy`). */
 export async function setCaptureBusy(windowId: number, busy: boolean) {
   const all = await captureBusy.getValue();
   if (!!all[windowId] !== busy) await captureBusy.setValue({ ...all, [windowId]: busy });
 }
 
-/** In the side panel: its own window's mark. */
+/**
+ * In the side panel. `here`: its own window's mark, for leaving the session (Back). `anywhere`:
+ * any window's, for ending it (Review done), since the session in progress is shared by all.
+ */
 export function useCaptureBusy() {
   const all = useStored(captureBusy);
   const [windowId, setWindowId] = useState<number>();
   useEffect(() => void browser.windows.getCurrent().then((w) => setWindowId(w.id)), []);
-  return windowId !== undefined && !!all?.[windowId];
+  return { here: windowId !== undefined && !!all?.[windowId], anywhere: anyBusy(all) };
 }
 /** Sites the reviewer allowed, as match patterns (`http://localhost/*`). See lib/sites.ts. */
 export const allowedSites = storage.defineItem<string[]>('local:allowed_sites', { fallback: [] });
