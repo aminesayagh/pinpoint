@@ -16,6 +16,8 @@ interface ToBackground {
    * error message, or nothing.
    */
   openPanel(): string | undefined;
+  /** Marks a window busy or not (captureBusy): the background writes the mark, one at a time. */
+  setBusy(mark: { windowId: number; busy: boolean }): void;
 }
 
 export const { sendMessage: toBackground, onMessage: inBackground } =

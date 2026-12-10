@@ -15,7 +15,7 @@ import {
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
 import { useLive } from '@/lib/useLive';
-import { BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
+import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { finishSession } from '@/features/linear/submit';
 import { stopRecording } from '@/features/selection/useRecording';
 import { getIssues, getTeamOptions, issueFilter, type BoardIssue } from '@/features/linear/api';
@@ -48,12 +48,13 @@ export function SessionFooter({
   const [error, setError] = useState<string>();
   const unsure = items.filter((i) => i.status === 'unconfirmed').length;
   // A comment being written on the page would be lost: it is saved or thrown away first.
-  const busy = useCaptureBusy();
+  // In any window: ending the session would close a comment written in another one too.
+  const { here, anywhere: busy } = useCaptureBusy();
 
   if (session.status !== SESSION_STATUS.ended)
     return (
       <footer className={BAR}>
-        {busy && <p className="text-muted">{BUSY_MESSAGE}</p>}
+        {busy && <p className="text-muted">{here ? BUSY_MESSAGE : BUSY_ELSEWHERE}</p>}
         <Button className="w-full" isDisabled={busy} onPress={onReviewDone}>
           Review done
         </Button>
@@ -123,7 +124,7 @@ function AttachTrail({
   return (
     <div className="flex flex-col gap-1">
       <p className="text-muted">
-        {error ?? "The trail and recordings couldn't be attached to the parent issue."}
+        {error ?? "The trail and recordings aren't attached to the parent issue."}
       </p>
       <Button
         className="w-full"
@@ -131,7 +132,7 @@ function AttachTrail({
         isDisabled={!connected || state === 'busy'}
         onPress={retry}
       >
-        Attach them again
+        {error ? 'Attach them again' : 'Attach them'}
       </Button>
     </div>
   );

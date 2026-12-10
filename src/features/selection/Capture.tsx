@@ -13,7 +13,7 @@ import {
   type RecBoxState,
 } from '@/lib/messages';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
-import { contextComment, recBox, setCaptureBusy, views } from '@/lib/store';
+import { contextComment, recBox, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import type { View } from '@/lib/messages';
 import { reachPage } from '@/lib/sites';
@@ -28,7 +28,17 @@ type State =
   | { step: 'selecting'; mode: CaptureMode }
   /** MAS-239: the box is being recorded; Save opens the comment box on it. */
   | { step: 'recording'; context: PageContext }
-  | { step: 'commenting'; context: PageContext; shot?: Shot };
+  /**
+   * `written`: the box holds text or images; `recorded`: a recording waits in it. Only then would
+   * ending the session lose something (MAS-259).
+   */
+  | {
+      step: 'commenting';
+      context: PageContext;
+      shot?: Shot;
+      written?: boolean;
+      recorded?: boolean;
+    };
 
 type Shot = Awaited<ReturnType<typeof cropShot>>;
 
@@ -83,17 +93,21 @@ export function Capture({
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
-  // While a comment is written or a box recorded, the session can't end: it would be lost.
+  // While a comment is written or a box recorded, the session can't end: it would be lost. An
+  // empty box loses nothing: it doesn't count, unless it holds a recording.
   // Marked for this panel's window only: another window's panel doesn't clear it.
-  const busy = state.step === 'commenting' || state.step === 'recording';
+  const busy =
+    state.step === 'recording' ||
+    (state.step === 'commenting' && (!!state.written || !!state.recorded));
   const [windowId, setWindowId] = useState<number>();
   useEffect(() => void browser.windows.getCurrent().then((w) => setWindowId(w.id)), []);
   useEffect(() => {
-    if (windowId !== undefined) void setCaptureBusy(windowId, busy).catch(() => {});
+    if (windowId !== undefined) void toBackground('setBusy', { windowId, busy }).catch(() => {});
   }, [busy, windowId]);
   useEffect(
     () => () => {
-      if (windowId !== undefined) void setCaptureBusy(windowId, false).catch(() => {});
+      if (windowId !== undefined)
+        void toBackground('setBusy', { windowId, busy: false }).catch(() => {});
     },
     [windowId],
   );
@@ -264,6 +278,16 @@ export function Capture({
         m.type === 'pinpoint:here'
       )
         return;
+      // Text or images written, or all removed: whether ending would lose something.
+      if (m.type === 'pinpoint:compose-written') {
+        if (sender.tab?.id !== composeTab.current) return;
+        // Through stateRef too, at once: a resize read from it right after keeps this.
+        const s = stateRef.current;
+        if (s.step !== 'commenting') return;
+        const next = { ...s, written: m.written };
+        stateRef.current = next;
+        return setState(next);
+      }
       // Resized while writing: saved with this rectangle, and its screenshot cut again from the
       // one taken at capture (where the element stood then, plus the new offsets).
       if (m.type === 'pinpoint:compose-area') {
@@ -272,7 +296,7 @@ export function Capture({
         const el = s.context.element;
         if (!el) return;
         const context = { ...s.context, element: { ...el, area: m.area } };
-        const next = { step: 'commenting' as const, context };
+        const next = { ...s, context, shot: undefined };
         stateRef.current = next;
         setState(next);
         if (rawShot.current) {
@@ -382,7 +406,7 @@ export function Capture({
         ? cropShot(dataUrl, rect, context.viewport_width).catch(failed)
         : Promise.resolve(undefined);
       shotPromise.current = shot;
-      setState({ step: 'commenting', context });
+      setState({ step: 'commenting', context, recorded: !!video.current });
       const done = await shot;
       setState((s) =>
         s.step === 'commenting' && s.context === context ? { ...s, shot: done } : s,

@@ -9,10 +9,10 @@ const SAFE_ATTRS = /^(id|class|role|type|name|href|src|alt|title|placeholder|for
 /**
  * A short CSS selector that finds the element again (@medv/finder): ids, classes and stable
  * attributes when they are unique, positions only where needed, so the pin survives small page
- * changes. Only harmless attributes: the selector goes into the Linear issue. A tight budget, as
- * the trail asks for one on every click; past it, finder falls back to a positional path.
+ * changes. Only harmless attributes: the selector goes into the Linear issue. `budget` (ms): past
+ * it, a positional path. The trail asks on every click and passes a small one (MAS-259).
  */
-export function selectorFor(el: Element) {
+export function selectorFor(el: Element, budget = 200) {
   try {
     return finder(el, {
       // Generated names (css-1x2y3z, a hash, digits) change with each build: never used.
@@ -21,7 +21,7 @@ export function selectorFor(el: Element) {
       attr: (name, value) =>
         /^(name|role|type|aria-label|data-testid|data-test|data-cy)$/.test(name) &&
         value.length < 60,
-      timeoutMs: 200,
+      timeoutMs: budget,
       maxNumberOfPathChecks: 2000,
     });
   } catch {

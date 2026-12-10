@@ -26,7 +26,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   // After the comments' filter, where + shows.
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
   // Leaving would close the comment box on the page and lose what is written there.
-  const busy = useCaptureBusy();
+  const busy = useCaptureBusy().here; // leaving only closes this window's comment box
   const back = () => (busy ? setError(BUSY_MESSAGE) : onBack());
   // The comment or recording is finished: why Back waited no longer holds.
   if (!busy && error === BUSY_MESSAGE) setError(undefined);

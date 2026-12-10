@@ -32,6 +32,13 @@ export function Composer() {
   const imgs = useImageInput(); // UC-49: images pasted, dropped or picked, above the text
   const [error, setError] = useState<string>();
   const sending = useRef(false); // a second Enter while the images are read saves nothing twice
+  // The side panel keeps the session open only while something is written (MAS-259).
+  const written = !!text.trim() || imgs.images.length > 0;
+  useEffect(() => {
+    void browser.runtime
+      .sendMessage({ type: 'pinpoint:compose-written', written } satisfies FromPage)
+      .catch(() => {});
+  }, [written]);
 
   // The emoji dropdown floats past the body: measure after each change, not only on resizes.
   useLayoutEffect(report);
@@ -66,7 +73,7 @@ export function Composer() {
   };
   /** UC-78: cancelling asks first once something is written; nothing to lose, nothing to ask. */
   const cancel = () =>
-    text || imgs.images.length
+    written
       ? setConfirming(true)
       : void send({ type: 'pinpoint:compose-cancel' });
 

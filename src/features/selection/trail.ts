@@ -1,6 +1,9 @@
 import type { PageState } from '@/lib/db';
 import { selectorFor } from './context.ts';
 
+/** ms for a click's selector: a click on a large page must not wait (past it, a path). */
+const TRAIL_BUDGET = 20;
+
 /**
  * One step of Chrome DevTools Recorder's format, so the trail can be replayed there (UC-108). The
  * background adds the viewport and navigate steps from the page state sent with each one.
@@ -34,7 +37,7 @@ export function recordTrail(send: (page: PageState, step?: Step) => void) {
       const r = e.target.getBoundingClientRect();
       send(page(), {
         type: 'click',
-        selectors: [[selectorFor(e.target)]],
+        selectors: [[selectorFor(e.target, TRAIL_BUDGET)]],
         offsetX: Math.round(e.clientX - r.left),
         offsetY: Math.round(e.clientY - r.top),
       });
@@ -55,7 +58,7 @@ export function recordTrail(send: (page: PageState, step?: Step) => void) {
       // A secret field still shows it was filled: replay leaves it empty, to fill by hand.
       send(page(), {
         type: 'change',
-        selectors: [[selectorFor(el)]],
+        selectors: [[selectorFor(el, TRAIL_BUDGET)]],
         value: isSecret(el) ? '' : el.value,
       });
     },
