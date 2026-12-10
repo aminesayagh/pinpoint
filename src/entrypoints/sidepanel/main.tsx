@@ -12,8 +12,19 @@ import { PANEL_PORT, setCaptureBusy } from '@/lib/store';
 void browser.windows.getCurrent().then(({ id }) => {
   if (id === undefined) return;
   void setCaptureBusy(id, false).catch(() => {});
-  const connect = () =>
-    browser.runtime.connect({ name: PANEL_PORT + id }).onDisconnect.addListener(connect);
+  let at = 0;
+  const connect = () => {
+    // Dropped right away (the background failed to start): wait a second, no tight loop.
+    const wait = Date.now() - at < 1000 ? 1000 : 0;
+    setTimeout(() => {
+      at = Date.now();
+      try {
+        browser.runtime.connect({ name: PANEL_PORT + id }).onDisconnect.addListener(connect);
+      } catch {
+        // The extension was reloaded: this panel goes with it.
+      }
+    }, wait);
+  };
   connect();
 });
 

@@ -260,6 +260,8 @@ export function Toolkit() {
   function done() {
     const s = live?.session;
     if (!s) return;
+    // Its window unknown, so is its mark: a comment may be open there.
+    if (!tab) return setError('Pinpoint is still starting on this page. Try again in a moment.');
     // Synchronous, so the panel opens within the press. The mark is never stale (captureBusy).
     if (marked) return setError(BUSY_MESSAGE);
     setListOpen(false);
