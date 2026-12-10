@@ -124,7 +124,7 @@ function AttachTrail({
   return (
     <div className="flex flex-col gap-1">
       <p className="text-muted">
-        {error ?? "The trail and recordings couldn't be attached to the parent issue."}
+        {error ?? "The trail and recordings aren't attached to the parent issue yet."}
       </p>
       <Button
         className="w-full"
@@ -132,7 +132,7 @@ function AttachTrail({
         isDisabled={!connected || state === 'busy'}
         onPress={retry}
       >
-        Attach them again
+        {error ? 'Attach them again' : 'Attach them'}
       </Button>
     </div>
   );

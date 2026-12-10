@@ -1,7 +1,7 @@
 // A comment opened in place in the side panel's list (board: comment-item, MAS-255). Its page may
 // be gone by now: everything shows here, without it. The header (its pin's number, the picture,
-// the name, the time, ⋯), the whole text, the screenshot the whole width, the pasted images, the
-// answers, then the reply row. A click on the picture closes it. A sent comment is read-only, with
+// the name, the time, ⋯), the whole text, the screenshot and the pasted images as small squares,
+// the answers, then the reply row. A click on the picture closes it. A sent comment is read-only, with
 // a link to its issue.
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
