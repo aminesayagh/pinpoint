@@ -18,8 +18,9 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const items = useLive(() => listComments(id), id);
   const s = session.value;
   const [error, setError] = useState<string>();
-  // MAS-254: the comments checked in the ended session, then the ones being sent.
-  const [checked, setChecked] = useState<Set<string>>(() => new Set());
+  // MAS-254: the comments checked in the ended session, then the ones being sent. MAS-266: all
+  // unsent ones start checked, so the ones unchecked are kept (a new one comes in checked).
+  const [unchecked, setUnchecked] = useState<Set<string>>(() => new Set());
   const [sending, setSending] = useState<string[]>();
   // The header's right side, where the session's actions show (header.session).
   const [actions, setActions] = useState<HTMLElement | null>(null);
@@ -71,13 +72,16 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         items={items.value}
         ids={sending}
         onBack={() => setSending(undefined)}
-        onDone={() => (setSending(undefined), setChecked(new Set()))}
+        onDone={() => (setSending(undefined), setUnchecked(new Set()))}
       />
     );
 
   // Only unsent comments can be checked: a sent one leaves the checks.
   const drafts = new Set(items.value?.filter((c) => c.status === 'draft').map((c) => c.id));
-  const toSend = [...checked].filter((c) => drafts.has(c));
+  const checked = new Set([...drafts].filter((c) => !unchecked.has(c)));
+  const toSend = [...checked];
+  const setChecked = (next: Set<string>) =>
+    setUnchecked(new Set([...drafts].filter((c) => !next.has(c))));
 
   return (
     <div className="flex flex-1 flex-col gap-4">
