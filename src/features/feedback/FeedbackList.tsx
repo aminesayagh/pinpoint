@@ -439,6 +439,7 @@ function Row({
   const controls = useDragControls();
   const draft = c.status === 'draft';
   const [open, setOpen] = useState<'view' | 'edit'>();
+  const [error, setError] = useState('');
   const box = check && draft && (
     <RowCheck
       on={check.on}
@@ -515,7 +516,14 @@ function Row({
                 <IconButton label="Open the comment" onPress={() => setOpen('view')}>
                   <ChevronDown size={16} />
                 </IconButton>
-                {draft && <CommentMenu id={c.id} onShow={onShow} onEdit={() => setOpen('edit')} />}
+                {draft && (
+                  <CommentMenu
+                    id={c.id}
+                    onShow={onShow}
+                    onEdit={() => setOpen('edit')}
+                    onError={setError}
+                  />
+                )}
               </div>
               <button
                 type="button"
@@ -537,6 +545,11 @@ function Row({
                 <span className="pl-[72px] text-xs">
                   <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
                 </span>
+              )}
+              {error && (
+                <p role="alert" className="pl-[72px] text-xs text-danger">
+                  {error}
+                </p>
               )}
             </>
           )}
