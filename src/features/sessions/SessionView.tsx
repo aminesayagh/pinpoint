@@ -28,6 +28,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   // Leaving would close the comment box on the page and lose what is written there.
   const busy = useCaptureBusy();
   const back = () => (busy ? setError(BUSY_MESSAGE) : onBack());
+  // The comment or recording is finished: why Back waited no longer holds.
+  if (!busy && error === BUSY_MESSAGE) setError(undefined);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.error && session.value === undefined && items.value !== undefined;

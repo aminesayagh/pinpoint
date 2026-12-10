@@ -89,11 +89,11 @@ export function Capture({
   const [windowId, setWindowId] = useState<number>();
   useEffect(() => void browser.windows.getCurrent().then((w) => setWindowId(w.id)), []);
   useEffect(() => {
-    if (windowId !== undefined) void setCaptureBusy(windowId, busy);
+    if (windowId !== undefined) void setCaptureBusy(windowId, busy).catch(() => {});
   }, [busy, windowId]);
   useEffect(
     () => () => {
-      if (windowId !== undefined) void setCaptureBusy(windowId, false);
+      if (windowId !== undefined) void setCaptureBusy(windowId, false).catch(() => {});
     },
     [windowId],
   );

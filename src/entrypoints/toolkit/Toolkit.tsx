@@ -139,6 +139,8 @@ export function Toolkit() {
   const listButton = useRef<HTMLSpanElement>(null);
   const [dragging, setDragging] = useState(false);
   const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
+  // The comment or recording is finished: why Done waited no longer holds.
+  if (!marked && commandError === BUSY_MESSAGE) setError(undefined);
   // Chrome took the size or scheme away and it couldn't be put back: say why.
   const lost = useStored(viewsLost);
   const lostError = tab && lost?.[tab.id];
@@ -257,7 +259,7 @@ export function Toolkit() {
    */
   function done() {
     const s = live?.session;
-    if (!s || !tab) return;
+    if (!s) return;
     // Synchronous, so the panel opens within the press. The mark is never stale (captureBusy).
     if (marked) return setError(BUSY_MESSAGE);
     setListOpen(false);
