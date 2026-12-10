@@ -19,7 +19,13 @@ import {
   LOG_LEVEL,
   SESSION_STATUS,
 } from '@/lib/db';
-import type { FromPage, FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
+import type {
+  CaptureMode,
+  FromPage,
+  FromRecorder,
+  RecorderState,
+  ToRecorder,
+} from '@/lib/messages';
 import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 
@@ -52,7 +58,15 @@ type TabLike = { id?: number; windowId: number; url?: string };
  * Pinpoint's list. The request is left in session storage, where the panel finds it even when
  * it is only opening now.
  */
-function commentOrStart(tab: TabLike) {
+/** The keyboard shortcuts (wxt.config.ts): the capture tool each one starts. */
+const COMMAND_MODE: Record<string, CaptureMode> = {
+  'draw-area': 'area',
+  'select-element': 'element',
+  'record-box': 'record',
+};
+
+/** `mode`: the capture tool to start (a shortcut's); none, the default (draw). */
+function commentOrStart(tab: TabLike, mode?: CaptureMode) {
   void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
   const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;
   // First, while the click still lets Chrome show its prompt (no prompt once all sites are
@@ -74,7 +88,7 @@ function commentOrStart(tab: TabLike) {
     .then(() => inProgress())
     .then(async (yes) => {
       if (yes) {
-        return contextComment.setValue({ at: Date.now(), windowId: tab.windowId });
+        return contextComment.setValue({ at: Date.now(), windowId: tab.windowId, mode });
       }
       // As Start session in the panel: Linear is needed only to send.
       await createSession({ metadata: environment() });
@@ -224,6 +238,7 @@ export default defineBackground(() => {
 
   // Alt+Shift+S: the same as the right-click menu.
   browser.commands.onCommand.addListener((command, tab) => {
-    if (command === 'select-element' && tab?.windowId) commentOrStart(tab);
+    const mode = COMMAND_MODE[command];
+    if (mode && tab?.windowId) commentOrStart(tab, mode);
   });
 });

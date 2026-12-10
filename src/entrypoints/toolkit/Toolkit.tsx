@@ -288,6 +288,19 @@ export function Toolkit() {
         );
     });
   }
+  // MAS-265: each capture tool's keyboard shortcut, as Chrome has it now (changed at
+  // chrome://extensions/shortcuts, or none when another extension took the key).
+  const [shortcuts, setShortcuts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    void browser.commands
+      .getAll()
+      .then((all) =>
+        setShortcuts(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
+      )
+      .catch(() => {});
+  }, []);
+  const withKey = (label: string, command: string) =>
+    shortcuts[command] ? `${label} · ${shortcuts[command]}` : label;
   function capture(cursor: CaptureMode) {
     setListOpen(false);
     void panel(contextComment, { mode: cursor });
@@ -659,39 +672,45 @@ export function Toolkit() {
                 >
                   {/* The ways to start a comment (UC-141, MAS-239): each starts the capture at once,
                       during which the bar is hidden; Esc leaves it. */}
-                  <Hint label="Draw over what needs a change" placement={tip}>
+                  <Hint
+                    label={withKey('Draw over what needs a change', 'draw-area')}
+                    placement={tip}
+                  >
                     <Button
                       isIconOnly
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Draw over what needs a change"
+                      aria-keyshortcuts={shortcuts['draw-area'] || undefined}
                       isDisabled={!tab}
                       onPress={() => capture('area')}
                     >
                       <Crop size={16} />
                     </Button>
                   </Hint>
-                  <Hint label="Select a page element" placement={tip}>
+                  <Hint label={withKey('Select a page element', 'select-element')} placement={tip}>
                     <Button
                       isIconOnly
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Select a page element"
+                      aria-keyshortcuts={shortcuts['select-element'] || undefined}
                       isDisabled={!tab}
                       onPress={() => capture('element')}
                     >
                       <SquareDashedMousePointer size={16} />
                     </Button>
                   </Hint>
-                  <Hint label="Record a box of the page" placement={tip}>
+                  <Hint label={withKey('Record a box of the page', 'record-box')} placement={tip}>
                     <Button
                       isIconOnly
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Record a box of the page"
+                      aria-keyshortcuts={shortcuts['record-box'] || undefined}
                       isDisabled={!tab}
                       onPress={() => capture('record')}
                     >

@@ -52,10 +52,19 @@ export default defineConfig({
         // The cost, accepted (2026-12-08): an allowed site that knows Pinpoint's id can detect it.
       },
     ],
+    // MAS-265: one per capture tool of the toolkit (Chrome suggests four keys at most).
     commands: {
+      'draw-area': {
+        suggested_key: { default: 'Alt+Shift+D' },
+        description: 'Draw over what needs a change',
+      },
       'select-element': {
         suggested_key: { default: 'Alt+Shift+S' },
-        description: 'Select an element to comment on',
+        description: 'Select a page element',
+      },
+      'record-box': {
+        suggested_key: { default: 'Alt+Shift+R' },
+        description: 'Record a box of the page',
       },
     },
   },
