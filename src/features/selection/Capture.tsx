@@ -214,10 +214,13 @@ export function Capture({
       const request = await contextComment.getValue();
       // Not for a session that isn't the one in progress (another window's panel takes it), nor
       // while a comment is being selected or written: that one would be lost.
-      if (!request || pausedRef.current || stateRef.current.step !== 'idle') return;
+      if (!request || pausedRef.current) return;
       // Another window's request: its own panel takes it (MAS-249).
       if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
       await contextComment.removeValue();
+      // Asked while one is being selected, recorded or written: dropped, not kept to start
+      // later when nobody expects it.
+      if (stateRef.current.step !== 'idle') return;
       // Same as Add comment: the reviewer selects first, the comment comes after.
       if (Date.now() - request.at < 15_000) void addComment(request.mode);
     };

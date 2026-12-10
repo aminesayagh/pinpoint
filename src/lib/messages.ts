@@ -76,6 +76,8 @@ export type FromPage =
   /** `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). */
   | { type: 'pinpoint:compose-save'; text: string; images?: string[] }
   | { type: 'pinpoint:compose-cancel' }
+  /** A capture tool's shortcut, pressed on the page (SHORTCUTS). */
+  | { type: 'pinpoint:shortcut'; mode: CaptureMode }
   /** The comment box now holds text or images, or no longer does (MAS-259). */
   | { type: 'pinpoint:compose-written'; written: boolean }
   /** One step of the interaction trail (UC-108), kept by the background. */
@@ -128,6 +130,18 @@ export interface ContextCommentRequest {
 }
 /** `record` (MAS-239): a box is drawn, then what happens in it is recorded. */
 export type CaptureMode = 'area' | 'element' | 'record';
+
+/**
+ * MAS-265: the capture tools' keyboard shortcuts, Alt+Shift+key, by Chrome command name
+ * (wxt.config.ts). The reviewed page hears them too: Chrome doesn't always give an extension its
+ * keys (an unpacked one reloaded, or a key another extension took). When it does, Chrome takes the
+ * key first and the page never sees it, so they never run twice.
+ */
+export const SHORTCUTS: Record<string, { mode: CaptureMode; key: string }> = {
+  'draw-area': { mode: 'area', key: 'D' },
+  'select-element': { mode: 'element', key: 'S' },
+  'record-box': { mode: 'record', key: 'R' },
+};
 
 export interface RecBoxState {
   tabId: number;

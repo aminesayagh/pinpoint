@@ -39,6 +39,7 @@ import {
 } from 'react';
 import { listComments, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
 import {
+  SHORTCUTS,
   type CaptureMode,
   type Screen,
   type FromPage,
@@ -288,19 +289,25 @@ export function Toolkit() {
         );
     });
   }
-  // MAS-265: each capture tool's keyboard shortcut, as Chrome has it now (changed at
-  // chrome://extensions/shortcuts, or none when another extension took the key).
+  // MAS-265: each capture tool's keyboard shortcut. Alt+Shift+key always works (the page hears it
+  // when Chrome doesn't); one set at chrome://extensions/shortcuts shows too, read again each time
+  // the tools open.
   const [shortcuts, setShortcuts] = useState<Record<string, string>>({});
   useEffect(() => {
+    if (!open) return;
     void browser.commands
       .getAll()
       .then((all) =>
         setShortcuts(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
       )
       .catch(() => {});
-  }, []);
-  const withKey = (label: string, command: string) =>
-    shortcuts[command] ? `${label} · ${shortcuts[command]}` : label;
+  }, [open]);
+  const keyOf = (command: string) => `Alt+Shift+${SHORTCUTS[command]!.key}`;
+  const withKey = (label: string, command: string) => {
+    const set = shortcuts[command];
+    const keys = set && set !== keyOf(command) ? `${keyOf(command)} or ${set}` : keyOf(command);
+    return `${label} · ${keys}`;
+  };
   function capture(cursor: CaptureMode) {
     setListOpen(false);
     void panel(contextComment, { mode: cursor });
@@ -682,7 +689,7 @@ export function Toolkit() {
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Draw over what needs a change"
-                      aria-keyshortcuts={shortcuts['draw-area'] || undefined}
+                      aria-keyshortcuts={keyOf('draw-area')}
                       isDisabled={!tab}
                       onPress={() => capture('area')}
                     >
@@ -696,7 +703,7 @@ export function Toolkit() {
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Select a page element"
-                      aria-keyshortcuts={shortcuts['select-element'] || undefined}
+                      aria-keyshortcuts={keyOf('select-element')}
                       isDisabled={!tab}
                       onPress={() => capture('element')}
                     >
@@ -710,7 +717,7 @@ export function Toolkit() {
                       variant="ghost"
                       className="rounded-lg"
                       aria-label="Record a box of the page"
-                      aria-keyshortcuts={shortcuts['record-box'] || undefined}
+                      aria-keyshortcuts={keyOf('record-box')}
                       isDisabled={!tab}
                       onPress={() => capture('record')}
                     >

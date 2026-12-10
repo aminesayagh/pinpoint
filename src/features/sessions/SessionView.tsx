@@ -72,7 +72,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         items={items.value}
         ids={sending}
         onBack={() => setSending(undefined)}
-        onDone={() => (setSending(undefined), setUnchecked(new Set()))}
+        // What was left unchecked stays so: the sent ones leave the drafts by themselves.
+        onDone={() => setSending(undefined)}
       />
     );
 

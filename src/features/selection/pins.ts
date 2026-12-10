@@ -275,24 +275,31 @@ export function createPins() {
         const r = button.getBoundingClientRect();
         const h = open.frame.offsetHeight - 2 * PAD;
         const width = document.documentElement.clientWidth;
+        const height = document.documentElement.clientHeight; // without the scrollbar
         // MAS-264: never over its own rectangle, which shows what the comment is about. Right of
-        // the pin (on the rectangle's corner), else left of the rectangle, else under it, else
-        // above it; over it only when none fits (a rectangle as big as the window).
+        // the pin and the rectangle (pins of one rectangle step leftward, into it), else left of
+        // the rectangle, else under it, else above it. A card taller than the window still goes
+        // beside it; over it only when nothing fits (a rectangle as big as the window).
         const box = boxOf(p);
-        const atPin = Math.max(GAP, Math.min(r.top, innerHeight - h - GAP));
+        const atPin = Math.max(GAP, Math.min(r.top, height - h - GAP));
         const across = Math.max(GAP, Math.min(box.left, width - CARD - GAP));
-        const spots = [
-          { left: r.right + GAP, top: atPin },
+        const beside = [
+          { left: Math.max(r.right, box.right) + GAP, top: atPin },
           { left: box.left - GAP - CARD, top: atPin },
+        ];
+        const spots = [
+          ...beside,
           { left: across, top: box.bottom + GAP },
           { left: across, top: box.top - GAP - h },
         ];
+        const wide = (q: { left: number }) => q.left >= GAP && q.left + CARD <= width;
         const fits = (q: { left: number; top: number }) =>
-          q.left >= GAP && q.left + CARD <= width && q.top >= GAP && q.top + h <= innerHeight;
-        const { left, top } = spots.find(fits) ?? {
-          left: Math.max(GAP, Math.min(r.right + GAP, width - CARD - GAP)),
-          top: atPin,
-        };
+          wide(q) && q.top >= GAP && q.top + h <= height;
+        const { left, top } = spots.find(fits) ??
+          beside.find(wide) ?? {
+            left: Math.max(GAP, Math.min(r.right + GAP, width - CARD - GAP)),
+            top: atPin,
+          };
         Object.assign(open.frame.style, { left: `${left - PAD}px`, top: `${top - PAD}px` });
       }
     }

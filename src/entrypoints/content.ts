@@ -8,6 +8,7 @@ import {
   CONSOLE_EVENT,
   CONSOLE_READY,
   readConsoleEntry,
+  SHORTCUTS,
   type FromPage,
   type ToPage,
 } from '@/lib/messages';
@@ -32,6 +33,7 @@ export default defineContentScript({
       alive = false;
       document.removeEventListener(CONSOLE_EVENT, onConsole);
       document.removeEventListener('pointerdown', check, true);
+      document.removeEventListener('keydown', onShortcut, true);
       picker.stop();
       composer.close();
       toolkit.remove();
@@ -52,6 +54,17 @@ export default defineContentScript({
     };
     // Before a click reaches a pin, which would open its card from the extension.
     document.addEventListener('pointerdown', check, true);
+    // MAS-265: the capture tools' shortcuts (SHORTCUTS), when Chrome left them to the page. By the
+    // key's place (KeyD), the same letter on QWERTY and AZERTY.
+    const onShortcut = (e: KeyboardEvent) => {
+      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      const tool = Object.values(SHORTCUTS).find((s) => e.code === `Key${s.key}`);
+      if (!tool) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toExtension({ type: 'pinpoint:shortcut', mode: tool.mode });
+    };
+    document.addEventListener('keydown', onShortcut, true);
 
     const send = (m: FromPage) => {
       if (m.type === 'pinpoint:select-cancelled') {
