@@ -348,8 +348,12 @@ export function Toolkit() {
     onMoveEnd: () => toPage({ drag: 'end' }),
   });
 
-  // The session's comments by the screen size they were made at, in the order sizes first appear.
-  const screens = [...Map.groupBy(comments, (c) => screenOf(c.metadata)).entries()];
+  // The session's comments by the toolkit size they were made at (none chosen: laptop), in the
+  // order sizes first appear. Not the window's width: the counts match the size buttons (MAS-259).
+  const toolkitSize = (c: (typeof comments)[number]) => c.metadata.screen ?? 'laptop';
+  const screens = [
+    ...Map.groupBy(comments, (c) => SCREEN_LABEL[toolkitSize(c)]).entries(),
+  ];
   const row = (c: (typeof comments)[number]) => (
     <ListBox.Item
       key={c.id}
@@ -367,7 +371,7 @@ export function Toolkit() {
   // The list grows out of the bar, from its side.
   // The comments made at each screen size, shown after its button when there are some.
   const perScreen = (key: Screen | 'laptop') =>
-    comments.filter((c) => screenOf(c.metadata) === SCREEN_LABEL[key]).length;
+    comments.filter((c) => toolkitSize(c) === key).length;
   const withCount = (key: Screen | 'laptop', label: string) => {
     const n = perScreen(key);
     return n ? `${label}, ${n} ${n === 1 ? 'comment' : 'comments'}` : label;
@@ -382,8 +386,18 @@ export function Toolkit() {
   const sizesGroup = useRef<HTMLSpanElement>(null);
   const commentsGroup = useRef<HTMLSpanElement>(null);
   const pinGroup = useRef<HTMLSpanElement>(null);
+  // What the last measure was taken with: when it changes, everything is shown and measured again.
+  const measuredFor = useRef('');
   useLayoutEffect(() => {
     if (!open || rec || !bar.current) return;
+    const key = `${comments.length}:${view.screen}:${layout.avail}`;
+    // Counts, the size chosen or the room changed while groups are in "…": shown again first, so
+    // their new widths are measured (before paint: no flicker).
+    if (hide > 0 && key !== measuredFor.current) {
+      measuredFor.current = key;
+      return setHide(0);
+    }
+    measuredFor.current = key;
     if (hide === 0) {
       fullWidth.current = bar.current.offsetWidth;
       groupWidths.current = [sizesGroup, commentsGroup, pinGroup].map(
@@ -832,7 +846,7 @@ export function Toolkit() {
 
 /** "…" in the bar: what is put there when it doesn't fit, with its separator. */
 const MORE_WIDTH = 42;
-/** Each toolkit size, as `screenOf` names a comment's screen size. */
+/** Each toolkit size, named as `screenOf` names a screen size. */
 const SCREEN_LABEL = { laptop: 'Desktop', tablet: 'Tablet', phone: 'Mobile' } as const;
 
 /** "(n)" after a size's icon: the comments made at that size, when there are some. */
