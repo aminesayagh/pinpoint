@@ -34,14 +34,17 @@ export const openSession = storage.defineItem<OpenSessionRequest>('session:pinpo
 /**
  * By window id: a comment being written or a box recorded on the page, from that window's side
  * panel. The session can't end or be left meanwhile, or it would be lost (Done in the toolkit,
- * Review done and Back in the panel). A panel that opens resets its own window; a closed panel's
- * mark is left behind, so the toolkit checks that the panel is still open.
+ * Review done and Back in the panel). Never left behind: a panel that opens clears its window's
+ * mark, and the background clears it when the panel closes (see `PANEL_PORT`).
  */
 export const captureBusy = storage.defineItem<Record<string, boolean>>(
   'session:pinpoint_capture_busy',
   { fallback: {} },
 );
 export const BUSY_MESSAGE = 'Finish the comment or recording on the page first.';
+
+/** The side panel's connection to the background, named with its window: `panel:12`. */
+export const PANEL_PORT = 'panel:';
 
 export async function setCaptureBusy(windowId: number, busy: boolean) {
   const all = await captureBusy.getValue();

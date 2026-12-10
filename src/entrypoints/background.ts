@@ -1,5 +1,5 @@
 import { inBackground } from '@/lib/background';
-import { allowedSites, contextComment } from '@/lib/store';
+import { allowedSites, contextComment, PANEL_PORT, setCaptureBusy } from '@/lib/store';
 import { environment } from '@/lib/environment';
 import {
   blockedByChrome,
@@ -140,6 +140,13 @@ export default defineBackground(() => {
           } satisfies ToRecorder)
           .catch(() => {});
     })();
+  });
+
+  // A side panel closed while a comment was open on the page: its window's mark goes (captureBusy).
+  browser.runtime.onConnect.addListener((port) => {
+    if (!port.name.startsWith(PANEL_PORT)) return;
+    const windowId = Number(port.name.slice(PANEL_PORT.length));
+    port.onDisconnect.addListener(() => void setCaptureBusy(windowId, false).catch(() => {}));
   });
 
   // Clicking the toolbar icon opens the side panel.

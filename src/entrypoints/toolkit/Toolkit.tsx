@@ -255,17 +255,11 @@ export function Toolkit() {
    * MAS-253: Done ends the session. The side panel opens on it (within the press, as Chrome
    * requires), to send its comments; with no session in progress, the toolkit leaves the page.
    */
-  async function done() {
+  function done() {
     const s = live?.session;
     if (!s || !tab) return;
-    // Marked busy: true only while that window's panel is still open (a closed one leaves it).
-    if (marked) {
-      const panels = await browser.runtime.getContexts({
-        contextTypes: [browser.runtime.ContextType.SIDE_PANEL],
-        windowIds: [tab.windowId],
-      });
-      if (panels.length) return setError(BUSY_MESSAGE);
-    }
+    // Synchronous, so the panel opens within the press. The mark is never stale (captureBusy).
+    if (marked) return setError(BUSY_MESSAGE);
     setListOpen(false);
     panel(openSession, { id: s.id });
     void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
@@ -794,7 +788,7 @@ export function Toolkit() {
                       size="sm"
                       variant="ghost"
                       className="rounded-lg"
-                      onPress={() => void done()}
+                      onPress={done}
                     >
                       Done
                     </Button>
