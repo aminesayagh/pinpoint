@@ -846,7 +846,7 @@ export function Toolkit() {
                   <Separator orientation="vertical" className="h-5" />
                   {/* Never disabled: a press while a comment is open says why it waits. */}
                   <Hint label="End the review, then send from the side panel" placement={tip}>
-                    <Button size="sm" variant="ghost" className="rounded-lg" onPress={done}>
+                    <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
                       Done
                     </Button>
                   </Hint>
@@ -879,13 +879,11 @@ const SCREEN_LABEL = { laptop: 'Desktop', tablet: 'Tablet', phone: 'Mobile' } as
 const Count = ({ n }: { n: number }) =>
   n > 0 ? <span className="text-xs tabular-nums">({n})</span> : null;
 
-/** HeroUI's chosen look in the board's black (its foreground), with the panel's small rounding. */
-const CHOSEN =
-  // `!`: a detached group gives its buttons HeroUI's pill rounding.
-  'rounded-lg! [--toggle-button-bg-selected:var(--foreground)] ' +
-  '[--toggle-button-bg-selected-hover:var(--foreground)] ' +
-  '[--toggle-button-bg-selected-pressed:var(--foreground)] ' +
-  '[--toggle-button-fg-selected:var(--background)]';
+/**
+ * HeroUI's ghost look as it is, chosen state included (the user's choice for the toolkit), with the
+ * panel's small rounding. `!`: a detached group gives its buttons HeroUI's pill rounding.
+ */
+const CHOSEN = 'rounded-lg!';
 
 /** A tool of the bar, with its tooltip: in a group (`id`), or on its own (`isSelected`). */
 function Tool({
