@@ -154,6 +154,9 @@ export default defineBackground(() => {
     const windowId = Number(port.name.slice(PANEL_PORT.length));
     port.onDisconnect.addListener(() => void mark(windowId, false));
   });
+  // A window closed while the background slept (its panel's goodbye unheard): its mark goes too,
+  // or it would block ending the session from every other window.
+  browser.windows.onRemoved.addListener((windowId) => void mark(windowId, false));
 
   // Clicking the toolbar icon opens the side panel.
   browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });

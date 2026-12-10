@@ -281,7 +281,12 @@ export function Capture({
       // Text or images written, or all removed: whether ending would lose something.
       if (m.type === 'pinpoint:compose-written') {
         if (sender.tab?.id !== composeTab.current) return;
-        return setState((s) => (s.step === 'commenting' ? { ...s, written: m.written } : s));
+        // Through stateRef too, at once: a resize read from it right after keeps this.
+        const s = stateRef.current;
+        if (s.step !== 'commenting') return;
+        const next = { ...s, written: m.written };
+        stateRef.current = next;
+        return setState(next);
       }
       // Resized while writing: saved with this rectangle, and its screenshot cut again from the
       // one taken at capture (where the element stood then, plus the new offsets).

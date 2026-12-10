@@ -43,6 +43,8 @@ export const captureBusy = storage.defineItem<Record<string, boolean>>(
   { fallback: {} },
 );
 export const BUSY_MESSAGE = 'Finish the comment or recording on the page first.';
+/** The same, when it is in another browser window: this one shows no comment box. */
+export const BUSY_ELSEWHERE = 'Finish the comment or recording in your other window first.';
 
 /** The side panel's connection to the background, named with its window: `panel:12`. */
 export const PANEL_PORT = 'panel:';

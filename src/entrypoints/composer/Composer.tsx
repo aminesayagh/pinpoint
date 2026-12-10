@@ -73,7 +73,7 @@ export function Composer() {
   };
   /** UC-78: cancelling asks first once something is written; nothing to lose, nothing to ask. */
   const cancel = () =>
-    text || imgs.images.length
+    written
       ? setConfirming(true)
       : void send({ type: 'pinpoint:compose-cancel' });
 

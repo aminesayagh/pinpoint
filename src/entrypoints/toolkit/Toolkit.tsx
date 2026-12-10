@@ -50,6 +50,7 @@ import { toBackground } from '@/lib/background';
 import { useLive } from '@/lib/useLive';
 import {
   anyBusy,
+  BUSY_ELSEWHERE,
   BUSY_MESSAGE,
   captureBusy,
   contextComment,
@@ -126,7 +127,10 @@ export function Toolkit() {
   const ui = useStored(toolkitUi) ?? {};
   // A comment being written or a box recorded, in any window (the session is shared by all, and
   // the tab may have moved): Done waits, or it would be lost.
-  const marked = anyBusy(useStored(captureBusy));
+  const busyMarks = useStored(captureBusy);
+  const marked = anyBusy(busyMarks);
+  // Which message: the box is in this window, or in another one (where this page shows none).
+  const busyMessage = tab && !busyMarks?.[tab.windowId] ? BUSY_ELSEWHERE : BUSY_MESSAGE;
   const [hover, setHover] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
@@ -143,7 +147,8 @@ export function Toolkit() {
   const [dragging, setDragging] = useState(false);
   const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
   // The comment or recording is finished: why Done waited no longer holds.
-  if (!marked && commandError === BUSY_MESSAGE) setError(undefined);
+  if (!marked && (commandError === BUSY_MESSAGE || commandError === BUSY_ELSEWHERE))
+    setError(undefined);
   // Its tab is known now: Done no longer waits for it.
   if (tab && commandError === STARTING) setError(undefined);
   // Chrome took the size or scheme away and it couldn't be put back: say why.
@@ -272,8 +277,8 @@ export function Toolkit() {
       void toBackground('whoami').then(setTab, () => {});
       return setError(STARTING);
     }
-    // Synchronous, so the panel opens within the press. The mark is never stale (captureBusy).
-    if (marked) return setError(BUSY_MESSAGE);
+    // Synchronous, so the panel opens within the press. A closed panel or window clears its mark (captureBusy).
+    if (marked) return setError(busyMessage);
     setListOpen(false);
     // Ended once the panel shows it (MAS-259): a panel that can't open leaves it in progress.
     void panel(openSession, { id: s.id }).then((opened) => {
@@ -351,9 +356,7 @@ export function Toolkit() {
   // The session's comments by the toolkit size they were made at (none chosen: laptop), in the
   // order sizes first appear. Not the window's width: the counts match the size buttons (MAS-259).
   const toolkitSize = (c: (typeof comments)[number]) => c.metadata.screen ?? 'laptop';
-  const screens = [
-    ...Map.groupBy(comments, (c) => SCREEN_LABEL[toolkitSize(c)]).entries(),
-  ];
+  const screens = [...Map.groupBy(comments, (c) => SCREEN_LABEL[toolkitSize(c)]).entries()];
   const row = (c: (typeof comments)[number]) => (
     <ListBox.Item
       key={c.id}
@@ -388,9 +391,11 @@ export function Toolkit() {
   const pinGroup = useRef<HTMLSpanElement>(null);
   // What the last measure was taken with: when it changes, everything is shown and measured again.
   const measuredFor = useRef('');
+  // The count per size, not only the total: each sets its button's width.
+  const measureKey = `${perScreen('laptop')}:${perScreen('tablet')}:${perScreen('phone')}:${view.screen}:${layout.avail}`;
   useLayoutEffect(() => {
     if (!open || rec || !bar.current) return;
-    const key = `${comments.length}:${view.screen}:${layout.avail}`;
+    const key = measureKey;
     // Counts, the size chosen or the room changed while groups are in "…": shown again first, so
     // their new widths are measured (before paint: no flicker).
     if (hide > 0 && key !== measuredFor.current) {
@@ -414,7 +419,7 @@ export function Toolkit() {
     }
     if (n !== hide) setHide(n);
     // Measured again when what the bar shows changes: the counts, the comments, the size chosen.
-  }, [open, rec, hide, layout.avail, comments.length, view.screen]);
+  }, [open, rec, hide, layout.avail, measureKey]);
 
   // "…": what doesn't fit, as a list under (or above) the bar, like the comments.
   const more = (
@@ -815,12 +820,7 @@ export function Toolkit() {
                   <Separator orientation="vertical" className="h-5" />
                   {/* Never disabled: a press while a comment is open says why it waits. */}
                   <Hint label="End the review, then send from the side panel" placement={tip}>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg"
-                      onPress={done}
-                    >
+                    <Button size="sm" variant="ghost" className="rounded-lg" onPress={done}>
                       Done
                     </Button>
                   </Hint>
