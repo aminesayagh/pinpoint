@@ -19,7 +19,7 @@ const target = (tabId: number) => ({ tabId });
 
 /** Starts recording `box` (in the tab's viewport, CSS px) of `tabId`. */
 export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRecording> {
-  // Attached already when the toolkit emulates a size or a scheme: kept attached after.
+  // Attached already when the toolkit emulates a size: kept attached after.
   const fresh = await browser.debugger.attach(target(tabId), '1.3').then(
     () => true,
     (e: Error) => {
@@ -105,7 +105,7 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
 
 /**
  * Ends the screencast on `tabId` and lets go of the tab, unless the toolkit still emulates a size
- * or a scheme on it. `fresh`: attached for this recording.
+ * on it. `fresh`: attached for this recording.
  */
 export async function endScreencast(tabId: number, fresh = true) {
   await browser.debugger.sendCommand(target(tabId), 'Page.stopScreencast').catch(() => {});

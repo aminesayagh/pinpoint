@@ -172,10 +172,9 @@ export const SCREENS = {
   phone: { width: 390, height: 844, deviceScaleFactor: 3 },
 } as const;
 export type Screen = keyof typeof SCREENS;
-/** How a tab is shown: its emulated size and color scheme (MAS-237, MAS-238). Unset: as it is. */
+/** How a tab is shown: its emulated size (MAS-237). Unset: as it is. */
 export interface View {
   screen?: Screen;
-  scheme?: 'light' | 'dark';
   /**
    * Set by the background: the emulated page is taller than the tab, so its bottom is out of
    * view (the page keeps its real size); the toolkit goes to the top of the window.
@@ -185,7 +184,6 @@ export interface View {
 /** A change the toolkit asks for, on top of the tab's current view. `laptop`: no size emulated. */
 export interface ViewChange {
   screen?: Screen | 'laptop';
-  scheme?: 'light' | 'dark';
 }
 
 /** Toolkit and side panel → background. */

@@ -1,8 +1,8 @@
-// The tab's screen size and color scheme (MAS-237, MAS-238), through Chrome's debugger: the
+// The tab's screen size (MAS-237), through Chrome's debugger: the
 // background only. While attached, Chrome shows its yellow "debugging this browser" bar; it
 // detaches once the tab is back to how it is. Cancelling that bar detaches too: the tab is then
 // shown as it is again.
-import { SCREENS, type View, type ViewChange } from './messages';
+import { SCREENS, type Screen, type View, type ViewChange } from './messages';
 import { views as viewsItem, viewsLost } from './store';
 
 const target = (tabId: number) => ({ tabId });
@@ -17,7 +17,7 @@ function save(tabId: number, view?: View) {
   const next = saving.then(async () => {
     const all = await views();
     if (!view && !(tabId in all)) return;
-    if (view && (view.screen || view.scheme)) all[tabId] = view;
+    if (view?.screen) all[tabId] = view;
     else delete all[tabId];
     await viewsItem.setValue(all);
   });
@@ -48,21 +48,19 @@ const attached = new Set<number>();
 export const setView = (tabId: number, view: View) => queue(() => apply(tabId, view));
 
 /**
- * The toolkit's change, on top of the tab's view as it is now (not as the toolkit last saw it:
- * a size chosen right after a scheme would otherwise undo it). `laptop`: no size emulated.
+ * The toolkit's change, on top of the tab's view as it is now. `laptop`: no size emulated.
  */
 export const changeView = (tabId: number, change: ViewChange) =>
   queue(async () => {
     const now = (await views())[tabId] ?? {};
-    const next: View = { screen: now.screen, scheme: now.scheme };
+    const next: View = { screen: now.screen };
     if (change.screen) next.screen = change.screen === 'laptop' ? undefined : change.screen;
-    if (change.scheme) next.scheme = change.scheme;
     return apply(tabId, next);
   });
 
 async function apply(tabId: number, view: View) {
   await lost(tabId); // a new choice: the last loss is old news
-  if (!view.screen && !view.scheme) {
+  if (!view.screen) {
     await browser.debugger.detach(target(tabId)).catch(() => {});
     attached.delete(tabId);
     return save(tabId);
@@ -79,7 +77,7 @@ async function apply(tabId: number, view: View) {
   );
   attached.add(tabId);
   try {
-    await emulate(tabId, view);
+    await emulate(tabId, { ...view, screen: view.screen });
   } catch (e) {
     // Attached for nothing: let go, or the tab would stay attached with no view saved for it.
     if (fresh) {
@@ -90,22 +88,14 @@ async function apply(tabId: number, view: View) {
   }
 }
 
-async function emulate(tabId: number, view: View) {
-  if (view.screen) {
-    const size = SCREENS[view.screen];
-    // At its real size, never shrunk (the reviewer judges the page as it is). A tablet is taller
-    // than most laptop windows: its bottom is then out of view, and the toolkit goes to the top.
-    const tab = await browser.tabs.get(tabId);
-    await send(tabId, 'Emulation.setDeviceMetricsOverride', { ...size, mobile: true });
-    view = { ...view, tall: (tab.height ?? size.height) < size.height };
-    await send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  } else {
-    await send(tabId, 'Emulation.clearDeviceMetricsOverride');
-    await send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: false });
-  }
-  await send(tabId, 'Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-color-scheme', value: view.scheme ?? '' }],
-  });
+async function emulate(tabId: number, view: View & { screen: Screen }) {
+  const size = SCREENS[view.screen];
+  // At its real size, never shrunk (the reviewer judges the page as it is). A tablet is taller
+  // than most laptop windows: its bottom is then out of view, and the toolkit goes to the top.
+  const tab = await browser.tabs.get(tabId);
+  await send(tabId, 'Emulation.setDeviceMetricsOverride', { ...size, mobile: true });
+  view = { ...view, tall: (tab.height ?? size.height) < size.height };
+  await send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await save(tabId, view);
 }
 
@@ -166,11 +156,11 @@ export function watchViews() {
           try {
             return await setView(tabId, view);
           } catch (e) {
-            await lost(tabId, `Chrome left the ${view.screen ?? view.scheme} view: ${String(e)}`);
+            await lost(tabId, `Chrome left the ${view.screen} view: ${String(e)}`);
           }
         else retried.delete(tabId);
       } else if (view && reason !== 'canceled_by_user') {
-        await lost(tabId, `Chrome left the ${view.screen ?? view.scheme} view (${reason}).`);
+        await lost(tabId, `Chrome left the ${view.screen} view (${reason}).`);
       }
       await save(tabId);
     })().catch(() => {});

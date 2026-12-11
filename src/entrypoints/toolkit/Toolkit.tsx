@@ -6,13 +6,11 @@ import {
   GripVertical,
   Laptop,
   MessageSquare,
-  Moon,
   Pause,
   Pin,
   Play,
   Smartphone,
   SquareDashedMousePointer,
-  Sun,
   Tablet,
   Video,
 } from 'lucide-react';
@@ -70,12 +68,6 @@ import { pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
 // places it). Closed, it shows the grip and the comment count; hovering opens it, the pin keeps it
 // open. Its buttons work as the side panel's do: they open the panel when it is closed.
 
-/**
- * The dark mode button (MAS-238) is hidden for now: Chrome reports "dark" to the page, but many
- * sites switch theme with their own toggle or a saved choice, and don't change. See MAS-251.
- * ponytail: a constant, not a setting; set it to true to bring the button back.
- */
-const SCHEME_ENABLED = false;
 /** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
 /** The toolkit's size for each of those names. */
 const SIZE_SCREEN: Record<string, Screen> = { Tablet: 'tablet', Mobile: 'phone' };
@@ -84,12 +76,8 @@ const SCREEN_NAME: Record<string, string> = {
   Tablet: 'Tablet',
   Mobile: 'Phone',
 };
-/**
- * From the page: where the list opens, how wide the bar may be, whether the page is dark now (its
- * own reading: the frame is forced to light), and whether the site has dark styles at all
- * (undefined: it couldn't tell, some stylesheets being out of reach).
- */
-type Layout = { up: boolean; avail?: number; dark?: boolean; darkStyles?: boolean };
+/** From the page: where the list opens, and how wide the bar may be. */
+type Layout = { up: boolean; avail?: number };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
@@ -122,7 +110,7 @@ export function Toolkit() {
   const live = useLive(inProgress).value;
   const comments = live?.comments ?? [];
   const [tab, setTab] = useState<Tab>();
-  // The tab's screen size and color scheme, as the background keeps them.
+  // The tab's screen size, as the background keeps it.
   const allViews = useStored(views);
   const view: View = (tab && allViews?.[tab.id]) || {};
   const ui = useStored(toolkitUi) ?? {};
@@ -146,13 +134,13 @@ export function Toolkit() {
   const [moreOpen, setMoreOpen] = useState(false);
   const listButton = useRef<HTMLSpanElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
+  const [commandError, setError] = useState<string>(); // a size or panel that failed
   // The comment or recording is finished: why Done waited no longer holds.
   if (!marked && (commandError === BUSY_MESSAGE || commandError === BUSY_ELSEWHERE))
     setError(undefined);
   // Its tab is known now: Done no longer waits for it.
   if (tab && commandError === STARTING) setError(undefined);
-  // Chrome took the size or scheme away and it couldn't be put back: say why.
+  // Chrome took the size away and it couldn't be put back: say why.
   const lost = useStored(viewsLost);
   const lostError = tab && lost?.[tab.id];
   const error = commandError ?? lostError;
@@ -328,12 +316,6 @@ export function Toolkit() {
     );
   }
   const screen = (s?: Screen) => void show({ screen: s ?? 'laptop' });
-  // MAS-250: the chosen scheme, or the page's own (the computer's, as nothing is emulated). The
-  // choice stays explicit: "as the computer" can't be read from here while a scheme is emulated.
-  const dark = view.scheme ? view.scheme === 'dark' : !!layout.dark;
-  const toggleScheme = () => void show({ scheme: dark ? 'light' : 'dark' });
-  // A site without dark styles looks the same either way: the button would do nothing.
-  const noDarkMode = layout.darkStyles === false && !dark;
 
   // The grip. The pointer: total distance from where the drag started, in screen pixels, since
   // the frame moves with the bar (frame coordinates, as React Aria's useMove measures them, would
@@ -768,33 +750,6 @@ export function Toolkit() {
                         </Tool>
                       </ToggleButtonGroup>
                     </span>
-                  )}
-                  {SCHEME_ENABLED && (
-                    <>
-                      <Separator orientation="vertical" className="h-5" />
-                      <Hint
-                        label={
-                          noDarkMode
-                            ? 'This site has no dark mode'
-                            : dark
-                              ? 'Back to light'
-                              : 'Dark mode'
-                        }
-                        placement={tip}
-                      >
-                        <Button
-                          isIconOnly
-                          size="sm"
-                          variant="ghost"
-                          className="rounded-lg"
-                          aria-label={dark ? 'Back to light' : 'Dark mode'}
-                          isDisabled={noDarkMode}
-                          onPress={toggleScheme}
-                        >
-                          {dark ? <Sun size={16} /> : <Moon size={16} />}
-                        </Button>
-                      </Hint>
-                    </>
                   )}
                   {hide < 2 && (
                     <span ref={commentsGroup} className="flex items-center gap-0.5">

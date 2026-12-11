@@ -92,7 +92,7 @@ function commentOrStart(tab: TabLike, mode?: CaptureMode) {
 }
 
 export default defineBackground(() => {
-  // The toolkit on the page (MAS-232): its tab, and the tab's screen size and color scheme.
+  // The toolkit on the page (MAS-232): its tab, and the tab's screen size.
   watchViews();
   // The toolkit's and the side panel's requests (lib/background.ts).
   inBackground('whoami', ({ sender }) =>

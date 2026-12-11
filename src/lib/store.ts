@@ -11,7 +11,7 @@ import type {
   View,
 } from './messages';
 
-/** By tab id: the screen size and scheme the toolkit emulates (MAS-237), kept by the background. */
+/** By tab id: the screen size the toolkit emulates (MAS-237), kept by the background. */
 export const views = storage.defineItem<Record<string, View>>('session:pinpoint_views', {
   fallback: {},
 });
