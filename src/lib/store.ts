@@ -39,31 +39,44 @@ export const revealComment = storage.defineItem<RevealCommentRequest>(
 /** A session to show, asked from the toolkit's Done: the panel takes it. */
 export const openSession = storage.defineItem<OpenSessionRequest>('session:pinpoint_open_session');
 /**
- * By window id: a comment being written or a box recorded on a page of that window (the toolkit's
- * capture, useCapture). The session can't end or be left meanwhile, or it would be lost (Done in
- * the toolkit, Review done and Back in the panel). Never left behind: the background clears it
- * when the page goes (see `CAPTURE_PORT`) or its window closes. Only the background writes it, one
- * write after another (`setBusy`): two writers would overwrite each other.
+ * By tab id, its window id: a comment being written or a box recorded on that tab (the toolkit's
+ * capture, useCapture). Per tab, since each tab's toolkit captures on its own: one finishing
+ * mustn't clear another's mark. The session can't end or be left meanwhile, or it would be lost
+ * (Done in the toolkit, Review done and Back in the panel). Never left behind: the background
+ * clears it when the page goes (see `CAPTURE_PORT`), or its tab or window closes. Only the
+ * background writes it, one write after another (`setBusy`): two writers would overwrite each
+ * other.
  */
-export const captureBusy = storage.defineItem<Record<string, boolean>>(
-  'session:pinpoint_capture_busy',
+export const captureBusy = storage.defineItem<Record<string, number>>(
+  'session:pinpoint_capture_busy_tabs',
   { fallback: {} },
 );
 export const BUSY_MESSAGE = 'Finish the comment or recording on the page first.';
 /** The same, when it is in another browser window: this one shows no comment box. */
 export const BUSY_ELSEWHERE = 'Finish the comment or recording in your other window first.';
 
-/** A busy capture's connection to the background, named with its window: `capture:12`. */
+/** A busy capture's connection to the background: its tab is the port's sender. */
 export const CAPTURE_PORT = 'capture:';
 
-/** Whether a comment is being written, or a box recorded, in any window. */
-export const anyBusy = (all: Record<string, boolean> | undefined) =>
-  Object.values(all ?? {}).some(Boolean);
+/** Whether a comment is being written, or a box recorded, in any tab. */
+export const anyBusy = (all: Record<string, number> | undefined) =>
+  Object.keys(all ?? {}).length > 0;
+/** Whether one is, in a tab of this window. */
+export const busyIn = (all: Record<string, number> | undefined, windowId: number) =>
+  Object.values(all ?? {}).includes(windowId);
 
-/** The write itself: in the background only, through its queue (see `captureBusy`). */
-export async function setCaptureBusy(windowId: number, busy: boolean) {
+/**
+ * The write itself: in the background only, through its queue (see `captureBusy`). Keeps the marks
+ * for which `keep` is true; `add` marks a tab with its window.
+ */
+export async function setCaptureBusy(
+  keep: (tabId: string, windowId: number) => boolean,
+  add?: { tabId: number; windowId: number },
+) {
   const all = await captureBusy.getValue();
-  if (!!all[windowId] !== busy) await captureBusy.setValue({ ...all, [windowId]: busy });
+  const next = Object.fromEntries(Object.entries(all).filter(([t, w]) => keep(t, w)));
+  if (add) next[add.tabId] = add.windowId;
+  if (JSON.stringify(next) !== JSON.stringify(all)) await captureBusy.setValue(next);
 }
 
 /**
@@ -74,7 +87,7 @@ export function useCaptureBusy() {
   const all = useStored(captureBusy);
   const [windowId, setWindowId] = useState<number>();
   useEffect(() => void browser.windows.getCurrent().then((w) => setWindowId(w.id)), []);
-  return { here: windowId !== undefined && !!all?.[windowId], anywhere: anyBusy(all) };
+  return { here: windowId !== undefined && busyIn(all, windowId), anywhere: anyBusy(all) };
 }
 /** Sites the reviewer allowed, as match patterns (`http://localhost/*`). See lib/sites.ts. */
 export const allowedSites = storage.defineItem<string[]>('local:allowed_sites', { fallback: [] });

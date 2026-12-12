@@ -132,7 +132,13 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         <FeedbackList
           items={items.value}
           onActions={setAddSlot}
-          drawPins={anyInProgress === false}
+          pins={
+            s.status === SESSION_STATUS.in_progress
+              ? 'toolkit'
+              : anyInProgress === false
+                ? 'draw'
+                : 'none'
+          }
           select={ended ? { checked, onChange: setChecked } : undefined}
         />
       )}

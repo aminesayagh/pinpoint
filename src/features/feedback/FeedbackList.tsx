@@ -8,17 +8,9 @@ import { getUser, renumberComments, type CommentView, type User } from '@/lib/db
 import { usePins, type PageTab } from './usePins';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
-import {
-  groupComments,
-  pageKey,
-  pageOf,
-  pageTitle,
-  type GroupBy,
-  type SortBy,
-} from './organize';
+import { groupComments, pageKey, pageOf, pageTitle, type GroupBy, type SortBy } from './organize';
 import { SavedThumbnail } from './Thumbnail';
 import { CommentItem, CommentMenu, Lead } from './CommentItem';
-
 
 /** The page in the active tab, to know which rows can be shown on it. */
 function useActivePage() {
@@ -56,13 +48,14 @@ export function FeedbackList({
   items,
   onActions,
   select,
-  drawPins,
+  pins,
 }: {
   /**
-   * Draw the comments as pins on the active tab's page: only when no toolkit does (a session shown
-   * while none is in progress). Otherwise the toolkit draws them (usePins).
+   * Who draws the comments as pins on the active tab's page (usePins): the toolkit, for the session
+   * in progress; this list, for a session shown while none is in progress; nobody, for one shown
+   * while another is in progress (the page shows that one's): then no row offers its pin.
    */
-  drawPins: boolean;
+  pins: 'toolkit' | 'draw' | 'none';
   items: CommentView[];
   /** MAS-254, the ended session: each unsent comment has a checkbox in place of its number. */
   select?: { checked: Set<string>; onChange: (checked: Set<string>) => void };
@@ -72,7 +65,7 @@ export function FeedbackList({
   const [group, setGroup] = useState<GroupBy>('page');
   const [sort, setSort] = useState<SortBy>('position');
   const tab = useActivePage();
-  const { gone, recheck } = usePins(items, tab, drawPins);
+  const { gone, recheck } = usePins(items, tab, pins === 'draw');
   // A comment of another page: that page opens in the tab, then its pin opens once drawn.
   // A group being reordered: its comments' ids in the order dragged so far.
   const [dragging, setDragging] = useState<{ key: string; ids: string[] }>();
@@ -119,7 +112,9 @@ export function FeedbackList({
 
   /** Its pin can show: it has one, and its element isn't known gone from the page shown. */
   const canShow = (c: CommentView) =>
-    !!c.element && (tab && pageOf(c) === tab.page ? !gone.has(c.id) : !!c.page_url);
+    pins !== 'none' &&
+    !!c.element &&
+    (tab && pageOf(c) === tab.page ? !gone.has(c.id) : !!c.page_url);
 
   /** Show on the page: on the page shown, its pin scrolls into view and opens; on another page, that page opens first. */
   function open(c: CommentView) {

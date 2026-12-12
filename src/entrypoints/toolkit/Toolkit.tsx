@@ -49,6 +49,7 @@ import { toBackground } from '@/lib/background';
 import { useLive } from '@/lib/useLive';
 import {
   anyBusy,
+  busyIn,
   BUSY_ELSEWHERE,
   BUSY_MESSAGE,
   captureBusy,
@@ -116,7 +117,10 @@ export function Toolkit() {
   useEffect(() => {
     if (!tab) return;
     const read = (url?: string) => url && setPage(pageKey(url));
-    void browser.tabs.get(tab.id).then((t) => read(t.url), () => {});
+    void browser.tabs.get(tab.id).then(
+      (t) => read(t.url),
+      () => {},
+    );
     const updated = (id: number, change: { url?: string }) => id === tab.id && read(change.url);
     browser.tabs.onUpdated.addListener(updated);
     return () => browser.tabs.onUpdated.removeListener(updated);
@@ -137,7 +141,7 @@ export function Toolkit() {
   const busyMarks = useStored(captureBusy);
   const marked = anyBusy(busyMarks);
   // Which message: the box is in this window, or in another one (where this page shows none).
-  const busyMessage = tab && !busyMarks?.[tab.windowId] ? BUSY_ELSEWHERE : BUSY_MESSAGE;
+  const busyMessage = tab && !busyIn(busyMarks, tab.windowId) ? BUSY_ELSEWHERE : BUSY_MESSAGE;
   const [hover, setHover] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
@@ -210,8 +214,18 @@ export function Toolkit() {
   const tall = !!view.tall;
   useEffect(() => toPage({ top: tall }), [tall]);
 
+  // Its tab, asked again every second until known: the background may be (re)starting. Without it
+  // the toolkit can't capture or draw pins on this page.
   useEffect(() => {
-    void toBackground('whoami').then(setTab, () => {});
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      void toBackground('whoami')
+        .catch(() => undefined)
+        .then((found) => (found ? setTab(found) : (t = setTimeout(ask, 1000))));
+    ask();
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
     return fromPage((m) => {
       const layout = (m as { pinpointToolkit?: Layout })?.pinpointToolkit;
       if (layout) setLayout(layout);

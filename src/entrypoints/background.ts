@@ -73,8 +73,7 @@ function commentOrStart(tab: TabLike, mode?: CaptureMode) {
           // As Start session: Linear is needed only to send.
           if (!yes) await createSession({ metadata: environment() });
           // The right-click menu on a new session only starts it; a shortcut asks for its tool.
-          if (yes || mode)
-            await contextComment.setValue({ at: Date.now(), tabId: site.id!, mode });
+          if (yes || mode) await contextComment.setValue({ at: Date.now(), tabId: site.id!, mode });
         });
     })
     .catch(() => {});
@@ -144,18 +143,25 @@ export default defineBackground(() => {
   // The window marks (captureBusy), written here only, one after another: two writes at once
   // would each keep the other's old value.
   let marks = Promise.resolve();
-  const mark = (windowId: number, busy: boolean) =>
-    (marks = marks.then(() => setCaptureBusy(windowId, busy)).catch(() => {}));
-  inBackground('setBusy', ({ data }) => void mark(data.windowId, data.busy));
+  const mark = (...args: Parameters<typeof setCaptureBusy>) =>
+    (marks = marks.then(() => setCaptureBusy(...args)).catch(() => {}));
+  const unmarkTab = (tabId: number) => void mark((t) => t !== String(tabId));
+  inBackground('setBusy', ({ sender, data: busy }) => {
+    const tab = sender.tab;
+    if (!tab?.id) return;
+    if (busy) void mark(() => true, { tabId: tab.id, windowId: tab.windowId });
+    else unmarkTab(tab.id);
+  });
   // A page closed or reloaded while a comment was open on it: its window's mark goes.
   browser.runtime.onConnect.addListener((port) => {
     if (!port.name.startsWith(CAPTURE_PORT)) return;
-    const windowId = Number(port.name.slice(CAPTURE_PORT.length));
-    port.onDisconnect.addListener(() => void mark(windowId, false));
+    const tabId = port.sender?.tab?.id;
+    if (tabId) port.onDisconnect.addListener(() => unmarkTab(tabId));
   });
   // A window closed while the background slept (its page's goodbye unheard): its mark goes too,
   // or it would block ending the session from every other window.
-  browser.windows.onRemoved.addListener((windowId) => void mark(windowId, false));
+  browser.windows.onRemoved.addListener((windowId) => void mark((_t, w) => w !== windowId));
+  browser.tabs.onRemoved.addListener(unmarkTab);
 
   // Clicking the toolbar icon opens the side panel.
   browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });

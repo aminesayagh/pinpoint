@@ -23,7 +23,7 @@ async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: numb
 }
 
 /**
- * While a comment holds something or a box is recorded, the window is marked busy (captureBusy):
+ * While a comment holds something or a box is recorded, the tab is marked busy (captureBusy):
  * ending the session would lose it. A port to the background clears the mark if this page goes
  * (closed, reloaded) without saying so. The background sleeps after ~30 s idle and drops the port:
  * it is made again while still busy, which wakes it.
@@ -31,13 +31,13 @@ async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: numb
 function useBusyMark(tab: Tab | undefined, busy: boolean) {
   useEffect(() => {
     if (!tab || !busy) return;
-    void toBackground('setBusy', { windowId: tab.windowId, busy: true }).catch(() => {});
+    void toBackground('setBusy', true).catch(() => {});
     let port: Browser.runtime.Port | undefined;
     let stopped = false;
     const connect = () => {
       if (stopped) return;
       try {
-        port = browser.runtime.connect({ name: CAPTURE_PORT + tab.windowId });
+        port = browser.runtime.connect({ name: CAPTURE_PORT });
         port.onDisconnect.addListener(() => setTimeout(connect, 100));
       } catch {
         // The extension was reloaded: this frame goes with it.
@@ -47,7 +47,7 @@ function useBusyMark(tab: Tab | undefined, busy: boolean) {
     return () => {
       stopped = true;
       port?.disconnect();
-      void toBackground('setBusy', { windowId: tab.windowId, busy: false }).catch(() => {});
+      void toBackground('setBusy', false).catch(() => {});
     };
   }, [tab, busy]);
 }
@@ -93,7 +93,10 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
   useBusyMark(tab, busy);
 
   const toPage = useCallback(
-    (m: ToPage) => (tabRef.current ? browser.tabs.sendMessage(tabRef.current.id, m) : Promise.reject(new Error('no tab'))),
+    (m: ToPage) =>
+      tabRef.current
+        ? browser.tabs.sendMessage(tabRef.current.id, m)
+        : Promise.reject(new Error('no tab')),
     [],
   );
 

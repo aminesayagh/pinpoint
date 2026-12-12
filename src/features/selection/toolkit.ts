@@ -129,7 +129,17 @@ export function createToolkit() {
   const reparent = () => {
     const parent = [...document.querySelectorAll(':modal')].at(-1) ?? document.documentElement;
     if (removed || layer.parentElement === parent) return;
-    parent.append(layer);
+    // Moved, not removed and added again: that would reload the frame, and with it the comment or
+    // the box recording it holds (useCapture). `moveBefore` keeps it; only a bar that left the
+    // page is added again.
+    const move = (parent as { moveBefore?: (node: Node, child: Node | null) => void }).moveBefore;
+    try {
+      if (!layer.isConnected || !move) throw new Error('not movable');
+      move.call(parent, layer, null);
+      layer.hidePopover?.(); // shown again below: on top of the dialog
+    } catch {
+      parent.append(layer);
+    }
     layer.showPopover?.();
   };
   reparent();
