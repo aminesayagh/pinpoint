@@ -163,8 +163,9 @@ export default defineBackground(() => {
   browser.windows.onRemoved.addListener((windowId) => void mark((_t, w) => w !== windowId));
   browser.tabs.onRemoved.addListener(unmarkTab);
 
-  // Clicking the toolbar icon opens the side panel.
-  browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  // Clicking the toolbar icon opens the popup (MAS-289), no longer the side panel. Chrome keeps
+  // this setting from earlier versions: it is turned off, not just left out.
+  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
 
   // Keep the content script registered exactly on the sites the reviewer allowed.
   browser.permissions.onAdded.addListener(syncContentScript);

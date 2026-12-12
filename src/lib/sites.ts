@@ -54,6 +54,18 @@ export async function requestSiteAccess(url: string | undefined) {
   return true;
 }
 
+/**
+ * Adds the site to Pinpoint's list without a prompt, when Chrome already grants all sites: opening
+ * the popup allows the site (MAS-289). False when Chrome would have to ask (a click must, then).
+ */
+export async function allowIfGranted(url: string | undefined) {
+  const site = sitePattern(url);
+  if (!site || !(await browser.permissions.contains({ origins: [ALL_SITES] }))) return false;
+  const list = await allowedList();
+  if (!list.includes(site)) await (await sites()).setValue([...list, site]);
+  return true;
+}
+
 /** Takes the site off Pinpoint's list. Chrome's all-sites grant stays for the other sites. */
 export async function removeSiteAccess(url: string | undefined) {
   const site = sitePattern(url);

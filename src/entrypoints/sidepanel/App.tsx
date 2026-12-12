@@ -36,15 +36,23 @@ export default function App() {
     );
   }, []);
 
-  // MAS-253: the toolkit's Done ended a session: the panel shows it, to send its comments. Asked
-  // from this window only, 15 s at most (the panel may only be opening).
+  // MAS-253: the toolkit's Done ended a session: the panel shows it, to send its comments. The
+  // popup asks for a session, the list or the settings (MAS-289). Asked from this window only,
+  // 15 s at most (the panel may only be opening).
   useEffect(() => {
     const take = async () => {
       const request = await openSession.getValue();
       if (!request) return;
       if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
       await openSession.removeValue();
-      if (Date.now() - request.at < 15_000) setView({ name: 'session', id: request.id });
+      if (Date.now() - request.at > 15_000) return;
+      setView(
+        request.settings
+          ? { name: 'settings', tab: 'issues' }
+          : request.id
+            ? { name: 'session', id: request.id }
+            : { name: 'sessions' },
+      );
     };
     void take();
     return openSession.watch(() => void take());
