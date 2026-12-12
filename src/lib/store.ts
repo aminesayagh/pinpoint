@@ -19,24 +19,31 @@ export const views = storage.defineItem<Record<string, View>>('session:pinpoint_
 export const viewsLost = storage.defineItem<Record<string, string>>('session:pinpoint_view_lost', {
   fallback: {},
 });
-/** MAS-239: the box recording in progress, kept by the side panel for the toolkit. */
+/** MAS-239: the box recording in progress, kept by the toolkit's capture (useCapture). */
 export const recBox = storage.defineItem<RecBoxState>('session:pinpoint_rec_box');
-/** A capture asked from outside the panel (the toolkit, the right-click menu): the panel takes it. */
+/** A capture asked from outside the toolkit (shortcuts, right-click menu, side panel): its tab's toolkit takes it. */
 export const contextComment = storage.defineItem<ContextCommentRequest>(
   'session:pinpoint_context_comment',
 );
-/** A comment to show, asked from the toolkit's list: the panel takes it. */
+/**
+ * By tab id: the comments whose element the page no longer has (UC-26), as the toolkit found them
+ * drawing its pins. The side panel shows the same comments without drawing them (usePins).
+ */
+export const pinsGone = storage.defineItem<Record<string, string[]>>('session:pinpoint_pins_gone', {
+  fallback: {},
+});
+/** A comment to show once its page opened, asked from the toolkit's list: that page's toolkit takes it. */
 export const revealComment = storage.defineItem<RevealCommentRequest>(
   'session:pinpoint_reveal_comment',
 );
 /** A session to show, asked from the toolkit's Done: the panel takes it. */
 export const openSession = storage.defineItem<OpenSessionRequest>('session:pinpoint_open_session');
 /**
- * By window id: a comment being written or a box recorded on the page, from that window's side
- * panel. The session can't end or be left meanwhile, or it would be lost (Done in the toolkit,
- * Review done and Back in the panel). Never left behind: a panel that opens clears its window's
- * mark, and the background clears it when the panel closes (see `PANEL_PORT`). Only the background
- * writes it, one write after another (`setBusy`): two writers would overwrite each other.
+ * By window id: a comment being written or a box recorded on a page of that window (the toolkit's
+ * capture, useCapture). The session can't end or be left meanwhile, or it would be lost (Done in
+ * the toolkit, Review done and Back in the panel). Never left behind: the background clears it
+ * when the page goes (see `CAPTURE_PORT`) or its window closes. Only the background writes it, one
+ * write after another (`setBusy`): two writers would overwrite each other.
  */
 export const captureBusy = storage.defineItem<Record<string, boolean>>(
   'session:pinpoint_capture_busy',
@@ -46,8 +53,8 @@ export const BUSY_MESSAGE = 'Finish the comment or recording on the page first.'
 /** The same, when it is in another browser window: this one shows no comment box. */
 export const BUSY_ELSEWHERE = 'Finish the comment or recording in your other window first.';
 
-/** The side panel's connection to the background, named with its window: `panel:12`. */
-export const PANEL_PORT = 'panel:';
+/** A busy capture's connection to the background, named with its window: `capture:12`. */
+export const CAPTURE_PORT = 'capture:';
 
 /** Whether a comment is being written, or a box recorded, in any window. */
 export const anyBusy = (all: Record<string, boolean> | undefined) =>

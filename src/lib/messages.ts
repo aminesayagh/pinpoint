@@ -4,7 +4,7 @@ import type { CommentElement, PageState } from '@/lib/db';
 
 export type Area = NonNullable<CommentElement['area']>;
 
-// Messages between the side panel (owns sessions and storage) and the content script (the page).
+// Messages between the extension (the toolkit's frame captures, MAS-289) and the content script (the page).
 
 /** What the page knows about the selected element at capture time. */
 export interface PageContext {
@@ -15,7 +15,7 @@ export interface PageContext {
   element?: CommentElement;
 }
 
-/** Side panel → content script. */
+/** Extension → content script. */
 export type ToPage =
   /** `element`: a click selects a page element (MAS-235); otherwise a rectangle is drawn. */
   | { type: 'pinpoint:select-start'; mode?: CaptureMode }
@@ -60,7 +60,7 @@ export interface Pin {
   author?: { name: string; avatar_url?: string };
 }
 
-/** Content script → side panel. */
+/** Content script → extension. */
 export type FromPage =
   /** MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page (discard). */
   | { type: 'pinpoint:rec-box-cmd'; cmd: 'pause' | 'resume' | 'save' | 'discard' }
@@ -123,8 +123,8 @@ export function readConsoleEntry(detail: unknown): ConsoleEntry | undefined {
 
 export interface ContextCommentRequest {
   at: number;
-  /** The window it comes from: only that window's side panel takes it (MAS-249). */
-  windowId?: number;
+  /** The tab to capture: only that tab's toolkit takes it (MAS-289). */
+  tabId: number;
   /** From the toolkit's cursors; the right-click menu draws a rectangle. */
   mode?: CaptureMode;
 }
@@ -159,10 +159,11 @@ export interface OpenSessionRequest {
   id: string;
 }
 
+/** A comment of another page, chosen in the toolkit's list: that page's toolkit opens its pin. */
 export interface RevealCommentRequest {
   at: number;
-  /** The window it comes from: only that window's side panel takes it (MAS-249). */
-  windowId?: number;
+  /** The tab that opens the page: only its toolkit takes it (MAS-289). */
+  tabId: number;
   id: string;
 }
 

@@ -2,7 +2,7 @@ import { Header } from '@/components/Header';
 import { ago } from '@/lib/time';
 import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
-import { SESSION_STATUS, getSession, listComments, setSessionStatus } from '@/lib/db';
+import { SESSION_STATUS, getSession, listComments, listSessions, setSessionStatus } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
 import { BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
@@ -16,6 +16,11 @@ import { firstPage, suggestedName } from './SessionList';
 export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
   const session = useLive(() => getSession(id), id);
   const items = useLive(() => listComments(id), id);
+  // A session in progress has its toolkit on the page, which draws its pins (MAS-289); with none,
+  // the panel draws this session's.
+  const anyInProgress = useLive(async () =>
+    (await listSessions()).some((x) => x.status === SESSION_STATUS.in_progress),
+  ).value;
   const s = session.value;
   const [error, setError] = useState<string>();
   // MAS-254: the comments checked in the ended session, then the ones being sent. MAS-266: all
@@ -127,6 +132,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         <FeedbackList
           items={items.value}
           onActions={setAddSlot}
+          drawPins={anyInProgress === false}
           select={ended ? { checked, onChange: setChecked } : undefined}
         />
       )}

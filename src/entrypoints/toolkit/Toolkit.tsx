@@ -30,6 +30,7 @@ import { Hint } from '@/components/IconButton';
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -40,7 +41,6 @@ import {
   SHORTCUTS,
   type CaptureMode,
   type Screen,
-  type FromPage,
   type View,
   type ViewChange,
 } from '@/lib/messages';
@@ -52,7 +52,6 @@ import {
   BUSY_ELSEWHERE,
   BUSY_MESSAGE,
   captureBusy,
-  contextComment,
   openSession,
   recBox,
   revealComment,
@@ -62,11 +61,14 @@ import {
   viewsLost,
 } from '@/lib/store';
 import type { WxtStorageItem } from 'wxt/utils/storage';
-import { pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
+import { pageKey, pageOf, pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
+import { usePins, type PageTab } from '@/features/feedback/usePins';
+import { useCapture } from '@/features/selection/useCapture';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
 // places it). Closed, it shows the grip and the comment count; hovering opens it, the pin keeps it
-// open. Its buttons work as the side panel's do: they open the panel when it is closed.
+// open. It makes the comments itself, and draws their pins, with the side panel closed (MAS-289):
+// only Done opens the panel, to send.
 
 /** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
 /** The toolkit's size for each of those names. */
@@ -84,7 +86,6 @@ const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
 type Tab = { id: number; windowId: number };
 
-/** The side panel does the work: opened now, in the click (Chrome allows it only then). */
 /**
  * Asks the side panel to act. It is opened first, within the press (Chrome allows it only during a
  * user gesture); the request is written once it opens, never queued for a panel that won't come.
@@ -110,6 +111,23 @@ export function Toolkit() {
   const live = useLive(inProgress).value;
   const comments = live?.comments ?? [];
   const [tab, setTab] = useState<Tab>();
+  // The page in the tab, for its pins: a single-page app changes it without reloading this frame.
+  const [page, setPage] = useState<string>();
+  useEffect(() => {
+    if (!tab) return;
+    const read = (url?: string) => url && setPage(pageKey(url));
+    void browser.tabs.get(tab.id).then((t) => read(t.url), () => {});
+    const updated = (id: number, change: { url?: string }) => id === tab.id && read(change.url);
+    browser.tabs.onUpdated.addListener(updated);
+    return () => browser.tabs.onUpdated.removeListener(updated);
+  }, [tab]);
+  // One object per page: a new one each render would send the pins again, closing an open card.
+  const pageTab = useMemo<PageTab | undefined>(
+    () => (tab && page ? { id: tab.id, page } : undefined),
+    [tab, page],
+  );
+  usePins(comments, pageTab, !!live?.session);
+  const capture = useCapture(tab, live?.session?.id);
   // The tab's screen size, as the background keeps it.
   const allViews = useStored(views);
   const view: View = (tab && allViews?.[tab.id]) || {};
@@ -143,7 +161,7 @@ export function Toolkit() {
   // Chrome took the size away and it couldn't be put back: say why.
   const lost = useStored(viewsLost);
   const lostError = tab && lost?.[tab.id];
-  const error = commandError ?? lostError;
+  const error = commandError ?? capture.error ?? lostError;
   // From the page: where the list opens, and how wide the bar may be.
   // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<Layout>({ up: true });
@@ -159,8 +177,7 @@ export function Toolkit() {
     const t = setInterval(() => setTick(Date.now()), 500);
     return () => clearInterval(t);
   }, [rec]);
-  const recCmd = (cmd: 'pause' | 'resume' | 'save') =>
-    void browser.runtime.sendMessage({ type: 'pinpoint:rec-box-cmd', cmd } satisfies FromPage);
+  const recCmd = capture.recCommand;
   const recTime = (() => {
     if (!rec) return '';
     const s = Math.floor((rec.elapsed + (rec.paused ? 0 : Math.max(0, tick - rec.at))) / 1000);
@@ -296,10 +313,52 @@ export function Toolkit() {
     const keys = set && set !== keyOf(command) ? `${keyOf(command)} or ${set}` : keyOf(command);
     return `${label} · ${keys}`;
   };
-  function capture(cursor: CaptureMode) {
+  function startCapture(cursor: CaptureMode) {
     setListOpen(false);
-    void panel(contextComment, { mode: cursor });
+    setError(undefined);
+    capture.clearError();
+    void capture.start(cursor);
   }
+  /**
+   * A comment of the list: its pin opens on this page. On another page, that page opens in this
+   * tab, and its toolkit opens the pin once drawn (revealComment).
+   */
+  function reveal(id: string) {
+    const c = comments.find((x) => x.id === id);
+    if (!tab || !c) return;
+    if (page && pageOf(c) === page) {
+      void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:reveal', id }).catch(() => {});
+      return;
+    }
+    if (!c.page_url) return;
+    void revealComment
+      .setValue({ at: Date.now(), tabId: tab.id, id })
+      .then(() => browser.tabs.update(tab.id, { url: c.page_url }))
+      .catch((e: Error) => setError(`Could not open the page: ${e.message}`));
+  }
+  // The comment asked for before this page opened: tried until the page has drawn its pins (a
+  // slow page takes a few seconds).
+  const ready = !!pageTab && !!live;
+  useEffect(() => {
+    if (!ready || !tab) return;
+    let t: ReturnType<typeof setInterval> | undefined;
+    void revealComment.getValue().then(async (request) => {
+      if (!request || request.tabId !== tab.id) return;
+      await revealComment.removeValue();
+      if (Date.now() - request.at > 15_000) return;
+      let tries = 0;
+      t = setInterval(() => {
+        void browser.tabs
+          .sendMessage(tab.id, { type: 'pinpoint:reveal', id: request.id })
+          .then(
+            (found: boolean) => found,
+            () => false,
+          )
+          .then((found) => (found || ++tries >= 12) && clearInterval(t));
+      }, 800);
+    });
+    return () => clearInterval(t);
+  }, [ready, tab]);
 
   /** Resolves once the page shows the change; false if it failed (the error is shown). */
   function show(change: ViewChange) {
@@ -498,7 +557,7 @@ export function Toolkit() {
               className="max-h-72 overflow-y-auto"
               onAction={(id) => {
                 setListOpen(false);
-                const reveal = () => panel(revealComment, { id: String(id) });
+                const open = () => reveal(String(id));
                 // A comment made at another screen size has its pin only at that size: the page
                 // switches to it first.
                 const c = comments.find((x) => x.id === id);
@@ -506,8 +565,8 @@ export function Toolkit() {
                 const now = view.screen
                   ? screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen })
                   : layout.avail && sizeLabel(layout.avail);
-                if (!at || !now || now === at) return reveal();
-                void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && reveal());
+                if (!at || !now || now === at) return open();
+                void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
               }}
             >
               {/* Comments at more than one screen size: a section per size, so the reviewer knows
@@ -673,7 +732,7 @@ export function Toolkit() {
                       aria-label="Draw over what needs a change"
                       aria-keyshortcuts={keyOf('draw-area')}
                       isDisabled={!tab}
-                      onPress={() => capture('area')}
+                      onPress={() => startCapture('area')}
                     >
                       <Crop size={16} />
                     </Button>
@@ -687,7 +746,7 @@ export function Toolkit() {
                       aria-label="Select a page element"
                       aria-keyshortcuts={keyOf('select-element')}
                       isDisabled={!tab}
-                      onPress={() => capture('element')}
+                      onPress={() => startCapture('element')}
                     >
                       <SquareDashedMousePointer size={16} />
                     </Button>
@@ -701,7 +760,7 @@ export function Toolkit() {
                       aria-label="Record a box of the page"
                       aria-keyshortcuts={keyOf('record-box')}
                       isDisabled={!tab}
-                      onPress={() => capture('record')}
+                      onPress={() => startCapture('record')}
                     >
                       <Video size={16} />
                     </Button>
