@@ -27,8 +27,8 @@ import {
   sitePattern,
 } from '@/lib/sites';
 import { useLive } from '@/lib/useLive';
+import { plural, reviewState, suggestedName } from '@/lib/reviewState';
 import type { OpenSessionRequest } from '@/lib/messages';
-import { suggestedName } from '@/features/sessions/SessionList';
 
 // The popup of Pinpoint's icon (MAS-289, UC-148): start, follow and end a session without the side
 // panel. Four states, two actions each (session-status on the board). The side panel opens only to
@@ -38,19 +38,8 @@ type Tab = { id?: number; windowId: number; url?: string };
 
 async function load() {
   const [sessions, counts] = await Promise.all([listSessions(), commentCounts()]);
-  const active = sessions.find((s) => s.status === SESSION_STATUS.in_progress);
-  // The last session, if it ended with comments not sent yet.
-  const last = sessions[0];
-  const lastCount = last && counts.get(last.id);
-  const unsent = lastCount ? lastCount.total - lastCount.sent : 0;
-  return {
-    active: active && { session: active, count: counts.get(active.id) },
-    ended:
-      !active && last?.status === SESSION_STATUS.ended && unsent > 0 ? { last, unsent } : undefined,
-  };
+  return reviewState(sessions, counts);
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function Popup() {
   const state = useLive(load).value;
@@ -143,15 +132,15 @@ export function Popup() {
         </div>
       </>
     );
-  else if (state.active) {
-    const { session, count } = state.active;
+  else if (state.kind === 'active') {
+    const { session, total, firstPage } = state;
     // UC-149: the session in progress.
     body = (
       <>
         <p className="truncate text-sm font-medium">
-          {session.name || suggestedName(session, count?.firstPage)}
+          {session.name || suggestedName(session, firstPage)}
         </p>
-        <p className="text-sm text-muted">{plural(count?.total ?? 0, 'comment')}</p>
+        <p className="text-sm text-muted">{plural(total, 'comment')}</p>
         <div className="flex gap-2">
           {action('View comments', 'Read the comments in the side panel', () =>
             panel({ id: session.id }),
@@ -165,18 +154,18 @@ export function Popup() {
         </div>
       </>
     );
-  } else if (state.ended)
+  } else if (state.kind === 'ended')
     // UC-151: the last session ended with comments not sent yet.
     body = (
       <>
         <p className="text-sm font-medium">Review done.</p>
-        <p className="text-sm text-muted">{plural(state.ended.unsent, 'comment')} not sent yet.</p>
+        <p className="text-sm text-muted">{plural(state.unsent, 'comment')} not sent yet.</p>
         <div className="flex gap-2">
           {action('Start session', 'Start a new review of this site', start)}
           {action(
             'Send comments',
             'Send them from the side panel',
-            () => panel({ id: state.ended!.last.id }),
+            () => panel({ id: state.session.id }),
             true,
           )}
         </div>

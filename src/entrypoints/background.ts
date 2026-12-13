@@ -29,6 +29,7 @@ import {
 } from '@/lib/messages';
 import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
+import { updateBadge, updateBadges } from '@/lib/badge';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) =>
@@ -190,8 +191,14 @@ export default defineBackground(() => {
   });
   // The menu says what it will do: comment while a session is in progress, start one otherwise.
   void syncMenu();
+  // UC-153: the icon tells where the review stands, on every tab; again when a tab changes page.
+  void updateBadges();
+  browser.tabs.onUpdated.addListener((_id, change, tab) => {
+    if (change.url || change.status === 'complete') void updateBadge(tab);
+  });
   browser.storage.session.onChanged.addListener((changes) => {
     if (!changes[DB_CHANGED]) return;
+    void updateBadges();
     // The session ended or was left: its toolkit is gone, and with it the way back from a
     // phone size or dark mode.
     void syncMenu()
