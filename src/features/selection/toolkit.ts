@@ -89,8 +89,6 @@ export function createToolkit() {
     const layout = {
       up: top + size.barTop > h / 2,
       avail: w,
-      dark: pageDark.matches,
-      darkStyles,
     };
     if (JSON.stringify(layout) !== told) {
       told = JSON.stringify(layout);
@@ -112,18 +110,10 @@ export function createToolkit() {
       place = atTop ? { dx: shown.dx, dy: heldDy } : shown;
       extension(() => toolkitPlace.setValue(place).catch(() => {}));
     } else if (dragFrom) place = { dx: dragFrom.dx + m.drag.dx, dy: dragFrom.dy - m.drag.dy };
-    if (m === 'on') {
-      told = ''; // tell the frame again
-      darkStyles = hasDarkStyles(); // the page has loaded its styles by now
-    }
+    if (m === 'on') told = ''; // tell the frame again
     draw();
   }
   window.addEventListener('resize', draw);
-  // The page's scheme as it sees it (the computer's, or the emulated one): the toolkit's own frame
-  // is forced to light and can't read it.
-  const pageDark = matchMedia('(prefers-color-scheme: dark)');
-  pageDark.addEventListener('change', draw);
-  let darkStyles = hasDarkStyles();
   extension(() =>
     toolkitPlace
       .getValue()
@@ -139,7 +129,17 @@ export function createToolkit() {
   const reparent = () => {
     const parent = [...document.querySelectorAll(':modal')].at(-1) ?? document.documentElement;
     if (removed || layer.parentElement === parent) return;
-    parent.append(layer);
+    // Moved, not removed and added again: that would reload the frame, and with it the comment or
+    // the box recording it holds (useCapture). `moveBefore` keeps it; only a bar that left the
+    // page is added again.
+    const move = (parent as { moveBefore?: (node: Node, child: Node | null) => void }).moveBefore;
+    try {
+      if (!layer.isConnected || !move) throw new Error('not movable');
+      move.call(parent, layer, null);
+      layer.hidePopover?.(); // shown again below: on top of the dialog
+    } catch {
+      parent.append(layer);
+    }
     layer.showPopover?.();
   };
   reparent();
@@ -166,42 +166,4 @@ export function createToolkit() {
       layer.remove();
     },
   };
-}
-
-/**
- * MAS-250: whether the site changes with the dark scheme, so the toolkit's dark mode button does
- * something. Yes: a `prefers-color-scheme` rule or link, or `color-scheme: dark`. Undefined (the
- * button stays): a stylesheet from another site can't be read, or a rule names "dark" (a theme
- * class a script may set from the scheme). No: none of these.
- */
-export function hasDarkStyles(): boolean | undefined {
-  const root = getComputedStyle(document.documentElement).colorScheme;
-  if (/dark/.test(root)) return true;
-  if (
-    /dark/.test(document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') ?? '')
-  )
-    return true;
-  if (document.querySelector('link[media*="prefers-color-scheme"]')) return true;
-  let unsure = false;
-  const walk = (rules: CSSRuleList): boolean => {
-    for (const rule of rules) {
-      if (rule instanceof CSSMediaRule && /prefers-color-scheme/.test(rule.media.mediaText))
-        return true;
-      if (rule instanceof CSSStyleRule && /dark/i.test(rule.selectorText)) unsure = true;
-      if (rule instanceof CSSImportRule && rule.styleSheet && sheet(rule.styleSheet)) return true;
-      if ('cssRules' in rule && walk((rule as CSSGroupingRule).cssRules)) return true;
-    }
-    return false;
-  };
-  const sheet = (s: CSSStyleSheet) => {
-    try {
-      return walk(s.cssRules);
-    } catch {
-      unsure = true; // another site's stylesheet: its rules are out of reach
-      return false;
-    }
-  };
-  for (const s of [...document.styleSheets, ...document.adoptedStyleSheets])
-    if (sheet(s)) return true;
-  return unsure ? undefined : false;
 }

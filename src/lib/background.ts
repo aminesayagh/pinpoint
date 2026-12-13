@@ -16,8 +16,8 @@ interface ToBackground {
    * error message, or nothing.
    */
   openPanel(): string | undefined;
-  /** Marks a window busy or not (captureBusy): the background writes the mark, one at a time. */
-  setBusy(mark: { windowId: number; busy: boolean }): void;
+  /** Marks the sender's tab busy or not (captureBusy): the background writes it, one at a time. */
+  setBusy(busy: boolean): void;
 }
 
 export const { sendMessage: toBackground, onMessage: inBackground } =

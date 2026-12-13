@@ -6,13 +6,11 @@ import {
   GripVertical,
   Laptop,
   MessageSquare,
-  Moon,
   Pause,
   Pin,
   Play,
   Smartphone,
   SquareDashedMousePointer,
-  Sun,
   Tablet,
   Video,
 } from 'lucide-react';
@@ -32,6 +30,7 @@ import { Hint } from '@/components/IconButton';
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -42,7 +41,6 @@ import {
   SHORTCUTS,
   type CaptureMode,
   type Screen,
-  type FromPage,
   type View,
   type ViewChange,
 } from '@/lib/messages';
@@ -51,10 +49,10 @@ import { toBackground } from '@/lib/background';
 import { useLive } from '@/lib/useLive';
 import {
   anyBusy,
+  busyIn,
   BUSY_ELSEWHERE,
   BUSY_MESSAGE,
   captureBusy,
-  contextComment,
   openSession,
   recBox,
   revealComment,
@@ -64,18 +62,15 @@ import {
   viewsLost,
 } from '@/lib/store';
 import type { WxtStorageItem } from 'wxt/utils/storage';
-import { pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
+import { pageKey, pageOf, pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
+import { usePins, type PageTab } from '@/features/feedback/usePins';
+import { useCapture } from '@/features/selection/useCapture';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
 // places it). Closed, it shows the grip and the comment count; hovering opens it, the pin keeps it
-// open. Its buttons work as the side panel's do: they open the panel when it is closed.
+// open. It makes the comments itself, and draws their pins, with the side panel closed (MAS-289):
+// only Done opens the panel, to send.
 
-/**
- * The dark mode button (MAS-238) is hidden for now: Chrome reports "dark" to the page, but many
- * sites switch theme with their own toggle or a saved choice, and don't change. See MAS-251.
- * ponytail: a constant, not a setting; set it to true to bring the button back.
- */
-const SCHEME_ENABLED = false;
 /** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
 /** The toolkit's size for each of those names. */
 const SIZE_SCREEN: Record<string, Screen> = { Tablet: 'tablet', Mobile: 'phone' };
@@ -84,19 +79,14 @@ const SCREEN_NAME: Record<string, string> = {
   Tablet: 'Tablet',
   Mobile: 'Phone',
 };
-/**
- * From the page: where the list opens, how wide the bar may be, whether the page is dark now (its
- * own reading: the frame is forced to light), and whether the site has dark styles at all
- * (undefined: it couldn't tell, some stylesheets being out of reach).
- */
-type Layout = { up: boolean; avail?: number; dark?: boolean; darkStyles?: boolean };
+/** From the page: where the list opens, and how wide the bar may be. */
+type Layout = { up: boolean; avail?: number };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
 type Tab = { id: number; windowId: number };
 
-/** The side panel does the work: opened now, in the click (Chrome allows it only then). */
 /**
  * Asks the side panel to act. It is opened first, within the press (Chrome allows it only during a
  * user gesture); the request is written once it opens, never queued for a panel that won't come.
@@ -122,7 +112,27 @@ export function Toolkit() {
   const live = useLive(inProgress).value;
   const comments = live?.comments ?? [];
   const [tab, setTab] = useState<Tab>();
-  // The tab's screen size and color scheme, as the background keeps them.
+  // The page in the tab, for its pins: a single-page app changes it without reloading this frame.
+  const [page, setPage] = useState<string>();
+  useEffect(() => {
+    if (!tab) return;
+    const read = (url?: string) => url && setPage(pageKey(url));
+    void browser.tabs.get(tab.id).then(
+      (t) => read(t.url),
+      () => {},
+    );
+    const updated = (id: number, change: { url?: string }) => id === tab.id && read(change.url);
+    browser.tabs.onUpdated.addListener(updated);
+    return () => browser.tabs.onUpdated.removeListener(updated);
+  }, [tab]);
+  // One object per page: a new one each render would send the pins again, closing an open card.
+  const pageTab = useMemo<PageTab | undefined>(
+    () => (tab && page ? { id: tab.id, page } : undefined),
+    [tab, page],
+  );
+  usePins(comments, pageTab, !!live?.session);
+  const capture = useCapture(tab, live?.session?.id);
+  // The tab's screen size, as the background keeps it.
   const allViews = useStored(views);
   const view: View = (tab && allViews?.[tab.id]) || {};
   const ui = useStored(toolkitUi) ?? {};
@@ -131,7 +141,7 @@ export function Toolkit() {
   const busyMarks = useStored(captureBusy);
   const marked = anyBusy(busyMarks);
   // Which message: the box is in this window, or in another one (where this page shows none).
-  const busyMessage = tab && !busyMarks?.[tab.windowId] ? BUSY_ELSEWHERE : BUSY_MESSAGE;
+  const busyMessage = tab && !busyIn(busyMarks, tab.windowId) ? BUSY_ELSEWHERE : BUSY_MESSAGE;
   const [hover, setHover] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
@@ -146,16 +156,16 @@ export function Toolkit() {
   const [moreOpen, setMoreOpen] = useState(false);
   const listButton = useRef<HTMLSpanElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [commandError, setError] = useState<string>(); // a size, scheme or panel that failed
+  const [commandError, setError] = useState<string>(); // a size or panel that failed
   // The comment or recording is finished: why Done waited no longer holds.
   if (!marked && (commandError === BUSY_MESSAGE || commandError === BUSY_ELSEWHERE))
     setError(undefined);
   // Its tab is known now: Done no longer waits for it.
   if (tab && commandError === STARTING) setError(undefined);
-  // Chrome took the size or scheme away and it couldn't be put back: say why.
+  // Chrome took the size away and it couldn't be put back: say why.
   const lost = useStored(viewsLost);
   const lostError = tab && lost?.[tab.id];
-  const error = commandError ?? lostError;
+  const error = commandError ?? capture.error ?? lostError;
   // From the page: where the list opens, and how wide the bar may be.
   // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<Layout>({ up: true });
@@ -171,8 +181,7 @@ export function Toolkit() {
     const t = setInterval(() => setTick(Date.now()), 500);
     return () => clearInterval(t);
   }, [rec]);
-  const recCmd = (cmd: 'pause' | 'resume' | 'save') =>
-    void browser.runtime.sendMessage({ type: 'pinpoint:rec-box-cmd', cmd } satisfies FromPage);
+  const recCmd = capture.recCommand;
   const recTime = (() => {
     if (!rec) return '';
     const s = Math.floor((rec.elapsed + (rec.paused ? 0 : Math.max(0, tick - rec.at))) / 1000);
@@ -205,8 +214,18 @@ export function Toolkit() {
   const tall = !!view.tall;
   useEffect(() => toPage({ top: tall }), [tall]);
 
+  // Its tab, asked again every second until known: the background may be (re)starting. Without it
+  // the toolkit can't capture or draw pins on this page.
   useEffect(() => {
-    void toBackground('whoami').then(setTab, () => {});
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      void toBackground('whoami')
+        .catch(() => undefined)
+        .then((found) => (found ? setTab(found) : (t = setTimeout(ask, 1000))));
+    ask();
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
     return fromPage((m) => {
       const layout = (m as { pinpointToolkit?: Layout })?.pinpointToolkit;
       if (layout) setLayout(layout);
@@ -308,10 +327,52 @@ export function Toolkit() {
     const keys = set && set !== keyOf(command) ? `${keyOf(command)} or ${set}` : keyOf(command);
     return `${label} · ${keys}`;
   };
-  function capture(cursor: CaptureMode) {
+  function startCapture(cursor: CaptureMode) {
     setListOpen(false);
-    void panel(contextComment, { mode: cursor });
+    setError(undefined);
+    capture.clearError();
+    void capture.start(cursor);
   }
+  /**
+   * A comment of the list: its pin opens on this page. On another page, that page opens in this
+   * tab, and its toolkit opens the pin once drawn (revealComment).
+   */
+  function reveal(id: string) {
+    const c = comments.find((x) => x.id === id);
+    if (!tab || !c) return;
+    if (page && pageOf(c) === page) {
+      void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:reveal', id }).catch(() => {});
+      return;
+    }
+    if (!c.page_url) return;
+    void revealComment
+      .setValue({ at: Date.now(), tabId: tab.id, id })
+      .then(() => browser.tabs.update(tab.id, { url: c.page_url }))
+      .catch((e: Error) => setError(`Could not open the page: ${e.message}`));
+  }
+  // The comment asked for before this page opened: tried until the page has drawn its pins (a
+  // slow page takes a few seconds).
+  const ready = !!pageTab && !!live;
+  useEffect(() => {
+    if (!ready || !tab) return;
+    let t: ReturnType<typeof setInterval> | undefined;
+    void revealComment.getValue().then(async (request) => {
+      if (!request || request.tabId !== tab.id) return;
+      await revealComment.removeValue();
+      if (Date.now() - request.at > 15_000) return;
+      let tries = 0;
+      t = setInterval(() => {
+        void browser.tabs
+          .sendMessage(tab.id, { type: 'pinpoint:reveal', id: request.id })
+          .then(
+            (found: boolean) => found,
+            () => false,
+          )
+          .then((found) => (found || ++tries >= 12) && clearInterval(t));
+      }, 800);
+    });
+    return () => clearInterval(t);
+  }, [ready, tab]);
 
   /** Resolves once the page shows the change; false if it failed (the error is shown). */
   function show(change: ViewChange) {
@@ -328,12 +389,6 @@ export function Toolkit() {
     );
   }
   const screen = (s?: Screen) => void show({ screen: s ?? 'laptop' });
-  // MAS-250: the chosen scheme, or the page's own (the computer's, as nothing is emulated). The
-  // choice stays explicit: "as the computer" can't be read from here while a scheme is emulated.
-  const dark = view.scheme ? view.scheme === 'dark' : !!layout.dark;
-  const toggleScheme = () => void show({ scheme: dark ? 'light' : 'dark' });
-  // A site without dark styles looks the same either way: the button would do nothing.
-  const noDarkMode = layout.darkStyles === false && !dark;
 
   // The grip. The pointer: total distance from where the drag started, in screen pixels, since
   // the frame moves with the bar (frame coordinates, as React Aria's useMove measures them, would
@@ -516,7 +571,7 @@ export function Toolkit() {
               className="max-h-72 overflow-y-auto"
               onAction={(id) => {
                 setListOpen(false);
-                const reveal = () => panel(revealComment, { id: String(id) });
+                const open = () => reveal(String(id));
                 // A comment made at another screen size has its pin only at that size: the page
                 // switches to it first.
                 const c = comments.find((x) => x.id === id);
@@ -524,8 +579,8 @@ export function Toolkit() {
                 const now = view.screen
                   ? screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen })
                   : layout.avail && sizeLabel(layout.avail);
-                if (!at || !now || now === at) return reveal();
-                void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && reveal());
+                if (!at || !now || now === at) return open();
+                void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
               }}
             >
               {/* Comments at more than one screen size: a section per size, so the reviewer knows
@@ -691,7 +746,7 @@ export function Toolkit() {
                       aria-label="Draw over what needs a change"
                       aria-keyshortcuts={keyOf('draw-area')}
                       isDisabled={!tab}
-                      onPress={() => capture('area')}
+                      onPress={() => startCapture('area')}
                     >
                       <Crop size={16} />
                     </Button>
@@ -705,7 +760,7 @@ export function Toolkit() {
                       aria-label="Select a page element"
                       aria-keyshortcuts={keyOf('select-element')}
                       isDisabled={!tab}
-                      onPress={() => capture('element')}
+                      onPress={() => startCapture('element')}
                     >
                       <SquareDashedMousePointer size={16} />
                     </Button>
@@ -719,7 +774,7 @@ export function Toolkit() {
                       aria-label="Record a box of the page"
                       aria-keyshortcuts={keyOf('record-box')}
                       isDisabled={!tab}
-                      onPress={() => capture('record')}
+                      onPress={() => startCapture('record')}
                     >
                       <Video size={16} />
                     </Button>
@@ -768,33 +823,6 @@ export function Toolkit() {
                         </Tool>
                       </ToggleButtonGroup>
                     </span>
-                  )}
-                  {SCHEME_ENABLED && (
-                    <>
-                      <Separator orientation="vertical" className="h-5" />
-                      <Hint
-                        label={
-                          noDarkMode
-                            ? 'This site has no dark mode'
-                            : dark
-                              ? 'Back to light'
-                              : 'Dark mode'
-                        }
-                        placement={tip}
-                      >
-                        <Button
-                          isIconOnly
-                          size="sm"
-                          variant="ghost"
-                          className="rounded-lg"
-                          aria-label={dark ? 'Back to light' : 'Dark mode'}
-                          isDisabled={noDarkMode}
-                          onPress={toggleScheme}
-                        >
-                          {dark ? <Sun size={16} /> : <Moon size={16} />}
-                        </Button>
-                      </Hint>
-                    </>
                   )}
                   {hide < 2 && (
                     <span ref={commentsGroup} className="flex items-center gap-0.5">

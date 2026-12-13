@@ -1,5 +1,5 @@
 import { inBackground } from '@/lib/background';
-import { allowedSites, contextComment, PANEL_PORT, setCaptureBusy } from '@/lib/store';
+import { allowedSites, contextComment, CAPTURE_PORT, setCaptureBusy } from '@/lib/store';
 import { environment } from '@/lib/environment';
 import {
   blockedByChrome,
@@ -51,48 +51,36 @@ const syncMenu = async () => {
 type TabLike = { id?: number; windowId: number; url?: string };
 
 /**
- * Right-click › Pinpoint, and the capture shortcuts (SHORTCUTS): open the panel (only allowed right
- * now, in the gesture).
- * With a session in progress, it then starts selecting: a comment always starts with the
- * reviewer's own selection. Without one, it starts a session, as Start session does; the panel
- * opens on it. The site is allowed in the same gesture: without it, neither a session nor a
- * comment can work there. Chrome asks only once for all sites; then it's just added to
- * Pinpoint's list. The request is left in session storage, where the panel finds it even when
- * it is only opening now.
+ * Right-click › Pinpoint, and the capture shortcuts (SHORTCUTS). With a session in progress, it
+ * starts selecting on the tab: a comment always starts with the reviewer's own selection. Without
+ * one, it starts a session, as Start session does, then the shortcut's tool. No side panel: the
+ * tab's toolkit takes the request (MAS-289), and shows once the session is in progress. The site is
+ * allowed in the same gesture: without it, neither a session nor a comment can work there. Chrome
+ * asks only once for all sites; then it's just added to Pinpoint's list.
  */
 function commentOrStart(tab: TabLike, mode?: CaptureMode) {
-  void browser.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
   const site = tab.id && !blockedByChrome(tab.url) && sitePattern(tab.url) ? tab : undefined;
+  if (!site) return;
   // First, while the click still lets Chrome show its prompt (no prompt once all sites are
   // granted). Injecting twice is harmless: the scripts check they are already there.
-  const allowed = site
-    ? requestSiteAccess(site.url).then((ok) =>
-        ok
-          ? injectContentScript(site.id!).then(
-              () => true,
-              () => true,
-            )
-          : false,
-      )
-    : Promise.resolve(false);
-  // A refused or failed prompt still opens the comment or the session: the panel says the
-  // site isn't allowed.
-  void allowed
-    .catch(() => false)
-    .then(() => inProgress())
-    .then(async (yes) => {
-      if (yes) {
-        return contextComment.setValue({ at: Date.now(), windowId: tab.windowId, mode });
-      }
-      // As Start session in the panel: Linear is needed only to send.
-      await createSession({ metadata: environment() });
-      // A shortcut asked for a tool: it starts once the panel shows the new session.
-      if (mode) await contextComment.setValue({ at: Date.now(), windowId: tab.windowId, mode });
-    });
+  void requestSiteAccess(site.url)
+    .then((ok) => {
+      if (!ok) return;
+      return injectContentScript(site.id!)
+        .catch(() => {})
+        .then(() => inProgress())
+        .then(async (yes) => {
+          // As Start session: Linear is needed only to send.
+          if (!yes) await createSession({ metadata: environment() });
+          // The right-click menu on a new session only starts it; a shortcut asks for its tool.
+          if (yes || mode) await contextComment.setValue({ at: Date.now(), tabId: site.id!, mode });
+        });
+    })
+    .catch(() => {});
 }
 
 export default defineBackground(() => {
-  // The toolkit on the page (MAS-232): its tab, and the tab's screen size and color scheme.
+  // The toolkit on the page (MAS-232): its tab, and the tab's screen size.
   watchViews();
   // The toolkit's and the side panel's requests (lib/background.ts).
   inBackground('whoami', ({ sender }) =>
@@ -155,18 +143,25 @@ export default defineBackground(() => {
   // The window marks (captureBusy), written here only, one after another: two writes at once
   // would each keep the other's old value.
   let marks = Promise.resolve();
-  const mark = (windowId: number, busy: boolean) =>
-    (marks = marks.then(() => setCaptureBusy(windowId, busy)).catch(() => {}));
-  inBackground('setBusy', ({ data }) => void mark(data.windowId, data.busy));
-  // A side panel closed while a comment was open on the page: its window's mark goes.
-  browser.runtime.onConnect.addListener((port) => {
-    if (!port.name.startsWith(PANEL_PORT)) return;
-    const windowId = Number(port.name.slice(PANEL_PORT.length));
-    port.onDisconnect.addListener(() => void mark(windowId, false));
+  const mark = (...args: Parameters<typeof setCaptureBusy>) =>
+    (marks = marks.then(() => setCaptureBusy(...args)).catch(() => {}));
+  const unmarkTab = (tabId: number) => void mark((t) => t !== String(tabId));
+  inBackground('setBusy', ({ sender, data: busy }) => {
+    const tab = sender.tab;
+    if (!tab?.id) return;
+    if (busy) void mark(() => true, { tabId: tab.id, windowId: tab.windowId });
+    else unmarkTab(tab.id);
   });
-  // A window closed while the background slept (its panel's goodbye unheard): its mark goes too,
+  // A page closed or reloaded while a comment was open on it: its window's mark goes.
+  browser.runtime.onConnect.addListener((port) => {
+    if (!port.name.startsWith(CAPTURE_PORT)) return;
+    const tabId = port.sender?.tab?.id;
+    if (tabId) port.onDisconnect.addListener(() => unmarkTab(tabId));
+  });
+  // A window closed while the background slept (its page's goodbye unheard): its mark goes too,
   // or it would block ending the session from every other window.
-  browser.windows.onRemoved.addListener((windowId) => void mark(windowId, false));
+  browser.windows.onRemoved.addListener((windowId) => void mark((_t, w) => w !== windowId));
+  browser.tabs.onRemoved.addListener(unmarkTab);
 
   // Clicking the toolbar icon opens the side panel.
   browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
