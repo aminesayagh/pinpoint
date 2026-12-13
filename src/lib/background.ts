@@ -16,6 +16,11 @@ interface ToBackground {
    * error message, or nothing.
    */
   openPanel(): string | undefined;
+  /**
+   * Starts the session asked for by the popup's Start session (pendingStart), once its site is
+   * allowed. Also run when Chrome grants all sites, in case the prompt closed the popup.
+   */
+  startPending(): void;
   /** Marks the sender's tab busy or not (captureBusy): the background writes it, one at a time. */
   setBusy(busy: boolean): void;
 }

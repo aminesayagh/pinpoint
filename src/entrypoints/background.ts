@@ -1,7 +1,14 @@
 import { inBackground } from '@/lib/background';
-import { allowedSites, contextComment, CAPTURE_PORT, setCaptureBusy } from '@/lib/store';
+import {
+  allowedSites,
+  contextComment,
+  CAPTURE_PORT,
+  pendingStart,
+  setCaptureBusy,
+} from '@/lib/store';
 import { environment } from '@/lib/environment';
 import {
+  allowGranted,
   blockedByChrome,
   hasSiteAccess,
   injectContentScript,
@@ -29,6 +36,7 @@ import {
 } from '@/lib/messages';
 import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
+import { updateBadge, updateBadges } from '@/lib/badge';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) =>
@@ -163,11 +171,29 @@ export default defineBackground(() => {
   browser.windows.onRemoved.addListener((windowId) => void mark((_t, w) => w !== windowId));
   browser.tabs.onRemoved.addListener(unmarkTab);
 
-  // Clicking the toolbar icon opens the side panel.
-  browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  // Clicking the toolbar icon opens the popup (MAS-289), no longer the side panel. Chrome keeps
+  // this setting from earlier versions: it is turned off, not just left out.
+  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
 
   // Keep the content script registered exactly on the sites the reviewer allowed.
   browser.permissions.onAdded.addListener(syncContentScript);
+  // The popup's Start session (MAS-289): started here, once the site is allowed, since Chrome's
+  // prompt may have closed the popup. One at a time, so it never starts twice.
+  let starting = Promise.resolve();
+  const startPending = () =>
+    (starting = starting
+      .then(async () => {
+        const p = await pendingStart.getValue();
+        if (!p) return;
+        if (Date.now() - p.at > 120_000) return void (await pendingStart.removeValue());
+        if (!(await allowGranted(p.url))) return; // Chrome hasn't granted it (yet)
+        await pendingStart.removeValue();
+        await injectContentScript(p.tabId).catch(() => {});
+        if (!(await inProgress())) await createSession({ metadata: environment() });
+      })
+      .catch(() => {}));
+  inBackground('startPending', () => void startPending());
+  browser.permissions.onAdded.addListener(() => void startPending());
   browser.permissions.onRemoved.addListener(syncContentScript);
   allowedSites.watch(() => void syncContentScript());
   browser.runtime.onInstalled.addListener(() => {
@@ -189,8 +215,14 @@ export default defineBackground(() => {
   });
   // The menu says what it will do: comment while a session is in progress, start one otherwise.
   void syncMenu();
+  // UC-153: the icon tells where the review stands, on every tab; again when a tab changes page.
+  void updateBadges();
+  browser.tabs.onUpdated.addListener((_id, change, tab) => {
+    if (change.url || change.status === 'complete') void updateBadge(tab);
+  });
   browser.storage.session.onChanged.addListener((changes) => {
     if (!changes[DB_CHANGED]) return;
+    void updateBadges();
     // The session ended or was left: its toolkit is gone, and with it the way back from a
     // phone size or dark mode.
     void syncMenu()

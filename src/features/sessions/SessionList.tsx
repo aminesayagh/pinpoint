@@ -19,15 +19,9 @@ export const firstPage = (items: { sequence_number: number; page_title?: string 
   [...items].sort((a, b) => a.sequence_number - b.sequence_number)[0]?.page_title?.trim() ||
   undefined;
 
-/**
- * Until it has a name, a session shows a suggestion: the page it was first commented on, or when
- * it started. It isn't saved: sending offers it as the name, to keep or change.
- */
-export function suggestedName(s: SessionView, firstPage?: string) {
-  if (firstPage) return `${firstPage} review`;
-  const at = new Date(s.created_at);
-  return `Review of ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
-}
+// Kept with the review's state: the badge's tooltip uses it too.
+import { suggestedName } from '@/lib/reviewState';
+export { suggestedName };
 
 export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
   const sessions = useLive(listSessions);

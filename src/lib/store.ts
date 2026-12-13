@@ -91,6 +91,18 @@ export function useCaptureBusy() {
 }
 /** Sites the reviewer allowed, as match patterns (`http://localhost/*`). See lib/sites.ts. */
 export const allowedSites = storage.defineItem<string[]>('local:allowed_sites', { fallback: [] });
+/**
+ * Sites the reviewer took off the list in Settings: opening the popup doesn't allow them again
+ * (`allowIfGranted`), only their own click does.
+ */
+export const removedSites = storage.defineItem<string[]>('local:removed_sites', { fallback: [] });
+/**
+ * Start session pressed in the popup (MAS-289): the background starts it once the site is allowed.
+ * Chrome's prompt may close the popup before it could.
+ */
+export const pendingStart = storage.defineItem<{ at: number; tabId: number; url: string }>(
+  'session:pinpoint_pending_start',
+);
 /** The toolkit's place on the page: from the window's bottom center to the bar's. */
 export const toolkitPlace = storage.defineItem<{ dx: number; dy: number }>(
   'local:pinpoint_toolkit_place',

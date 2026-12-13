@@ -1,5 +1,5 @@
 import { Button, ButtonGroup } from '@heroui/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
 import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { LinearSettings, type FileRequest } from '@/features/linear/LinearSettings';
@@ -17,12 +17,22 @@ type View =
   | { name: 'settings'; tab: SettingsTab; file?: FileRequest }
   | { name: 'session'; id: string };
 
+/** Leaves a session: paused, its recording held (Back, or the popup's other screens). */
+function leave(id: string) {
+  void setSessionStatus(id, SESSION_STATUS.paused).catch(() => {});
+  void holdRecording(id).catch(() => {});
+}
+
 const SETTINGS_TITLE: Record<SettingsTab, string> = { issues: 'Issues', account: 'Account' };
 
 export default function App() {
   const [view, setView] = useState<View>();
   const [error, setError] = useState<string>();
   const [starting, setStarting] = useState(false);
+  const viewRef = useRef(view);
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
 
   // Reopening the panel (or the browser) brings back the session in progress.
   useEffect(() => {
@@ -36,15 +46,27 @@ export default function App() {
     );
   }, []);
 
-  // MAS-253: the toolkit's Done ended a session: the panel shows it, to send its comments. Asked
-  // from this window only, 15 s at most (the panel may only be opening).
+  // MAS-253: the toolkit's Done ended a session: the panel shows it, to send its comments. The
+  // popup asks for a session, the list or the settings (MAS-289). Asked from this window only,
+  // 15 s at most (the panel may only be opening).
   useEffect(() => {
     const take = async () => {
       const request = await openSession.getValue();
       if (!request) return;
       if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
       await openSession.removeValue();
-      if (Date.now() - request.at < 15_000) setView({ name: 'session', id: request.id });
+      if (Date.now() - request.at > 15_000) return;
+      const shown = viewRef.current;
+      // Leaving the session shown for the list or the settings: as Back, it no longer takes the
+      // comments nor records.
+      if (shown?.name === 'session' && shown.id !== request.id) leave(shown.id);
+      setView(
+        request.settings
+          ? { name: 'settings', tab: 'issues' }
+          : request.id
+            ? { name: 'session', id: request.id }
+            : { name: 'sessions' },
+      );
     };
     void take();
     return openSession.watch(() => void take());
@@ -65,8 +87,7 @@ export default function App() {
   // a pause of its own: "paused" only means "not the one shown" now (MAS-228).
   const backFrom = (id: string) => {
     setView({ name: 'sessions' });
-    void setSessionStatus(id, SESSION_STATUS.paused).catch(() => {});
-    void holdRecording(id).catch(() => {});
+    leave(id);
   };
 
   // UC-05: one click starts it, with no name and no issue; both come later, from its footer.

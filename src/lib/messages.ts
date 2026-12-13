@@ -151,12 +151,16 @@ export interface RecBoxState {
   at: number;
 }
 
-/** MAS-253: the toolkit's Done ended this session; the side panel opens on it. */
+/**
+ * What the side panel opens on: a session (`id`: the toolkit's Done, MAS-253; the popup's View
+ * comments and Send comments, MAS-289), the settings, or else the session list (View sessions).
+ */
 export interface OpenSessionRequest {
   at: number;
   /** The window it comes from: only that window's side panel takes it (MAS-249). */
   windowId?: number;
-  id: string;
+  id?: string;
+  settings?: boolean;
 }
 
 /** A comment of another page, chosen in the toolkit's list: that page's toolkit opens its pin. */
