@@ -7,7 +7,7 @@ export type Counts = Map<string, { total: number; sent: number; firstPage?: stri
 export type ReviewState =
   | { kind: 'none' }
   | { kind: 'active'; session: SessionView; total: number; firstPage?: string }
-  /** The last session ended with comments not sent yet. */
+  /** The session ended last has comments not sent yet. */
   | { kind: 'ended'; session: SessionView; unsent: number };
 
 /** `sessions`: newest first, as listSessions gives them. */
@@ -17,11 +17,13 @@ export function reviewState(sessions: SessionView[], counts: Counts): ReviewStat
     const n = counts.get(active.id);
     return { kind: 'active', session: active, total: n?.total ?? 0, firstPage: n?.firstPage };
   }
-  const last = sessions[0];
+  // The session ended last, not the newest: a newer one may have been paused meanwhile.
+  const last = sessions
+    .filter((s) => s.status === SESSION_STATUS.ended)
+    .sort((a, b) => (b.ended_at ?? '').localeCompare(a.ended_at ?? ''))[0];
   const n = last && counts.get(last.id);
   const unsent = n ? n.total - n.sent : 0;
-  if (last?.status === SESSION_STATUS.ended && unsent > 0)
-    return { kind: 'ended', session: last, unsent };
+  if (last && unsent > 0) return { kind: 'ended', session: last, unsent };
   return { kind: 'none' };
 }
 

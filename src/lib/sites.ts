@@ -32,6 +32,7 @@ export function blockedByChrome(url: string | undefined) {
 // helpers (sitePattern, blockedByChrome) are tested outside of it.
 const sites = async () => (await import('./store.ts')).allowedSites;
 const allowedList = async () => (await sites()).getValue();
+const removed = async () => (await import('./store.ts')).removedSites;
 
 /** Sites Pinpoint may review now: the reviewer's list, if Chrome still grants all sites. */
 export async function grantedSites(): Promise<string[]> {
@@ -49,9 +50,16 @@ export async function requestSiteAccess(url: string | undefined) {
   if (!site) return false;
   // Ask Chrome first, before any await that could lose the click's user activation.
   if (!(await browser.permissions.request({ origins: [ALL_SITES] }))) return false;
+  await addSite(site);
+  return true;
+}
+
+/** On the list, and no longer among the sites the reviewer removed: they asked for it again. */
+async function addSite(site: string) {
   const list = await allowedList();
   if (!list.includes(site)) await (await sites()).setValue([...list, site]);
-  return true;
+  const gone = await (await removed()).getValue();
+  if (gone.includes(site)) await (await removed()).setValue(gone.filter((s) => s !== site));
 }
 
 /**
@@ -61,8 +69,18 @@ export async function requestSiteAccess(url: string | undefined) {
 export async function allowIfGranted(url: string | undefined) {
   const site = sitePattern(url);
   if (!site || !(await browser.permissions.contains({ origins: [ALL_SITES] }))) return false;
+  // Removed by the reviewer in Settings: only their own click allows it again.
+  if ((await (await removed()).getValue()).includes(site)) return false;
   const list = await allowedList();
   if (!list.includes(site)) await (await sites()).setValue([...list, site]);
+  return true;
+}
+
+/** The background's side of Start session (pendingStart): Chrome granted all sites meanwhile. */
+export async function allowGranted(url: string | undefined) {
+  const site = sitePattern(url);
+  if (!site || !(await browser.permissions.contains({ origins: [ALL_SITES] }))) return false;
+  await addSite(site);
   return true;
 }
 
@@ -72,6 +90,8 @@ export async function removeSiteAccess(url: string | undefined) {
   if (!site) return false;
   const list = await allowedList();
   await (await sites()).setValue(list.filter((s) => s !== site));
+  const gone = await (await removed()).getValue();
+  if (!gone.includes(site)) await (await removed()).setValue([...gone, site]);
   return true;
 }
 

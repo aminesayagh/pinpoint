@@ -1,7 +1,14 @@
 import { inBackground } from '@/lib/background';
-import { allowedSites, contextComment, CAPTURE_PORT, setCaptureBusy } from '@/lib/store';
+import {
+  allowedSites,
+  contextComment,
+  CAPTURE_PORT,
+  pendingStart,
+  setCaptureBusy,
+} from '@/lib/store';
 import { environment } from '@/lib/environment';
 import {
+  allowGranted,
   blockedByChrome,
   hasSiteAccess,
   injectContentScript,
@@ -170,6 +177,23 @@ export default defineBackground(() => {
 
   // Keep the content script registered exactly on the sites the reviewer allowed.
   browser.permissions.onAdded.addListener(syncContentScript);
+  // The popup's Start session (MAS-289): started here, once the site is allowed, since Chrome's
+  // prompt may have closed the popup. One at a time, so it never starts twice.
+  let starting = Promise.resolve();
+  const startPending = () =>
+    (starting = starting
+      .then(async () => {
+        const p = await pendingStart.getValue();
+        if (!p) return;
+        if (Date.now() - p.at > 120_000) return void (await pendingStart.removeValue());
+        if (!(await allowGranted(p.url))) return; // Chrome hasn't granted it (yet)
+        await pendingStart.removeValue();
+        await injectContentScript(p.tabId).catch(() => {});
+        if (!(await inProgress())) await createSession({ metadata: environment() });
+      })
+      .catch(() => {}));
+  inBackground('startPending', () => void startPending());
+  browser.permissions.onAdded.addListener(() => void startPending());
   browser.permissions.onRemoved.addListener(syncContentScript);
   allowedSites.watch(() => void syncContentScript());
   browser.runtime.onInstalled.addListener(() => {

@@ -2,14 +2,7 @@ import { Settings } from 'lucide-react';
 import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { Hint, IconButton } from '@/components/IconButton';
-import {
-  commentCounts,
-  createSession,
-  listSessions,
-  SESSION_STATUS,
-  setSessionStatus,
-} from '@/lib/db';
-import { environment } from '@/lib/environment';
+import { commentCounts, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
 import {
   anyBusy,
   BUSY_ELSEWHERE,
@@ -17,6 +10,7 @@ import {
   busyIn,
   captureBusy,
   openSession,
+  pendingStart,
   useStored,
 } from '@/lib/store';
 import {
@@ -27,12 +21,17 @@ import {
   sitePattern,
 } from '@/lib/sites';
 import { useLive } from '@/lib/useLive';
+import { toBackground } from '@/lib/background';
+import { holdRecording } from '@/lib/recorder';
 import { plural, reviewState, suggestedName } from '@/lib/reviewState';
 import type { OpenSessionRequest } from '@/lib/messages';
 
 // The popup of Pinpoint's icon (MAS-289, UC-148): start, follow and end a session without the side
 // panel. Four states, two actions each (session-status on the board). The side panel opens only to
 // list the sessions, read the comments, and send them.
+
+/** A request, with when it was made: the side panel and the background drop old ones. */
+const stamped = <T extends object>(request: T) => ({ ...request, at: Date.now() });
 
 type Tab = { id?: number; windowId: number; url?: string };
 
@@ -59,31 +58,35 @@ export function Popup() {
   }, []);
 
   /**
-   * Opens the side panel on a screen (UC-150 to UC-152), then closes the popup. Opened first, in
-   * the click: Chrome allows it only during the reviewer's action.
+   * Opens the side panel on a screen (UC-150 to UC-152), then closes the popup. The screen is
+   * written first: the panel taking the focus may close the popup before anything after. The panel
+   * is opened in the same click, which Chrome requires.
    */
   function panel(request: Omit<OpenSessionRequest, 'at' | 'windowId'>) {
     if (!tab) return;
-    void browser.sidePanel
-      .open({ windowId: tab.windowId })
-      .then(() => openSession.setValue({ ...request, at: Date.now(), windowId: tab.windowId }))
-      .then(
-        () => window.close(),
-        (e: Error) => setError(`Could not open the side panel: ${e.message}`),
-      );
+    void openSession.setValue(stamped({ ...request, windowId: tab.windowId }));
+    void browser.sidePanel.open({ windowId: tab.windowId }).then(
+      () => window.close(),
+      (e: Error) => {
+        void openSession.removeValue();
+        setError(`Could not open the side panel: ${e.message}`);
+      },
+    );
   }
 
   /** UC-05: one click starts it; the site is allowed in the same click if Chrome must ask. */
   function start() {
-    if (!tab || busy) return;
+    if (!tab?.id || !tab.url || busy) return;
     setError(undefined);
     setBusy(true);
-    // Chrome's prompt first, while the click still counts as the reviewer's action.
+    // The background starts it once the site is allowed: Chrome's prompt may close the popup.
+    void pendingStart.setValue(stamped({ tabId: tab.id, url: tab.url }));
+    // Chrome's prompt, while the click still counts as the reviewer's action.
     void requestSiteAccess(tab.url)
       .then(async (ok) => {
-        if (!ok) return setError('Pinpoint can review this site once you allow it.');
-        if (tab.id) await injectContentScript(tab.id).catch(() => {});
-        await createSession({ metadata: environment() });
+        if (ok) return toBackground('startPending');
+        await pendingStart.removeValue();
+        setError('Pinpoint can review this site once you allow it.');
       })
       .catch((e: Error) => setError(`Could not start the session: ${e.message}`))
       .finally(() => setBusy(false));
@@ -95,9 +98,10 @@ export function Popup() {
       return setError(tab && busyIn(marks, tab.windowId) ? BUSY_MESSAGE : BUSY_ELSEWHERE);
     }
     setError(undefined);
-    void setSessionStatus(id, SESSION_STATUS.ended).catch((e: Error) =>
-      setError(`Could not end the session: ${e.message}`),
-    );
+    // The tab recording waits too: the side panel, which would hold it, may be closed.
+    void setSessionStatus(id, SESSION_STATUS.ended)
+      .then(() => holdRecording(id))
+      .catch((e: Error) => setError(`Could not end the session: ${e.message}`));
   }
 
   const blocked = !!tab && (blockedByChrome(tab.url) || !sitePattern(tab.url));

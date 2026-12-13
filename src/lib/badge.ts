@@ -54,13 +54,24 @@ async function showOn(tab: { id?: number; url?: string }, state: ReviewState) {
 
 const current = async () => reviewState(...(await Promise.all([listSessions(), commentCounts()])));
 
+/**
+ * One update after another: one reading the review earlier but ending later would leave an old
+ * count on the icon.
+ */
+let queue = Promise.resolve();
+const next = (update: () => Promise<unknown>) =>
+  (queue = queue.then(update).then(
+    () => {},
+    () => {},
+  ));
+
 /** Every tab: the review changed. */
-export async function updateBadges() {
-  const [state, tabs] = await Promise.all([current(), browser.tabs.query({})]);
-  await Promise.all(tabs.map((t) => showOn(t, state).catch(() => {})));
-}
+export const updateBadges = () =>
+  next(async () => {
+    const [state, tabs] = await Promise.all([current(), browser.tabs.query({})]);
+    await Promise.all(tabs.map((t) => showOn(t, state).catch(() => {})));
+  });
 
 /** One tab: its page changed (Chrome also forgets a tab's own icon when it navigates). */
-export async function updateBadge(tab: { id?: number; url?: string }) {
-  await showOn(tab, await current()).catch(() => {});
-}
+export const updateBadge = (tab: { id?: number; url?: string }) =>
+  next(async () => showOn(tab, await current()));
