@@ -48,7 +48,7 @@ export function createPins() {
                border: 2px solid white; border-radius: 50%; background: #2563eb; color: white;
                font: 600 15px/${SIZE - 4}px system-ui, sans-serif; font-variant-numeric: tabular-nums;
                box-shadow: 0 2px 6px rgb(15 23 42 / 0.3); cursor: pointer; }
-      /* Pinpoint's blue (its number black in dark mode); the open one a shade darker, with a ring. */
+      /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
       button[aria-expanded='true'] { background: #1d4ed8; outline: 3px solid rgb(37 99 235 / 0.35); }
       /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
       .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
@@ -79,7 +79,6 @@ export function createPins() {
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* Dark mode, as the browser is set: the colors of the extension's dark cards. */
       @media (prefers-color-scheme: dark) {
-        button { color: #18181b; }
         .pill { background: #18181b; color: #fafafa; box-shadow: 0 6px 20px rgb(0 0 0 / 0.5); }
         .face { background: #3f3f46; color: #d4d4d8; }
         .who span { color: #a1a1aa; }
