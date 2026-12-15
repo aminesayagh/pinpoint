@@ -7,6 +7,7 @@ import { MediaViewer } from '@/components/MediaViewer';
 import { Avatar } from '@/components/Avatar';
 import { Play } from 'lucide-react';
 import { cn } from '@heroui/react';
+import { Show } from '@/components/Show';
 import { useEffect, useMemo, useState } from 'react';
 import { CommentField } from './CommentField';
 import { PastedImages, useImageInput } from './PastedImages';
@@ -157,8 +158,12 @@ export function SavedImages({
   if (!files.length && !video) return null;
   return (
     <div className={cn('flex gap-1.5', className)}>
-      {video && <VideoThumb video={video} poster={shot} onViewer={onViewer} />}
-      {!!files.length && <PastedImages images={files} onViewer={onViewer} />}
+      <Show when={video} as="span" className="flex">
+        {(video) => <VideoThumb video={video} poster={shot} onViewer={onViewer} />}
+      </Show>
+      <Show when={files.length > 0} as="span" className="flex">
+        <PastedImages images={files} onViewer={onViewer} />
+      </Show>
     </div>
   );
 }

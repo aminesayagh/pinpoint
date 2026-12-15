@@ -8,12 +8,12 @@ import { toPage } from '@/lib/framePort';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Ellipsis, Split, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
-import { appear } from '@/components/Show';
+import { For, Show, Variant } from '@/components/Show';
 import { Editor, Reply, SavedImages } from '@/features/feedback/CommentParts';
 import {
   addComment,
@@ -115,10 +115,10 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
       <div className="flex flex-col gap-2.5">{children}</div>
     </motion.div>
   );
-  const errorLine = error && (
-    <p role="alert" className="text-xs text-danger">
+  const errorLine = (
+    <Show when={error} as="p" role="alert" className="text-xs text-danger">
       {error}
-    </p>
+    </Show>
   );
 
   if (!loaded) return null;
@@ -165,72 +165,80 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   );
 
   /** A comment or an answer: picture, name, time and its tools, then its text. */
-  const entry = (x: Comment, answer: boolean) =>
-    state.kind === 'editing' && state.of === x.id ? (
-      // While editing: only the picture beside the field (board: comment-card.editing).
-      <motion.div key={x.id} layout="position" className="flex items-start gap-2.5" {...appear}>
-        <span className="mt-1">
-          <Avatar name={user?.name} url={user?.avatar_url} />
-        </span>
-        <Editor
-          value={x.content.text}
-          commentId={x.id}
-          onSave={(text, images) =>
-            run(async () => {
-              await updateComment(x.id, { content: { text } });
-              if (images) await setCommentImages(x.id, images);
-            })
-          }
-          onCancel={() => go({ kind: 'view' })}
-          onViewer={onViewer}
-        />
-      </motion.div>
-    ) : (
-      <motion.div key={x.id} layout="position" className="flex flex-col gap-0.5" {...appear}>
-        <div className="flex min-h-7 items-center gap-2.5">
-          <Avatar name={user?.name} url={user?.avatar_url} />
-          <span className="truncate font-medium">{user?.name ?? 'You'}</span>
-          <span className="flex-none text-xs text-muted">{ago(x.created_at)}</span>
-          {draft && (
-            <span className="ml-auto flex flex-none gap-0.5">
-              {answer && (
-                <IconButton
-                  label="Make it its own issue"
-                  onPress={() => run(() => splitAnswer(x.id))}
-                >
-                  <Split size={16} />
-                </IconButton>
-              )}
-              {menu(x.id)}
+  const entry = (x: Comment, answer: boolean) => (
+    // Reading and editing fade into each other.
+    <Variant
+      value={state.kind === 'editing' && state.of === x.id ? 'edit' : 'read'}
+      views={{
+        // While editing: only the picture beside the field (board: comment-card.editing).
+        edit: () => (
+          <div className="flex items-start gap-2.5">
+            <span className="mt-1">
+              <Avatar name={user?.name} url={user?.avatar_url} />
             </span>
-          )}
-        </div>
-        <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
-        {/* After the text, as in the comment field (MAS-240); the comment's screenshot first. */}
-        <SavedImages commentId={x.id} screenshot={!answer} onViewer={onViewer} />
-      </motion.div>
-    );
+            <Editor
+              value={x.content.text}
+              commentId={x.id}
+              onSave={(text, images) =>
+                run(async () => {
+                  await updateComment(x.id, { content: { text } });
+                  if (images) await setCommentImages(x.id, images);
+                })
+              }
+              onCancel={() => go({ kind: 'view' })}
+              onViewer={onViewer}
+            />
+          </div>
+        ),
+        read: () => (
+          <div className="flex flex-col gap-0.5">
+            <div className="flex min-h-7 items-center gap-2.5">
+              <Avatar name={user?.name} url={user?.avatar_url} />
+              <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+              <span className="flex-none text-xs text-muted">{ago(x.created_at)}</span>
+              <Show when={draft} as="span" className="ml-auto flex flex-none gap-0.5">
+                {answer && (
+                  <IconButton
+                    label="Make it its own issue"
+                    onPress={() => run(() => splitAnswer(x.id))}
+                  >
+                    <Split size={16} />
+                  </IconButton>
+                )}
+                {menu(x.id)}
+              </Show>
+            </div>
+            <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
+            {/* After the text, as in the comment field (MAS-240); the comment's screenshot first. */}
+            <SavedImages commentId={x.id} screenshot={!answer} onViewer={onViewer} />
+          </div>
+        ),
+      }}
+    />
+  );
 
   return card(
     <>
-      <AnimatePresence initial={false} mode="popLayout">
-        {entry(c, false)}
-        {c.answers.map((a) => entry(a, true))}
-      </AnimatePresence>
-      {c.status === 'unconfirmed' && (
-        <p className="text-xs text-muted">Not confirmed: the issue may exist in Linear.</p>
-      )}
-      {c.issue?.url && (
-        <p className="text-xs text-muted">
-          Sent as{' '}
-          <a href={c.issue.url} target="_blank" rel="noreferrer" className="underline">
-            {c.issue.external_id}
-          </a>
-        </p>
-      )}
+      {/* The comment, then its answers: each comes and goes on its own. */}
+      <For each={[c, ...c.answers]} by={(x) => x.id} layout="position">
+        {(x) => entry(x, x !== c)}
+      </For>
+      <Show when={c.status === 'unconfirmed'} as="p" className="text-xs text-muted">
+        Not confirmed: the issue may exist in Linear.
+      </Show>
+      <Show when={c.issue?.url} as="p" className="text-xs text-muted">
+        {(url) => (
+          <>
+            Sent as{' '}
+            <a href={url} target="_blank" rel="noreferrer" className="underline">
+              {c.issue?.external_id}
+            </a>
+          </>
+        )}
+      </Show>
       {errorLine}
       {/* UC-15: an answer completes the comment, in the same issue. */}
-      {draft && state.kind === 'view' && (
+      <Show when={draft && state.kind === 'view'}>
         <Reply
           user={user}
           text={replyText}
@@ -256,7 +264,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             )
           }
         />
-      )}
+      </Show>
     </>,
   );
 }

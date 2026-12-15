@@ -1,4 +1,5 @@
 import { Ellipsis } from 'lucide-react';
+import { Show } from '@/components/Show';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Card, Dropdown, Label, SearchField } from '@heroui/react';
@@ -39,11 +40,9 @@ export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <div className="flex flex-col gap-6">
-      {sessions.error && (
-        <p className="text-sm text-danger">
-          Could not read saved sessions: {sessions.error.message}
-        </p>
-      )}
+      <Show when={sessions.error} as="p" className="text-sm text-danger">
+        {(e) => `Could not read saved sessions: ${e.message}`}
+      </Show>
       <SearchField aria-label="Search the sessions" value={query} onChange={setQuery} fullWidth>
         <SearchField.Group>
           <SearchField.SearchIcon />
@@ -56,12 +55,12 @@ export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
         <h3 className="text-xs text-muted">Open</h3>
         <Group sessions={open} counts={counts} onOpen={onOpen} empty={none ?? 'No open session.'} />
       </section>
-      {ended.length > 0 && (
+      <Show when={ended.length > 0}>
         <section className="flex flex-col gap-2">
           <h3 className="text-xs text-muted">Ended</h3>
           <Group sessions={ended} counts={counts} onOpen={onOpen} empty="" />
         </section>
-      )}
+      </Show>
     </div>
   );
 }
@@ -142,11 +141,9 @@ function Group({
           })}
         </ul>
       </Card>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
+      <Show when={error} as="p" role="alert" className="text-sm text-danger">
+        {error}
+      </Show>
     </section>
   );
 }

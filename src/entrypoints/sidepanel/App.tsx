@@ -1,6 +1,7 @@
 import { Button, ButtonGroup } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
+import { Show, Variant } from '@/components/Show';
 import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { LinearSettings, type FileRequest } from '@/features/linear/LinearSettings';
 import { SessionList } from '@/features/sessions/SessionList';
@@ -115,11 +116,9 @@ export default function App() {
   // The same footer on the list and on the settings screens: Start session, and the settings.
   const footer = (
     <footer className="sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1">
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
+      <Show when={error} as="p" role="alert" className="text-sm text-danger">
+        {error}
+      </Show>
       <ButtonGroup className="self-start">
         <Button isDisabled={starting} onPress={() => void start()}>
           Start session
@@ -129,25 +128,41 @@ export default function App() {
     </footer>
   );
 
+  // The screen shown: each session is its own, so moving to another one starts it afresh.
+  const screen = !view ? 'none' : view.name === 'session' ? `session:${view.id}` : view.name;
+
   return (
     // Chrome already titles the panel "Pinpoint": the list has no header of its own (MAS-215).
     <main className="flex min-h-dvh flex-col gap-4 p-1">
-      {view?.name === 'settings' && (
-        <>
-          <Header title={SETTINGS_TITLE[view.tab]} onBack={() => setView({ name: 'sessions' })} />
-          <LinearSettings tab={view.tab} file={view.file} />
-          {footer}
-        </>
-      )}
-      {view?.name === 'sessions' && (
-        <>
-          <SessionList onOpen={(id) => setView({ name: 'session', id })} />
-          {footer}
-        </>
-      )}
-      {view?.name === 'session' && (
-        <SessionView key={view.id} id={view.id} onBack={() => backFrom(view.id)} />
-      )}
+      {/* One screen at a time: each fades into the next. A session is keyed by its id, so
+          another session fades in too. */}
+      <Variant
+        value={screen}
+        className="flex flex-1 flex-col gap-4"
+        views={{
+          settings: () =>
+            view?.name === 'settings' && (
+              <>
+                <Header
+                  title={SETTINGS_TITLE[view.tab]}
+                  onBack={() => setView({ name: 'sessions' })}
+                />
+                <LinearSettings tab={view.tab} file={view.file} />
+                {footer}
+              </>
+            ),
+          sessions: () => (
+            <>
+              <SessionList onOpen={(id) => setView({ name: 'session', id })} />
+              {footer}
+            </>
+          ),
+          // Added only for a session: it would replace the screen above otherwise.
+          ...(view?.name === 'session' && {
+            [screen]: () => <SessionView id={view.id} onBack={() => backFrom(view.id)} />,
+          }),
+        }}
+      />
     </main>
   );
 }

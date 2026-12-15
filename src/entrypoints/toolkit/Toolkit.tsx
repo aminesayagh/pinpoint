@@ -618,9 +618,10 @@ export function Toolkit() {
           transition={SPRING}
           className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
         >
-          {comments.length === 0 ? (
-            <p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>
-          ) : (
+          <Show
+            when={comments.length > 0}
+            fallback={<p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>}
+          >
             <ListBox
               aria-label="The session's comments"
               className="max-h-72 overflow-y-auto"
@@ -651,7 +652,7 @@ export function Toolkit() {
                   ))
                 : comments.map(row)}
             </ListBox>
-          )}
+          </Show>
         </motion.div>
       )}
     </AnimatePresence>
@@ -805,23 +806,29 @@ export function Toolkit() {
                     <Icon size={16} />
                   </Tool>
                 ))}
-                {hide > 0 && (
-                  <>
-                    <Separator orientation="vertical" className="h-5" />
-                    <Tool
-                      label="More tools"
-                      tip={tip}
-                      isSelected={moreOpen}
-                      onChange={(o) => {
-                        setMoreOpen(o);
-                        if (o) setListOpen(false);
-                      }}
-                    >
-                      <Ellipsis size={16} />
-                    </Tool>
-                  </>
-                )}
-                {hide < 1 && (
+                {/* The groups that go into "…" on a narrow page, and "…" itself: `pop`, so the bar's
+                    layout animation carries its new width. */}
+                <Show
+                  when={hide > 0}
+                  as="span"
+                  layout="position"
+                  pop
+                  className="flex items-center gap-0.5"
+                >
+                  <Separator orientation="vertical" className="h-5" />
+                  <Tool
+                    label="More tools"
+                    tip={tip}
+                    isSelected={moreOpen}
+                    onChange={(o) => {
+                      setMoreOpen(o);
+                      if (o) setListOpen(false);
+                    }}
+                  >
+                    <Ellipsis size={16} />
+                  </Tool>
+                </Show>
+                <Show when={hide < 1} as="span" layout="position" pop className="flex">
                   <span ref={sizesGroup} className="flex items-center gap-0.5">
                     <Separator orientation="vertical" className="h-5" />
                     <ToggleButtonGroup
@@ -865,40 +872,44 @@ export function Toolkit() {
                       </Tool>
                     </ToggleButtonGroup>
                   </span>
-                )}
-                {hide < 2 && (
+                </Show>
+                <Show when={hide < 2} as="span" layout="position" pop className="flex">
                   <span ref={commentsGroup} className="flex items-center gap-0.5">
                     <Separator orientation="vertical" className="h-5" />
                     {commentsTool}
                   </span>
-                )}
+                </Show>
                 <Separator orientation="vertical" className="h-5" />
                 {/* UC-51: the session recording, started from the side panel or the right-click
                       menu. Recording: a pause icon and the time in gray; paused by the reviewer, a
                       dot and the time, which resumes it. */}
-                {sessionRec && (
-                  <Hint
-                    label={sessionRec.held ? 'Resume the tab recording' : 'Pause the tab recording'}
-                    placement={tip}
-                  >
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg px-1.5 text-muted"
-                      aria-label={`${sessionRec.held ? 'Resume' : 'Pause'} the tab recording, ${sessionRec.time}`}
-                      onPress={sessionRec.held ? sessionRec.resume : sessionRec.pause}
+                <Show when={sessionRec} as="span" layout="position" pop className="flex">
+                  {(sessionRec) => (
+                    <Hint
+                      label={
+                        sessionRec.held ? 'Resume the tab recording' : 'Pause the tab recording'
+                      }
+                      placement={tip}
                     >
-                      {sessionRec.held ? (
-                        <Circle size={10} fill="currentColor" />
-                      ) : (
-                        <Pause size={16} />
-                      )}
-                      <span role="timer" className="tabular-nums">
-                        {sessionRec.time}
-                      </span>
-                    </Button>
-                  </Hint>
-                )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="rounded-lg px-1.5 text-muted"
+                        aria-label={`${sessionRec.held ? 'Resume' : 'Pause'} the tab recording, ${sessionRec.time}`}
+                        onPress={sessionRec.held ? sessionRec.resume : sessionRec.pause}
+                      >
+                        {sessionRec.held ? (
+                          <Circle size={10} fill="currentColor" />
+                        ) : (
+                          <Pause size={16} />
+                        )}
+                        <span role="timer" className="tabular-nums">
+                          {sessionRec.time}
+                        </span>
+                      </Button>
+                    </Hint>
+                  )}
+                </Show>
                 {/* Never disabled: a press while a comment is open says why it waits. */}
                 <Hint label="End the review, then send from the side panel" placement={tip}>
                   <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>

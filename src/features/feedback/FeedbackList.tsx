@@ -2,6 +2,7 @@ import { Check, ChevronDown, GripVertical, ListFilter } from 'lucide-react';
 import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
+import { Show, Variant } from '@/components/Show';
 import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { getUser, renumberComments, type CommentView, type User } from '@/lib/db';
@@ -157,18 +158,22 @@ export function FeedbackList({
     <section className="flex flex-col gap-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <h2 className="mr-auto font-semibold">Comments</h2>
-        {items.length > 0 && (
+        <Show when={items.length > 0} as="span" className="flex">
           <Arrange group={group} sort={sort} onGroup={setGroup} onSort={setSort} />
-        )}
+        </Show>
         <div ref={onActions} className="flex items-center" />
       </div>
-      {!items.length ? (
-        // Only before the first comment; + is just above, after "Comments" (MAS-230).
-        <p className="text-muted">
-          No comments yet. Press +, then drag over what needs a change on the page.
-        </p>
-      ) : (
-        groups.map((g) => (
+      {/* The hint only before the first comment; + is just above, after "Comments" (MAS-230). */}
+      <Show
+        when={items.length > 0}
+        className="flex flex-col gap-3"
+        fallback={
+          <p className="text-muted">
+            No comments yet. Press +, then drag over what needs a change on the page.
+          </p>
+        }
+      >
+        {groups.map((g) => (
           <div key={g.key} className="flex flex-col gap-2">
             <h3 className="truncate text-xs text-muted" title={g.key}>
               {g.label}
@@ -206,8 +211,8 @@ export function FeedbackList({
               ))}
             </Reorder.Group>
           </div>
-        ))
-      )}
+        ))}
+      </Show>
     </section>
   );
 }
@@ -295,6 +300,16 @@ function Row({
   );
   // Reordered by its handle while the session is in progress, a draft only.
   const movable = draft && !check;
+  // Opened in place, to read or to edit: a new one each time, so editing starts afresh.
+  const opened = (mode: 'view' | 'edit') => (
+    <CommentItem
+      comment={c}
+      startEditing={mode === 'edit'}
+      onClose={() => setOpen(undefined)}
+      onShow={onShow}
+      lead={box || undefined}
+    />
+  );
   // The reviewer's own words first; the issue title is for Linear.
   const title = c.content.text.split('\n')[0] ?? '';
   const time = c.issue?.external_id ? `Sent · ${c.issue.external_id}` : ago(c.created_at);
@@ -316,89 +331,87 @@ function Row({
         className={rowCardClass({ open: !!open })}
       >
         {/* Only moved, never stretched, while the card changes height. */}
-        <motion.div layout="position" transition={RESIZE} className="flex flex-col gap-0.5">
-          {open ? (
-            <CommentItem
-              key={open}
-              comment={c}
-              startEditing={open === 'edit'}
-              onClose={() => setOpen(undefined)}
-              onShow={onShow}
-              lead={box || undefined}
-            />
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
-                {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
-                <span className="grid w-8 flex-none place-items-center">
-                  {box || (
-                    <span className={leadClass({ movable })}>
-                      <Lead comment={c} />
+        <motion.div layout="position" transition={RESIZE}>
+          {/* Closed, opened, or opened to edit: each fades into the other. */}
+          <Variant
+            value={open ?? 'closed'}
+            className="flex flex-col gap-0.5"
+            views={{
+              view: () => opened('view'),
+              edit: () => opened('edit'),
+              closed: () => (
+                <>
+                  <div className="flex items-center gap-2">
+                    {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
+                    <span className="grid w-8 flex-none place-items-center">
+                      {box || (
+                        <span className={leadClass({ movable })}>
+                          <Lead comment={c} />
+                        </span>
+                      )}
+                      {movable && (
+                        // No tooltip: the grab cursor says it (the user's choice).
+                        <button
+                          type="button"
+                          aria-label={`Reorder comment ${c.sequence_number}`}
+                          className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
+                          onPointerDown={(e) => controls.start(e)}
+                        >
+                          <GripVertical size={16} />
+                        </button>
+                      )}
                     </span>
-                  )}
-                  {movable && (
-                    // No tooltip: the grab cursor says it (the user's choice).
                     <button
                       type="button"
-                      aria-label={`Reorder comment ${c.sequence_number}`}
-                      className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
-                      onPointerDown={(e) => controls.start(e)}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                      aria-label={`Open comment ${c.sequence_number}: ${title}`}
+                      onClick={() => setOpen('view')}
                     >
-                      <GripVertical size={16} />
+                      <Avatar name={user?.name} url={user?.avatar_url} size={24} />
+                      <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+                      <span className="flex-none text-xs text-muted">{time}</span>
                     </button>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-                  aria-label={`Open comment ${c.sequence_number}: ${title}`}
-                  onClick={() => setOpen('view')}
-                >
-                  <Avatar name={user?.name} url={user?.avatar_url} size={24} />
-                  <span className="truncate font-medium">{user?.name ?? 'You'}</span>
-                  <span className="flex-none text-xs text-muted">{time}</span>
-                </button>
-                {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
-                <IconButton label="Open the comment" onPress={() => setOpen('view')}>
-                  <ChevronDown size={16} />
-                </IconButton>
-                {draft && (
-                  <CommentMenu
-                    id={c.id}
-                    onShow={onShow}
-                    onEdit={() => setOpen('edit')}
-                    onError={setError}
-                  />
-                )}
-              </div>
-              <button
-                type="button"
-                tabIndex={-1}
-                className={titleClass({ draft })}
-                onClick={() => setOpen('view')}
-              >
-                {title}
-              </button>
-              <div className="mt-1 flex items-center gap-2 pl-[72px]">
-                {/* Its own button: it opens the screenshot full size. */}
-                <SavedThumbnail
-                  commentId={c.id}
-                  alt={`Screenshot of comment ${c.sequence_number}`}
-                />
-                {detail && <span className="truncate text-xs text-muted">{detail}</span>}
-              </div>
-              {c.status === 'unconfirmed' && (
-                <span className="pl-[72px] text-xs">
-                  <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
-                </span>
-              )}
-              {error && (
-                <p role="alert" className="pl-[72px] text-xs text-danger">
-                  {error}
-                </p>
-              )}
-            </>
-          )}
+                    {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
+                    <IconButton label="Open the comment" onPress={() => setOpen('view')}>
+                      <ChevronDown size={16} />
+                    </IconButton>
+                    <Show when={draft} as="span" className="flex">
+                      <CommentMenu
+                        id={c.id}
+                        onShow={onShow}
+                        onEdit={() => setOpen('edit')}
+                        onError={setError}
+                      />
+                    </Show>
+                  </div>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    className={titleClass({ draft })}
+                    onClick={() => setOpen('view')}
+                  >
+                    {title}
+                  </button>
+                  <div className="mt-1 flex items-center gap-2 pl-[72px]">
+                    {/* Its own button: it opens the screenshot full size. */}
+                    <SavedThumbnail
+                      commentId={c.id}
+                      alt={`Screenshot of comment ${c.sequence_number}`}
+                    />
+                    <Show when={detail} as="span" className="truncate text-xs text-muted">
+                      {detail}
+                    </Show>
+                  </div>
+                  <Show when={c.status === 'unconfirmed'} as="span" className="pl-[72px] text-xs">
+                    <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
+                  </Show>
+                  <Show when={error} as="p" role="alert" className="pl-[72px] text-xs text-danger">
+                    {error}
+                  </Show>
+                </>
+              ),
+            }}
+          />
         </motion.div>
       </MotionCard>
     </Reorder.Item>

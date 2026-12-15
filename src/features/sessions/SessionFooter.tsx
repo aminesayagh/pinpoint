@@ -1,5 +1,6 @@
 import { SlidersHorizontal } from 'lucide-react';
 import { Hint } from '@/components/IconButton';
+import { Show, Variant } from '@/components/Show';
 import { Button, ButtonGroup, ComboBox, Input, ListBox, Popover, Spinner } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import {
@@ -51,45 +52,60 @@ export function SessionFooter({
   // In any window: ending the session would close a comment written in another one too.
   const { here, anywhere: busy } = useCaptureBusy();
 
-  if (session.status !== SESSION_STATUS.ended)
-    return (
-      <footer className={BAR}>
-        {busy && <p className="text-muted">{here ? BUSY_MESSAGE : BUSY_ELSEWHERE}</p>}
-        <Button className="w-full" isDisabled={busy} onPress={onReviewDone}>
-          Review done
-        </Button>
-      </footer>
-    );
-
   // Once a comment went to the board, its parent issue is set: no other name or issue then.
   const started = items.some((i) => i.status !== 'draft');
+  // The footer itself fades from one state to the other: a wrapper around it would keep it from
+  // sticking to the bottom.
   return (
-    <footer className={BAR}>
-      {error && <p className="text-danger">{error}</p>}
-      <AttachTrail session={session} connected={connected} items={items} />
-      {!connected && items.length > 0 && (
-        <p className="text-muted">Connect Linear in Settings to send these comments.</p>
-      )}
-      <div className="flex items-center gap-2">
-        {started ? (
-          <p className="min-w-0 flex-1 truncate text-muted">
-            {session.parent?.external_id
-              ? `Goes into ${session.parent.external_id} · ${session.parent.title}`
-              : session.name}
-          </p>
-        ) : (
-          <NameField session={session} connected={connected} onError={setError} />
-        )}
-        <ButtonGroup className="shrink-0">
-          <SendSettings session={session} connected={connected} onError={setError} />
-          {/* Nothing checked: Send waits, unless some issues wait to be checked on Linear. */}
-          <Button isDisabled={!connected || (!checked && !unsure)} onPress={onSend}>
-            <ButtonGroup.Separator />
-            {checked ? `Send ${checked}` : unsure ? 'Check' : 'Send'}
-          </Button>
-        </ButtonGroup>
-      </div>
-    </footer>
+    <Variant
+      as="footer"
+      className={BAR}
+      value={session.status === SESSION_STATUS.ended ? 'ended' : 'in progress'}
+      views={{
+        'in progress': () => (
+          <>
+            <Show when={busy} as="p" className="text-muted">
+              {here ? BUSY_MESSAGE : BUSY_ELSEWHERE}
+            </Show>
+            <Button className="w-full" isDisabled={busy} onPress={onReviewDone}>
+              Review done
+            </Button>
+          </>
+        ),
+        ended: () => (
+          <>
+            <Show when={error} as="p" className="text-danger">
+              {error}
+            </Show>
+            <AttachTrail session={session} connected={connected} items={items} />
+            <Show when={!connected && items.length > 0} as="p" className="text-muted">
+              Connect Linear in Settings to send these comments.
+            </Show>
+            <div className="flex items-center gap-2">
+              <Show
+                when={started}
+                className="min-w-0 flex-1"
+                fallback={<NameField session={session} connected={connected} onError={setError} />}
+              >
+                <p className="truncate text-muted">
+                  {session.parent?.external_id
+                    ? `Goes into ${session.parent.external_id} · ${session.parent.title}`
+                    : session.name}
+                </p>
+              </Show>
+              <ButtonGroup className="shrink-0">
+                <SendSettings session={session} connected={connected} onError={setError} />
+                {/* Nothing checked: Send waits, unless some issues wait to be checked on Linear. */}
+                <Button isDisabled={!connected || (!checked && !unsure)} onPress={onSend}>
+                  <ButtonGroup.Separator />
+                  {checked ? `Send ${checked}` : unsure ? 'Check' : 'Send'}
+                </Button>
+              </ButtonGroup>
+            </div>
+          </>
+        ),
+      }}
+    />
   );
 }
 
@@ -111,7 +127,6 @@ function AttachTrail({
   const waiting = useLive(() => trailWaiting(session.id), key).value;
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
   const [error, setError] = useState<string>();
-  if (!waiting || state === 'done') return null;
   const retry = () => {
     setState('busy');
     void linearToken()
@@ -122,7 +137,7 @@ function AttachTrail({
       );
   };
   return (
-    <div className="flex flex-col gap-1">
+    <Show when={waiting && state !== 'done'} className="flex flex-col gap-1">
       <p className="text-muted">
         {error ?? "The trail and recordings aren't attached to the parent issue."}
       </p>
@@ -134,7 +149,7 @@ function AttachTrail({
       >
         {error ? 'Attach them again' : 'Attach them'}
       </Button>
-    </div>
+    </Show>
   );
 }
 
@@ -312,32 +327,33 @@ function SendSettings({
       </Hint>
       <Popover.Content placement="top end" className="w-72 max-w-[calc(100vw-1rem)]">
         <Popover.Dialog>
-          {!options && <Spinner size="sm" />}
-          {options && (
-            <FieldValues
-              add="Add field"
-              values={values}
-              options={options}
-              onChange={(update) =>
-                updateConfigurationSettings(session.configuration_id, (rows) => {
-                  const next = update(rows.filter(isValue).map(toValue)).map(fromValue);
-                  // A field set here also filters the parent list; the reviewer's other filters stay.
-                  const set = new Set(next.map((v) => v.field));
-                  const keptFilter = (r: ConfigurationSetting) =>
-                    r.type === SETTING.issue_filter && !set.has(r.field!);
-                  return [
-                    ...rows.filter(
-                      (r) =>
-                        !isValue(r) &&
-                        (r.type !== SETTING.issue_filter || keptFilter(r) || r.field === 'team'),
-                    ),
-                    ...next.map((v) => ({ type: SETTING.issue_value, ...v })),
-                    ...next.map((v) => ({ type: SETTING.issue_filter, ...v })),
-                  ];
-                })
-              }
-            />
-          )}
+          <Show when={options} fallback={<Spinner size="sm" />}>
+            {(options) => (
+              <FieldValues
+                add="Add field"
+                values={values}
+                options={options}
+                onChange={(update) =>
+                  updateConfigurationSettings(session.configuration_id, (rows) => {
+                    const next = update(rows.filter(isValue).map(toValue)).map(fromValue);
+                    // A field set here also filters the parent list; the reviewer's other filters stay.
+                    const set = new Set(next.map((v) => v.field));
+                    const keptFilter = (r: ConfigurationSetting) =>
+                      r.type === SETTING.issue_filter && !set.has(r.field!);
+                    return [
+                      ...rows.filter(
+                        (r) =>
+                          !isValue(r) &&
+                          (r.type !== SETTING.issue_filter || keptFilter(r) || r.field === 'team'),
+                      ),
+                      ...next.map((v) => ({ type: SETTING.issue_value, ...v })),
+                      ...next.map((v) => ({ type: SETTING.issue_filter, ...v })),
+                    ];
+                  })
+                }
+              />
+            )}
+          </Show>
         </Popover.Dialog>
       </Popover.Content>
     </Popover>

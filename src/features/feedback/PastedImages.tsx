@@ -1,4 +1,5 @@
 // Images pasted or dropped into a comment (MAS-79, UC-49, UC-105, UC-57): after the text, three at
+import { For, Show } from '@/components/Show';
 // a time with ‹ ›; × removes one at once (nothing is uploaded before sending); a click opens the
 // full-screen viewer, which moves from one image to the next ("2 of 4").
 import { Hint, IconButton } from '@/components/IconButton';
@@ -106,7 +107,7 @@ export function PastedImages({
 
   return (
     <div className="flex items-center gap-1">
-      {images.length > SHOWN && (
+      <Show when={images.length > SHOWN} as="span" className="flex">
         <IconButton
           label="Previous images"
           isDisabled={start === 0}
@@ -114,37 +115,46 @@ export function PastedImages({
         >
           <ChevronLeft size={16} />
         </IconButton>
-      )}
+      </Show>
       <ul className="flex gap-1.5" aria-label="Pasted images">
-        {urls.slice(start, start + SHOWN).map((url, k) => {
-          const i = start + k;
-          return (
-            <li key={url} className="group relative">
-              <button
-                type="button"
-                className="size-12 cursor-zoom-in overflow-hidden rounded-lg border border-default bg-default/30"
-                aria-label={`Image ${i + 1} of ${images.length}: open full screen`}
-                onClick={() => setOpen(i)}
-              >
-                <img src={url} alt="" className="size-full object-cover" />
-              </button>
-              {onRemove && (
-                <Hint plain label="Remove image">
-                  <button
-                    type="button"
-                    aria-label={`Remove image ${i + 1}`}
-                    className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
-                    onClick={() => onRemove(i)}
-                  >
-                    <X size={12} />
-                  </button>
-                </Hint>
-              )}
-            </li>
-          );
-        })}
+        {/* Each image comes and goes on its own (pasted, removed, the strip moved). */}
+        <For
+          each={urls.slice(start, start + SHOWN)}
+          by={(url) => url}
+          as="li"
+          layout="position"
+          className="group relative"
+        >
+          {(url) => {
+            const i = urls.indexOf(url);
+            return (
+              <>
+                <button
+                  type="button"
+                  className="size-12 cursor-zoom-in overflow-hidden rounded-lg border border-default bg-default/30"
+                  aria-label={`Image ${i + 1} of ${images.length}: open full screen`}
+                  onClick={() => setOpen(i)}
+                >
+                  <img src={url} alt="" className="size-full object-cover" />
+                </button>
+                {onRemove && (
+                  <Hint plain label="Remove image">
+                    <button
+                      type="button"
+                      aria-label={`Remove image ${i + 1}`}
+                      className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
+                      onClick={() => onRemove(i)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </Hint>
+                )}
+              </>
+            );
+          }}
+        </For>
       </ul>
-      {images.length > SHOWN && (
+      <Show when={images.length > SHOWN} as="span" className="flex">
         <IconButton
           label="Next images"
           isDisabled={start + SHOWN >= images.length}
@@ -152,7 +162,7 @@ export function PastedImages({
         >
           <ChevronRight size={16} />
         </IconButton>
-      )}
+      </Show>
       <MediaViewer slides={slides} index={open} onClose={() => setOpen(undefined)} />
     </div>
   );

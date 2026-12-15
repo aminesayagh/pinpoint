@@ -1,4 +1,5 @@
 import { Settings } from 'lucide-react';
+import { Show, Variant } from '@/components/Show';
 import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import { Hint, IconButton } from '@/components/IconButton';
@@ -187,6 +188,8 @@ export function Popup() {
       </>
     );
 
+  const screen = !state ? 'loading' : blocked ? 'blocked' : state.kind;
+
   return (
     <main className="flex flex-col gap-3 p-3">
       <header className="flex items-center gap-2">
@@ -202,12 +205,11 @@ export function Popup() {
           <Settings size={16} />
         </IconButton>
       </header>
-      {body}
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {/* One state at a time: each fades into the next (Start session, Review done). */}
+      <Variant value={screen} className="flex flex-col gap-3" views={{ [screen]: () => body }} />
+      <Show when={error} as="p" role="alert" className="text-sm text-danger">
+        {error}
+      </Show>
     </main>
   );
 }

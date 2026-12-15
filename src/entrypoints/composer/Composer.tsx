@@ -1,4 +1,5 @@
 // The comment box itself, in an extension frame on the reviewed page (MAS-75). Keys typed here
+import { Show } from '@/components/Show';
 // never reach the page, so no site can take the focus or react to them. It sends the text to the
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
@@ -114,11 +115,9 @@ export function Composer() {
           onViewer={viewerFrame}
         />
       </div>
-      {error && (
-        <p role="alert" className="ml-8 text-xs text-danger">
-          {error}
-        </p>
-      )}
+      <Show when={error} as="p" role="alert" className="ml-8 text-xs text-danger">
+        {error}
+      </Show>
     </div>
   );
 }

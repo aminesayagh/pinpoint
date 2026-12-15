@@ -1,4 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
+import { Show } from './Show';
 import { IconButton } from './IconButton';
 import type { ReactNode } from 'react';
 
@@ -20,14 +21,18 @@ export function Header({
 }) {
   return (
     <header className="flex min-h-12 items-center gap-2 border-b border-default pb-3">
-      {onBack && (
-        <IconButton label="Back" onPress={onBack}>
-          <ChevronLeft size={16} />
-        </IconButton>
-      )}
+      <Show when={onBack} as="span" className="flex">
+        {(back) => (
+          <IconButton label="Back" onPress={back}>
+            <ChevronLeft size={16} />
+          </IconButton>
+        )}
+      </Show>
       <div className="mr-auto flex min-w-0 flex-col">
         <h1 className="flex items-center gap-2 truncate text-base font-semibold">{title}</h1>
-        {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
+        <Show when={subtitle} as="p" className="truncate text-xs text-muted">
+          {subtitle}
+        </Show>
       </div>
       {action}
     </header>
