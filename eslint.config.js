@@ -7,4 +7,18 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
+  // Every 'pinpoint:…' name lives in src/lib/messageNames.ts: elsewhere, use MSG and the others.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/messageNames.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/^pinpoint:/], TemplateElement[value.raw=/^pinpoint:/]',
+          message: "Use the name from src/lib/messageNames.ts (MSG…), not the 'pinpoint:…' text.",
+        },
+      ],
+    },
+  },
 );
