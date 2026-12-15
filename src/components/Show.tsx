@@ -245,25 +245,12 @@ export function Resize({ as = 'div', children, ...box }: Box & { children?: Reac
   );
 }
 
-/**
- * Inside a Resize: moved to its new place while the box changes size, never stretched.
- * `fadeIn`: it fades in when it first shows, while the box grows to make room for it.
- */
-export function Keep({
-  as = 'div',
-  fadeIn,
-  children,
-  ...box
-}: Box & { fadeIn?: boolean; children?: ReactNode }) {
+/** Inside a Resize: moved to its new place while the box changes size, never stretched. */
+export function Keep({ as = 'div', children, ...box }: Box & { children?: ReactNode }) {
   const reduce = useReducedMotion();
   const Element = (typeof as === 'string' ? TAGS[as] : as) as typeof motion.div;
   return (
-    <Element
-      layout="position"
-      transition={reduce ? { duration: 0 } : resize}
-      {...(fadeIn && !reduce && { initial: { opacity: 0 }, animate: { opacity: 1 } })}
-      {...box}
-    >
+    <Element layout="position" transition={reduce ? { duration: 0 } : resize} {...box}>
       {children}
     </Element>
   );
