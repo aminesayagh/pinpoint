@@ -20,6 +20,7 @@ export function createComposer() {
   // ponytail: best effort; a site listening on window in the capture phase before us still hears.
   const hush = (e: Event) => e.stopImmediatePropagation();
   const FOCUS_EVENTS = ['blur', 'focusout'] as const;
+  let onEscape: (e: KeyboardEvent) => void = () => {};
 
   /**
    * The box opens beside the element, never over it (placeBeside). `resize`: the ring's corners
@@ -87,6 +88,15 @@ export function createComposer() {
       box.style.height = full ? '100vh' : `${size}px`;
     });
     for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
+    // Escape pressed on the page, the focus outside the box: the box hears it all the same (it
+    // closes, or asks first once something is written), and the site doesn't.
+    onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      toFrame('escape');
+    };
+    window.addEventListener('keydown', onEscape, true);
 
     let full = false;
     let size = 44 + 2 * PAD;
@@ -132,6 +142,7 @@ export function createComposer() {
 
   function close() {
     cancelAnimationFrame(frame);
+    window.removeEventListener('keydown', onEscape, true);
     for (const type of FOCUS_EVENTS) window.removeEventListener(type, hush, true);
     host?.remove();
     host = undefined;

@@ -3,7 +3,7 @@ import { Show } from '@/components/Show';
 // never reach the page, so no site can take the focus or react to them. It sends the text to the
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
-import { toPage } from '@/lib/framePort';
+import { fromPage, toPage } from '@/lib/framePort';
 import { Button } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FromPage } from '@/lib/messages';
@@ -75,6 +75,28 @@ export function Composer() {
   /** UC-78: cancelling asks first once something is written; nothing to lose, nothing to ask. */
   const cancel = () =>
     written ? setConfirming(true) : void send({ type: 'pinpoint:compose-cancel' });
+  // Escape pressed on the page (composer.ts passes it on): as inside the box; on the question,
+  // it goes back to writing. An empty box also closes once the focus leaves it (a click on the
+  // page, the side panel, the toolkit): nothing is lost. A written one stays.
+  const latest = useRef({ cancel, written, confirming });
+  useLayoutEffect(() => {
+    latest.current = { cancel, written, confirming };
+  });
+  useEffect(() => {
+    const stop = fromPage((m) => {
+      if (m !== 'escape') return;
+      if (latest.current.confirming) setConfirming(false);
+      else latest.current.cancel();
+    });
+    const leave = () => {
+      if (!latest.current.written) void send({ type: 'pinpoint:compose-cancel' });
+    };
+    window.addEventListener('blur', leave);
+    return () => {
+      stop();
+      window.removeEventListener('blur', leave);
+    };
+  }, []);
 
   if (confirming)
     return (
