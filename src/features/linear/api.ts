@@ -91,28 +91,41 @@ export async function getTeams(token: string) {
   return d.teams.nodes.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Projects of a team, and the labels usable in it: workspace and team labels, without label groups. */
+type Page<T> = { nodes: T[]; pageInfo?: { hasNextPage: boolean } };
+
+/**
+ * Projects of a team, and the labels usable in it: workspace and team labels, without label groups.
+ * `complete`: Linear gave them all. Otherwise one missing here may still exist (past the first
+ * page), so it must not be taken for gone.
+ */
 export async function getTeamOptions(token: string, teamId: string) {
   const d = await gql<{
-    team: { projects: { nodes: Named[] } };
-    issueLabels: { nodes: Named[] };
+    team: { projects: Page<Named> };
+    issueLabels: Page<Named>;
   }>(
     token,
     `query($teamId: String!, $teamIdFilter: ID!) {
-      team(id: $teamId) { projects(first: 100) { nodes { id name } } }
+      team(id: $teamId) { projects(first: 100) { nodes { id name } pageInfo { hasNextPage } } }
       issueLabels(
         first: 250
         # Group labels (like "Focus") only hold other labels; Linear refuses them on an issue.
         filter: { isGroup: { eq: false }, or: [{ team: { null: true } }, { team: { id: { eq: $teamIdFilter } } }] }
       ) {
         nodes { id name }
+        pageInfo { hasNextPage }
       }
     }`,
     // Same id twice: team(id:) takes a String, the label filter an ID.
     { teamId, teamIdFilter: teamId },
   );
   const byName = (a: Named, b: Named) => a.name.localeCompare(b.name);
-  return { projects: d.team.projects.nodes.sort(byName), labels: d.issueLabels.nodes.sort(byName) };
+  const { projects } = d.team;
+  const labels = d.issueLabels;
+  return {
+    projects: projects.nodes.sort(byName),
+    labels: labels.nodes.sort(byName),
+    complete: !projects.pageInfo?.hasNextPage && !labels.pageInfo?.hasNextPage,
+  };
 }
 
 /** The active members of a team, to mention (UC-80). */

@@ -8,6 +8,7 @@ import {
   renameSession,
   SETTING,
   updateConfigurationSettings,
+  type ConfigurationSetting,
   type CommentView,
   type SessionView,
 } from '@/lib/db';
@@ -93,13 +94,14 @@ export function SendScreen({
     setStep({ name: 'team' }); // picked here: Send sends, not the team's arrival
     try {
       const team = { type: SETTING.issue_value, field: 'team', value: id };
-      await updateConfigurationSettings(session.configuration_id, (rows) => [...rows, team]);
+      // Replaces the team picked before, in the same step: one team, never two.
+      const withTeam = (rows: ConfigurationSetting[]) => [
+        ...rows.filter((r) => !(r.type === SETTING.issue_value && r.field === 'team')),
+        team,
+      ];
+      await updateConfigurationSettings(session.configuration_id, withTeam);
       // Also the reviewer's own team, if they have none yet: asked once.
-      if (!own?.teamId)
-        await updateConfigurationSettings(await defaultConfigurationId(), (rows) => [
-          ...rows,
-          team,
-        ]);
+      if (!own?.teamId) await updateConfigurationSettings(await defaultConfigurationId(), withTeam);
     } catch (e) {
       setError(`Could not save the team: ${(e as Error).message}`);
     }
@@ -196,6 +198,7 @@ export function SendScreen({
               label="Team"
               placeholder="Pick a team"
               items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
+              selected={teamId}
               onChange={(id) => void pickTeam(id)}
               isInvalid={!teamId}
             />
