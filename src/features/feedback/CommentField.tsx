@@ -349,8 +349,14 @@ export function CommentField({
           </>
         ) : (
           <>
-            <div className="my-[3px] flex min-w-0 flex-1">{textarea}</div>
-            {sendButton}
+            {/* Only moved, never stretched, while the field shrinks back from the card (as the
+                card's text row): without it, the one-line text grows and shrinks with the box. */}
+            <motion.div layout="position" className="my-[3px] flex min-w-0 flex-1">
+              {textarea}
+            </motion.div>
+            <motion.span layout="position" className="flex">
+              {sendButton}
+            </motion.span>
           </>
         )}
       </motion.div>
