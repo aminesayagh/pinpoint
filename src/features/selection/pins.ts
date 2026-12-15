@@ -79,6 +79,8 @@ export function createPins() {
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* Dark mode, as the browser is set: the colors of the extension's dark cards. */
       @media (prefers-color-scheme: dark) {
+        button { background: #18181b; }
+        button[aria-expanded='true'] { background: #27272a; }
         .pill { background: #18181b; color: #fafafa; box-shadow: 0 6px 20px rgb(0 0 0 / 0.5); }
         .face { background: #3f3f46; color: #d4d4d8; }
         .who span { color: #a1a1aa; }
