@@ -14,11 +14,12 @@ import { tv } from '@heroui/react';
 
 /** The field: one line, or open into a card; inside the comment card, flat with no shadow. */
 const fieldClass = tv({
-  base: 'flex min-w-0 border-[1.5px]',
+  // The same corners empty and open: the first letter changes only the height.
+  base: 'flex min-w-0 rounded-[18px] border-[1.5px]',
   variants: {
     open: {
-      true: 'relative flex-col rounded-2xl border-[#2563eb] bg-white',
-      false: 'items-end gap-1.5 rounded-[18px] py-[7px] pr-[7px] pl-3.5',
+      true: 'relative flex-col border-[#2563eb] bg-white',
+      false: 'items-end gap-1.5 py-[7px] pr-[7px] pl-3.5',
     },
     inCard: { true: '', false: 'shadow-lg' },
   },
