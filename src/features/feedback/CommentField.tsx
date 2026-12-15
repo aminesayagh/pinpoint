@@ -374,13 +374,15 @@ export function CommentField({
 }
 
 /**
- * Every emoji, with a search (Frimousse). Its emoji list comes from a public CDN the first time it
- * opens; until then it says so.
+ * Every emoji, with a search (Frimousse). Its emoji list ships with the extension
+ * (/emojibase, see wxt.config.ts), so no download from a public CDN.
  */
 function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
   return (
     <EmojiPicker.Root
       columns={8}
+      // The frame is an extension page: its origin is the extension's.
+      emojibaseUrl={`${location.origin}/emojibase`}
       onEmojiSelect={({ emoji }) => onPick(emoji)}
       // Keep the caret in the text: the picker's own search takes the focus only when clicked.
       className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-lg"

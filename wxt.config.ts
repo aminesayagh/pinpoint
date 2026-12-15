@@ -13,6 +13,17 @@ export default defineConfig({
         ? { alias: { 'react-scan': resolve('src/lib/scan-off.ts') } }
         : undefined,
   }),
+  hooks: {
+    // The emoji picker's list (Frimousse reads Emojibase's files) ships with the extension: no
+    // download from a public CDN when a comment box opens (MAS-226). Read from /emojibase/en/.
+    'build:publicAssets': (_, assets) => {
+      for (const file of ['data.json', 'messages.json'])
+        assets.push({
+          absoluteSrc: resolve(`node_modules/emojibase-data/en/${file}`),
+          relativeDest: `emojibase/en/${file}`,
+        });
+    },
+  },
   manifest: {
     name: 'Pinpoint',
     description: 'Review a website visually and send the feedback to Linear as a batch of issues.',
