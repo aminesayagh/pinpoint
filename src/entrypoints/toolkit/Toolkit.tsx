@@ -252,6 +252,13 @@ export function Toolkit() {
   });
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
+  // That room exists only while the pointer is on the bar or the keyboard in it (MAS-248).
+  const tips = open && (onBar || focused);
+  // What sits on the list's side of the bar besides the list: the box's padding (the tooltips'
+  // room, or the shadow's), the gap, the list's own border and padding, and the error under the
+  // bar when the list opens downward.
+  // ponytail: the error counted as up to 3 lines (60px); a longer one can still push the bar.
+  const listSide = (tips ? 64 : 16) + 4 + 10 + (!layout.up && open && error ? 60 : 0);
 
   // On the session's start and end only, not at every change of the database: the page script
   // reads the site's stylesheets on "on".
@@ -610,9 +617,11 @@ export function Toolkit() {
         <ListBox
           aria-label="The session's comments"
           className="overflow-y-auto"
-          // 18rem at most, and never past the window's edge (the bar's padding and the list's frame
-          // take ~48px of the room).
-          style={{ maxHeight: layout.room ? `min(18rem, ${layout.room - 48}px)` : '18rem' }}
+          // 18rem at most, and never past the window's edge: the room on the list's side, less what
+          // else is there (listSide).
+          style={{
+            maxHeight: layout.room ? `min(18rem, ${layout.room - listSide}px)` : '18rem',
+          }}
           onAction={(id) => {
             setListOpen(false);
             const open = () => reveal(String(id));
@@ -655,7 +664,7 @@ export function Toolkit() {
         // side (the tooltip, its gap and its shadow) only while the pointer is on the bar or the
         // keyboard in it, where tooltips show: elsewhere that strip would take the page's clicks
         // and keep the bar open (MAS-248).
-        className={boxClass({ tips: open && (onBar || focused), up: layout.up })}
+        className={boxClass({ tips, up: layout.up })}
         style={{ maxWidth: layout.avail }}
         {...frameHover}
         onKeyDown={(e) => {
