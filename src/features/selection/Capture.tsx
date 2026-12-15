@@ -41,7 +41,7 @@ export function Capture({
       return setError(
         'Pinpoint needs access to this site. Open a website and allow it when Chrome asks.',
       );
-    await contextComment.setValue({ at: Date.now(), tabId: tab.id, mode });
+    await contextComment(tab.id).setValue({ at: Date.now(), mode });
   }
 
   return (

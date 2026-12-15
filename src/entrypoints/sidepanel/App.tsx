@@ -10,7 +10,7 @@ import { createSession, listSessions, SESSION_STATUS, setSessionStatus } from '@
 import { environment } from '@/lib/environment';
 import { holdRecording } from '@/features/selection/useRecording';
 import { useLive } from '@/lib/useLive';
-import { openSession } from '@/lib/store';
+import { openSession, takeRequest } from '@/lib/store';
 
 type SettingsTab = 'issues' | 'account';
 type View =
@@ -54,12 +54,11 @@ export default function App() {
   // popup asks for a session, the list or the settings (MAS-289). Asked from this window only,
   // 15 s at most (the panel may only be opening).
   useEffect(() => {
-    const take = async () => {
-      const request = await openSession.getValue();
+    let off: (() => void) | undefined;
+    let live = true;
+    const take = async (item: ReturnType<typeof openSession>) => {
+      const request = await takeRequest(item);
       if (!request) return;
-      if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
-      await openSession.removeValue();
-      if (Date.now() - request.at > 15_000) return;
       const shown = viewRef.current;
       // Leaving the session shown for the list or the settings: as Back, it no longer takes the
       // comments nor records.
@@ -72,8 +71,16 @@ export default function App() {
             : { name: 'sessions' },
       );
     };
-    void take();
-    return openSession.watch(() => void take());
+    void browser.windows.getCurrent().then((w) => {
+      if (!live || w.id === undefined) return;
+      const item = openSession(w.id);
+      void take(item);
+      off = item.watch(() => void take(item));
+    });
+    return () => {
+      live = false;
+      off?.();
+    };
   }, []);
 
   // A session started elsewhere (the right-click menu, another window) opens here when the panel

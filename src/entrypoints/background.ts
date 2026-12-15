@@ -85,7 +85,7 @@ function commentOrStart(tab: TabLike, mode?: CaptureMode) {
           // As Start session: Linear is needed only to send.
           if (!yes) await createSession({ metadata: environment() });
           // The right-click menu on a new session only starts it; a shortcut asks for its tool.
-          if (yes || mode) await contextComment.setValue({ at: Date.now(), tabId: site.id!, mode });
+          if (yes || mode) await contextComment(site.id!).setValue({ at: Date.now(), mode });
         });
     })
     .catch(() => {});

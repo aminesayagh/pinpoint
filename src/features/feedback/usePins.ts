@@ -92,9 +92,8 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
         if (!live) return;
         setAnswer({ tab, ids: new Set(ids) });
         // For the side panel, which shows the same comments without drawing them.
-        void pinsGone
-          .getValue()
-          .then((all) => pinsGone.setValue({ ...all, [tab.id]: ids }))
+        void pinsGone(tab.id)
+          .setValue(ids)
           .catch(() => {});
       });
     void check();
@@ -135,11 +134,11 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
       { tab: tab.id },
     ); // this tab's page only: another reviewed tab has its own pins
   }, [items, tab, draw]);
-  const found = useStored(pinsGone);
+  const found = useStored(tab ? pinsGone(tab.id) : undefined);
   const gone = draw
     ? answer && answer.tab === tab
       ? answer.ids
       : new Set<string>()
-    : new Set(tab ? (found?.[tab.id] ?? []) : []);
+    : new Set(found ?? []);
   return { gone, recheck: () => ask((n) => n + 1) };
 }

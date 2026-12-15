@@ -16,7 +16,7 @@ import {
   type ToPage,
   type View,
 } from '@/lib/messages';
-import { CAPTURE_PORT, contextComment, recBox, views } from '@/lib/store';
+import { CAPTURE_PORT, contextComment, recBox, takeRequest, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
 import { cropScreenshot, type ViewportRect } from './crop';
@@ -116,40 +116,35 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
   );
 
   // A box recording left by this tab's previous page (the frame went with it, mid-recording): the
-  // bar would show it running forever. It ends, thrown away. Same for a tab that no longer exists.
+  // bar would show it running forever. It ends, thrown away.
   useEffect(() => {
     if (!tab) return;
-    void recBox.getValue().then(async (stale) => {
-      if (!stale || rec.current) return;
-      const alive = await browser.tabs.get(stale.tabId).then(
-        () => true,
-        () => false,
-      );
-      if (alive && stale.tabId !== tab.id) return; // another tab's, still recording
-      void recBox.removeValue();
-      if (!alive) return;
-      void toTab(stale.tabId, { type: MSG.recBoxEnd });
-      void endScreencast(stale.tabId);
-    });
+    void recBox(tab.id)
+      .getValue()
+      .then((stale) => {
+        if (!stale || rec.current) return;
+        void recBox(tab.id).removeValue();
+        void toTab(tab.id, { type: MSG.recBoxEnd });
+        void endScreencast(tab.id);
+      });
   }, [tab]);
 
   // A capture asked from elsewhere (the shortcuts, the right-click menu, the side panel's +) for
   // this tab. Not while one is being selected, recorded or written: dropped, not kept for later.
   useEffect(() => {
     if (!tab || !sessionId) return;
+    const item = contextComment(tab.id);
     const take = async () => {
-      const request = await contextComment.getValue();
-      if (!request || request.tabId !== tab.id) return;
-      await contextComment.removeValue();
-      if (stepRef.current !== 'idle' || Date.now() - request.at > 15_000) return;
-      void start(request.mode);
+      const request = await takeRequest(item);
+      if (request && stepRef.current === 'idle') void start(request.mode);
     };
     void take();
-    return contextComment.watch(() => void take());
+    return item.watch(() => void take());
   }, [tab, sessionId, start]);
 
   useEffect(() => {
     if (!tab) return;
+    const tabId = tab.id; // for the functions below, where `tab` isn't narrowed
     const idle = () => {
       context.current = undefined;
       video.current = undefined; // never another comment's
@@ -287,9 +282,9 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
           await toPage({ type: MSG.selectStop }).catch(() => {});
           try {
             const recording = await recordBox(tab.id, m.rect);
-            const state: RecBoxState = { tabId: tab.id, paused: false, elapsed: 0, at: Date.now() };
+            const state: RecBoxState = { paused: false, elapsed: 0, at: Date.now() };
             rec.current = { recording, rect: m.rect, context: m.context, dataUrl, state };
-            await recBox.setValue(state);
+            await recBox(tab.id).setValue(state);
             void toPage({ type: MSG.recBox, rect: m.rect }).catch(() => {});
             go('recording');
           } catch (e) {
@@ -321,7 +316,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       if (!r) return;
       if (cmd === 'save' || cmd === 'discard') {
         rec.current = undefined;
-        void recBox.removeValue();
+        void recBox(tabId).removeValue();
         void toPage({ type: MSG.recBoxEnd }).catch(() => {});
         if (cmd === 'discard') {
           r.recording.discard();
@@ -346,7 +341,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         r.recording.resume();
         r.state = { ...s, paused: false, at: Date.now() };
       }
-      void recBox.setValue(r.state);
+      void recBox(tabId).setValue(r.state);
     }
 
     recCmd.current = recCommand;
@@ -364,7 +359,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     if (rec.current) {
       rec.current.recording.discard();
       rec.current = undefined;
-      void recBox.removeValue();
+      if (tab) void recBox(tab.id).removeValue();
       void toPage({ type: MSG.recBoxEnd }).catch(() => {});
     }
     context.current = undefined;
@@ -372,7 +367,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     setWritten(false);
     setRecorded(false);
     go('idle');
-  }, [sessionId, toPage]);
+  }, [sessionId, toPage, tab]);
 
   return {
     step,

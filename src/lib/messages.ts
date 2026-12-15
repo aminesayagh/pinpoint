@@ -127,8 +127,6 @@ export function readConsoleEntry(detail: unknown): ConsoleEntry | undefined {
 
 export interface ContextCommentRequest {
   at: number;
-  /** The tab to capture: only that tab's toolkit takes it (MAS-289). */
-  tabId: number;
   /** From the toolkit's cursors; the right-click menu draws a rectangle. */
   mode?: CaptureMode;
 }
@@ -148,7 +146,6 @@ export const SHORTCUTS: Record<string, { mode: CaptureMode; key: string }> = {
 };
 
 export interface RecBoxState {
-  tabId: number;
   paused: boolean;
   /** Time recorded before `at`, in ms; it runs from `at` while not paused. */
   elapsed: number;
@@ -161,8 +158,6 @@ export interface RecBoxState {
  */
 export interface OpenSessionRequest {
   at: number;
-  /** The window it comes from: only that window's side panel takes it (MAS-249). */
-  windowId?: number;
   id?: string;
   settings?: boolean;
 }
@@ -170,8 +165,6 @@ export interface OpenSessionRequest {
 /** A comment of another page, chosen in the toolkit's list: that page's toolkit opens its pin. */
 export interface RevealCommentRequest {
   at: number;
-  /** The tab that opens the page: only its toolkit takes it (MAS-289). */
-  tabId: number;
   id: string;
 }
 
