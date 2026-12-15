@@ -9,7 +9,8 @@ import { fromPage, toPage } from '@/lib/framePort';
 import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { EmojiPicker } from 'frimousse';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
+import { Show } from '@/components/Show';
 import { tv } from '@heroui/react';
 
 /** The field: one line, or open into a card; inside the comment card, flat with no shadow. */
@@ -96,14 +97,6 @@ export function watchFloating(report: () => void) {
     clearTimeout(timer);
   };
 }
-
-/** How things come in and go: a short fade and rise, the same everywhere. */
-export const appear = {
-  initial: { opacity: 0, y: -4, scale: 0.98 },
-  animate: { opacity: 1, y: 0, scale: 1 },
-  exit: { opacity: 0, y: -4, scale: 0.98 },
-  transition: { duration: 0.16, ease: [0.2, 0.8, 0.2, 1] as const },
-};
 
 export function CommentField({
   text,
@@ -270,22 +263,14 @@ export function CommentField({
               {textarea}
             </motion.div>
             {/* Media after the text (MAS-240), at the bottom of the field, right on its bar. */}
-            <AnimatePresence initial={false}>
-              {!!images?.images.length && (
-                <motion.div key="images" className="px-3.5 pb-2" {...appear}>
-                  <PastedImages
-                    images={images.images}
-                    onRemove={images.remove}
-                    onViewer={onViewer}
-                  />
-                </motion.div>
+            <Show when={!!images?.images.length} className="px-3.5 pb-2">
+              {images && (
+                <PastedImages images={images.images} onRemove={images.remove} onViewer={onViewer} />
               )}
-              {images?.dragging && (
-                <motion.div key="drop" className="px-3.5 pb-2" {...appear}>
-                  <DropArea />
-                </motion.div>
-              )}
-            </AnimatePresence>
+            </Show>
+            <Show when={images?.dragging} className="px-3.5 pb-2">
+              <DropArea />
+            </Show>
             <motion.div
               className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5"
               initial={{ opacity: 0 }}
@@ -334,41 +319,33 @@ export function CommentField({
                 <span className="ml-auto">{sendButton}</span>
               )}
             </motion.div>
-            <AnimatePresence>
-              {mentions.list && !emoji && (
-                <motion.div
-                  key="mentions"
-                  data-slot={FLOATING}
-                  className="absolute top-full left-0 z-20 mt-1 w-72 max-w-full origin-top-left"
-                  {...appear}
-                >
-                  {mentions.list}
-                </motion.div>
-              )}
-              {emoji && (
-                <motion.div
-                  key="emoji"
-                  data-slot={FLOATING}
-                  className="absolute top-full left-0 z-20 mt-1 origin-top-left"
-                  // Esc in the picker (its search) closes the picker only, back to the text.
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Escape') return;
-                    e.stopPropagation();
-                    e.nativeEvent.stopImmediatePropagation();
-                    setEmoji(false);
-                    box.current?.focus();
-                  }}
-                  {...appear}
-                >
-                  <Emoji
-                    onPick={(e) => {
-                      insert(e);
-                      setEmoji(false);
-                    }}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <Show
+              when={mentions.list && !emoji}
+              data-slot={FLOATING}
+              className="absolute top-full left-0 z-20 mt-1 w-72 max-w-full origin-top-left"
+            >
+              {mentions.list}
+            </Show>
+            <Show
+              when={emoji}
+              data-slot={FLOATING}
+              className="absolute top-full left-0 z-20 mt-1 origin-top-left"
+              // Esc in the picker (its search) closes the picker only, back to the text.
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return;
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                setEmoji(false);
+                box.current?.focus();
+              }}
+            >
+              <Emoji
+                onPick={(e) => {
+                  insert(e);
+                  setEmoji(false);
+                }}
+              />
+            </Show>
           </>
         ) : (
           <>
@@ -391,13 +368,9 @@ export function CommentField({
           }}
         />
       )}
-      <AnimatePresence initial={false}>
-        {images?.error && (
-          <motion.p key="error" role="alert" className="text-xs text-danger" {...appear}>
-            {images.error}
-          </motion.p>
-        )}
-      </AnimatePresence>
+      <Show when={images?.error} as="p" role="alert" className="text-xs text-danger">
+        {(error) => error}
+      </Show>
     </div>
   );
 }

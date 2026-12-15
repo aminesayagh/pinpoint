@@ -29,6 +29,7 @@ import {
   type Tooltip,
 } from '@heroui/react';
 import { Hint } from '@/components/IconButton';
+import { Show } from '@/components/Show';
 import {
   useEffect,
   useLayoutEffect,
@@ -700,239 +701,224 @@ export function Toolkit() {
           <div {...barHover} className="flex items-center">
             {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. Outside
                   the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
-                  they move the bar. It fades in and out with Motion, and the bar's layout animation
-                  carries the change of width. */}
-            {/* popLayout: a leaving grip steps out of the row at once, so the bar shrinks while it
-                fades. */}
-            <AnimatePresence initial={false} mode="popLayout">
-              {gripShown && (
-                <motion.span
-                  key="grip"
-                  layout="position"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={SPRING}
-                  className="flex pl-1"
+                  they move the bar. Its leaving steps out of the row at once (pop), so the bar shrinks
+                  while it fades. */}
+            <Show when={gripShown} as="span" layout="position" pop className="flex pl-1">
+              <Hint label="Move the toolkit" plain placement={tip}>
+                <button
+                  type="button"
+                  aria-label="Move the toolkit"
+                  className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
+                  {...pointer}
+                  onKeyDown={moveProps.onKeyDown}
                 >
-                  <Hint label="Move the toolkit" plain placement={tip}>
-                    <button
-                      type="button"
-                      aria-label="Move the toolkit"
-                      className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
-                      {...pointer}
-                      onKeyDown={moveProps.onKeyDown}
-                    >
-                      <GripVertical size={16} />
-                    </button>
-                  </Hint>
-                </motion.span>
-              )}
-            </AnimatePresence>
+                  <GripVertical size={16} />
+                </button>
+              </Hint>
+            </Show>
             <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
-              {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
-              {rec && (
-                <motion.div
-                  key="rec"
-                  layout="position"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={SPRING}
-                  className="flex items-center gap-1 whitespace-nowrap"
-                >
-                  {/* The box's own time, in a black chip: not the session's. */}
-                  <span className="flex h-7 items-center gap-1.5 rounded-lg bg-foreground px-2 text-sm text-background tabular-nums">
-                    <span aria-hidden className={recDotClass({ paused: rec.paused })} />
-                    <span aria-label="Recording time">{recTime}</span>
-                  </span>
-                  <Hint label={rec.paused ? 'Resume recording' : 'Pause recording'} placement={tip}>
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg"
-                      aria-label={rec.paused ? 'Resume recording' : 'Pause recording'}
-                      onPress={() => recCmd(rec.paused ? 'resume' : 'pause')}
-                    >
-                      {rec.paused ? <Play size={16} /> : <Pause size={16} />}
-                    </Button>
-                  </Hint>
-                  <Hint
-                    label="Save, then write the comment · Esc on the page throws it away"
-                    placement={tip}
-                  >
-                    <Button size="sm" className="rounded-lg" onPress={() => recCmd('save')}>
-                      Save
-                    </Button>
-                  </Hint>
-                </motion.div>
-              )}
-              {!rec && (
-                <motion.div
-                  key="pin"
-                  layout="position"
-                  className="flex items-center gap-0.5 whitespace-nowrap"
-                >
-                  <Tool
-                    label={
-                      pinned
-                        ? 'Let the toolkit hide when the pointer leaves'
-                        : 'Keep the toolkit open'
-                    }
-                    tip={tip}
-                    isSelected={pinned}
-                    onChange={(p) => saveUi({ ...ui, pinned: p })}
-                  >
-                    <Pin size={16} />
-                  </Tool>
-                  {/* Collapsed: the comments next to the pin. A tap opens their list, which opens the
-                      bar (MAS-247: for the keyboard and for touch). */}
-                  {!open && commentsTool}
-                </motion.div>
-              )}
-              {open && !rec && (
-                <motion.div
-                  key="tools"
-                  layout="position"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={SPRING}
-                  className="flex items-center gap-0.5 whitespace-nowrap"
-                >
-                  <Separator orientation="vertical" className="h-5" />
-                  {/* The ways to start a comment (UC-141, MAS-239): each starts the capture at once,
-                      during which the bar is hidden; Esc leaves it. The tool stays chosen until the
-                      capture ends (its comment saved or thrown away). */}
-                  {CAPTURE_TOOLS.map(([mode, command, label, Icon]) => (
-                    <Tool
-                      key={mode}
-                      label={withKey(label, command)}
-                      tip={tip}
-                      isSelected={capture.step !== 'idle' && capture.tool === mode}
-                      isDisabled={!tab}
-                      aria-keyshortcuts={keyOf(command)}
-                      onPress={() => startCapture(mode)}
-                    >
-                      <Icon size={16} />
-                    </Tool>
-                  ))}
-                  {hide > 0 && (
-                    <>
-                      <Separator orientation="vertical" className="h-5" />
-                      <Tool
-                        label="More tools"
-                        tip={tip}
-                        isSelected={moreOpen}
-                        onChange={(o) => {
-                          setMoreOpen(o);
-                          if (o) setListOpen(false);
-                        }}
-                      >
-                        <Ellipsis size={16} />
-                      </Tool>
-                    </>
-                  )}
-                  {hide < 1 && (
-                    <span ref={sizesGroup} className="flex items-center gap-0.5">
-                      <Separator orientation="vertical" className="h-5" />
-                      <ToggleButtonGroup
-                        aria-label="Screen size"
-                        isDetached
-                        size="sm"
-                        selectionMode="single"
-                        disallowEmptySelection
-                        selectedKeys={[view.screen ?? 'laptop']}
-                        className="gap-1"
-                      >
-                        <Tool
-                          id="laptop"
-                          label={withCount('laptop', 'Laptop size')}
-                          wide={perScreen('laptop') > 0}
-                          tip={tip}
-                          onPress={() => screen(undefined)}
-                        >
-                          <Laptop size={16} />
-                          <Count n={perScreen('laptop')} />
-                        </Tool>
-                        <Tool
-                          id="tablet"
-                          label={withCount('tablet', 'Tablet size (768 × 1024)')}
-                          wide={perScreen('tablet') > 0}
-                          tip={tip}
-                          onPress={() => screen('tablet')}
-                        >
-                          <Tablet size={16} />
-                          <Count n={perScreen('tablet')} />
-                        </Tool>
-                        <Tool
-                          id="phone"
-                          label={withCount('phone', 'Phone size (390 × 844)')}
-                          wide={perScreen('phone') > 0}
-                          tip={tip}
-                          onPress={() => screen('phone')}
-                        >
-                          <Smartphone size={16} />
-                          <Count n={perScreen('phone')} />
-                        </Tool>
-                      </ToggleButtonGroup>
+              {/* `layout="position"`: kept from stretching with the bar. `pop`: what leaves steps out
+                  of the bar at once, so its layout animation carries the new size. */}
+              <Show
+                when={rec}
+                layout="position"
+                pop
+                className="flex items-center gap-1 whitespace-nowrap"
+              >
+                {(rec) => (
+                  <>
+                    {/* The box's own time, in a black chip: not the session's. */}
+                    <span className="flex h-7 items-center gap-1.5 rounded-lg bg-foreground px-2 text-sm text-background tabular-nums">
+                      <span aria-hidden className={recDotClass({ paused: rec.paused })} />
+                      <span aria-label="Recording time">{recTime}</span>
                     </span>
-                  )}
-                  {hide < 2 && (
-                    <span ref={commentsGroup} className="flex items-center gap-0.5">
-                      <Separator orientation="vertical" className="h-5" />
-                      {commentsTool}
-                    </span>
-                  )}
-                  <Separator orientation="vertical" className="h-5" />
-                  {/* UC-51: the session recording, started from the side panel or the right-click
-                      menu. Recording: a pause icon and the time in gray; paused by the reviewer, a
-                      dot and the time, which resumes it. */}
-                  {sessionRec && (
                     <Hint
-                      label={
-                        sessionRec.held ? 'Resume the tab recording' : 'Pause the tab recording'
-                      }
+                      label={rec.paused ? 'Resume recording' : 'Pause recording'}
                       placement={tip}
                     >
                       <Button
+                        isIconOnly
                         size="sm"
                         variant="ghost"
-                        className="rounded-lg px-1.5 text-muted"
-                        aria-label={`${sessionRec.held ? 'Resume' : 'Pause'} the tab recording, ${sessionRec.time}`}
-                        onPress={sessionRec.held ? sessionRec.resume : sessionRec.pause}
+                        className="rounded-lg"
+                        aria-label={rec.paused ? 'Resume recording' : 'Pause recording'}
+                        onPress={() => recCmd(rec.paused ? 'resume' : 'pause')}
                       >
-                        {sessionRec.held ? (
-                          <Circle size={10} fill="currentColor" />
-                        ) : (
-                          <Pause size={16} />
-                        )}
-                        <span role="timer" className="tabular-nums">
-                          {sessionRec.time}
-                        </span>
+                        {rec.paused ? <Play size={16} /> : <Pause size={16} />}
                       </Button>
                     </Hint>
-                  )}
-                  {/* Never disabled: a press while a comment is open says why it waits. */}
-                  <Hint label="End the review, then send from the side panel" placement={tip}>
-                    <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
-                      Done
+                    <Hint
+                      label="Save, then write the comment · Esc on the page throws it away"
+                      placement={tip}
+                    >
+                      <Button size="sm" className="rounded-lg" onPress={() => recCmd('save')}>
+                        Save
+                      </Button>
+                    </Hint>
+                  </>
+                )}
+              </Show>
+              <Show
+                when={!rec}
+                layout="position"
+                pop
+                className="flex items-center gap-0.5 whitespace-nowrap"
+              >
+                <Tool
+                  label={
+                    pinned
+                      ? 'Let the toolkit hide when the pointer leaves'
+                      : 'Keep the toolkit open'
+                  }
+                  tip={tip}
+                  isSelected={pinned}
+                  onChange={(p) => saveUi({ ...ui, pinned: p })}
+                >
+                  <Pin size={16} />
+                </Tool>
+                {/* Collapsed: the comments next to the pin. A tap opens their list, which opens the
+                      bar (MAS-247: for the keyboard and for touch). */}
+                <Show when={!open} as="span" layout="position" pop className="flex">
+                  {commentsTool}
+                </Show>
+              </Show>
+              <Show
+                when={open && !rec}
+                layout="position"
+                pop
+                className="flex items-center gap-0.5 whitespace-nowrap"
+              >
+                <Separator orientation="vertical" className="h-5" />
+                {/* The ways to start a comment (UC-141, MAS-239): each starts the capture at once,
+                      during which the bar is hidden; Esc leaves it. The tool stays chosen until the
+                      capture ends (its comment saved or thrown away). */}
+                {CAPTURE_TOOLS.map(([mode, command, label, Icon]) => (
+                  <Tool
+                    key={mode}
+                    label={withKey(label, command)}
+                    tip={tip}
+                    isSelected={capture.step !== 'idle' && capture.tool === mode}
+                    isDisabled={!tab}
+                    aria-keyshortcuts={keyOf(command)}
+                    onPress={() => startCapture(mode)}
+                  >
+                    <Icon size={16} />
+                  </Tool>
+                ))}
+                {hide > 0 && (
+                  <>
+                    <Separator orientation="vertical" className="h-5" />
+                    <Tool
+                      label="More tools"
+                      tip={tip}
+                      isSelected={moreOpen}
+                      onChange={(o) => {
+                        setMoreOpen(o);
+                        if (o) setListOpen(false);
+                      }}
+                    >
+                      <Ellipsis size={16} />
+                    </Tool>
+                  </>
+                )}
+                {hide < 1 && (
+                  <span ref={sizesGroup} className="flex items-center gap-0.5">
+                    <Separator orientation="vertical" className="h-5" />
+                    <ToggleButtonGroup
+                      aria-label="Screen size"
+                      isDetached
+                      size="sm"
+                      selectionMode="single"
+                      disallowEmptySelection
+                      selectedKeys={[view.screen ?? 'laptop']}
+                      className="gap-1"
+                    >
+                      <Tool
+                        id="laptop"
+                        label={withCount('laptop', 'Laptop size')}
+                        wide={perScreen('laptop') > 0}
+                        tip={tip}
+                        onPress={() => screen(undefined)}
+                      >
+                        <Laptop size={16} />
+                        <Count n={perScreen('laptop')} />
+                      </Tool>
+                      <Tool
+                        id="tablet"
+                        label={withCount('tablet', 'Tablet size (768 × 1024)')}
+                        wide={perScreen('tablet') > 0}
+                        tip={tip}
+                        onPress={() => screen('tablet')}
+                      >
+                        <Tablet size={16} />
+                        <Count n={perScreen('tablet')} />
+                      </Tool>
+                      <Tool
+                        id="phone"
+                        label={withCount('phone', 'Phone size (390 × 844)')}
+                        wide={perScreen('phone') > 0}
+                        tip={tip}
+                        onPress={() => screen('phone')}
+                      >
+                        <Smartphone size={16} />
+                        <Count n={perScreen('phone')} />
+                      </Tool>
+                    </ToggleButtonGroup>
+                  </span>
+                )}
+                {hide < 2 && (
+                  <span ref={commentsGroup} className="flex items-center gap-0.5">
+                    <Separator orientation="vertical" className="h-5" />
+                    {commentsTool}
+                  </span>
+                )}
+                <Separator orientation="vertical" className="h-5" />
+                {/* UC-51: the session recording, started from the side panel or the right-click
+                      menu. Recording: a pause icon and the time in gray; paused by the reviewer, a
+                      dot and the time, which resumes it. */}
+                {sessionRec && (
+                  <Hint
+                    label={sessionRec.held ? 'Resume the tab recording' : 'Pause the tab recording'}
+                    placement={tip}
+                  >
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-lg px-1.5 text-muted"
+                      aria-label={`${sessionRec.held ? 'Resume' : 'Pause'} the tab recording, ${sessionRec.time}`}
+                      onPress={sessionRec.held ? sessionRec.resume : sessionRec.pause}
+                    >
+                      {sessionRec.held ? (
+                        <Circle size={10} fill="currentColor" />
+                      ) : (
+                        <Pause size={16} />
+                      )}
+                      <span role="timer" className="tabular-nums">
+                        {sessionRec.time}
+                      </span>
                     </Button>
                   </Hint>
-                </motion.div>
-              )}
+                )}
+                {/* Never disabled: a press while a comment is open says why it waits. */}
+                <Hint label="End the review, then send from the side panel" placement={tip}>
+                  <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
+                    Done
+                  </Button>
+                </Hint>
+              </Show>
             </Toolbar>
           </div>
         </motion.div>
         {!layout.up && list}
         {!layout.up && more}
-        {error && open && (
-          <p
-            role="alert"
-            className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
-          >
-            {error}
-          </p>
-        )}
+        <Show
+          when={open && error}
+          as="p"
+          role="alert"
+          className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
+        >
+          {error}
+        </Show>
       </div>
     </div>
   );

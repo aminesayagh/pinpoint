@@ -12,7 +12,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
-import { appear, frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
+import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
+import { appear } from '@/components/Show';
 import { Editor, Reply, SavedImages } from '@/features/feedback/CommentParts';
 import {
   addComment,

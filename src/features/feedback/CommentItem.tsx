@@ -22,7 +22,7 @@ import {
 } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
-import { appear } from './CommentField';
+import { appear, Variant } from '@/components/Show';
 import { Editor, Reply, SavedImages } from './CommentParts';
 
 /**
@@ -179,22 +179,16 @@ export function CommentItem({
       </div>
       {/* Its text and media under its name, as an answer's (pl-[72px]: the number's column,
           the picture and their gaps). */}
-      <AnimatePresence initial={false} mode="popLayout">
-        {editing === c.id ? (
-          <motion.div key="editing" layout="position" className="pl-[72px]" {...appear}>
-            {editor(c)}
-          </motion.div>
-        ) : (
-          <motion.p
-            key="text"
-            layout="position"
-            className="pl-[72px] break-words whitespace-pre-wrap"
-            {...appear}
-          >
-            {c.content.text}
-          </motion.p>
-        )}
-      </AnimatePresence>
+      <Variant
+        value={editing === c.id ? 'edit' : 'read'}
+        layout="position"
+        pop
+        className="pl-[72px]"
+        views={{
+          edit: () => editor(c),
+          read: () => <p className="break-words whitespace-pre-wrap">{c.content.text}</p>,
+        }}
+      />
       {/* After the text (MAS-240): small squares, the screenshot first, as in the card. */}
       <SavedImages commentId={c.id} screenshot className="pt-1 pl-[72px]" />
       {/* Its answers and the reply row, their pictures under the comment's (pl-10). Left out
