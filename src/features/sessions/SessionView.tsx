@@ -165,7 +165,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                   <SessionFooter
                     session={s}
                     items={items}
-                    checked={toSend.length}
+                    checked={toSend}
                     onReviewDone={() => change(SESSION_STATUS.ended)}
                     onSend={() => setSending(toSend)}
                   />

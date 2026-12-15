@@ -1,3 +1,4 @@
+import { download } from '@/lib/download';
 import { LogOut, Ellipsis } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Match, Show, Switch, Variant } from '@/components/Show';
@@ -256,13 +257,8 @@ function ConfigurationFile({
   const [error, setError] = useState<string>();
 
   function exportFile() {
-    const url = URL.createObjectURL(new Blob([toFile(config.rows)], { type: 'application/json' }));
-    const a = Object.assign(document.createElement('a'), {
-      href: url,
-      download: 'pinpoint-configuration.json',
-    });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const file = new Blob([toFile(config.rows)], { type: 'application/json' });
+    download(file, 'pinpoint-configuration.json');
   }
 
   // Each request from the menu runs once: export downloads the file, import opens the picker.

@@ -702,6 +702,11 @@ export async function deleteComment(id: string) {
 }
 
 /** The media of a comment, of one type. */
+/** All the media of a comment or an answer (screenshots, images, video), as the screens order them. */
+export async function listCommentMedia(commentId: string) {
+  return (await db()).getAllFromIndex('media', 'comment_id', commentId);
+}
+
 export async function getMedia(commentId: string, type: MediaType) {
   const all = await (await db()).getAllFromIndex('media', 'comment_id', commentId);
   return all.find((m) => m.type === type);
