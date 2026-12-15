@@ -4,7 +4,13 @@
 // session in the local database. One recording at a time; it closes itself once saved. Pausing
 // is decided outside: by the panel (the session) and the background (the tab's site).
 import { addSessionVideo } from '@/lib/db';
-import type { FromRecorder, RecorderState, ToRecorder } from '@/lib/messages';
+import {
+  listen,
+  toExtension,
+  type FromRecorder,
+  type RecorderState,
+  type ToRecorder,
+} from '@/lib/messages';
 
 let recorder: MediaRecorder | undefined;
 let state: RecorderState | undefined;
@@ -43,9 +49,7 @@ async function start(m: Extract<ToRecorder, { type: 'pinpoint:rec-start' }>) {
     // Tells the panel, which may be showing a running recording (the tab was closed, or the
     // reviewer pressed Chrome's own "Stop sharing"), then closes this document.
     const ended: FromRecorder = { type: 'pinpoint:recording-ended', sessionId: m.sessionId, error };
-    void browser.runtime
-      .sendMessage(ended)
-      .catch(() => {})
+    void toExtension(ended)
       // Not if a new recording started meanwhile, in this same document.
       .finally(() => setTimeout(() => !recorder && window.close(), 500));
   });
@@ -63,7 +67,7 @@ async function start(m: Extract<ToRecorder, { type: 'pinpoint:rec-start' }>) {
   return state;
 }
 
-browser.runtime.onMessage.addListener((message: ToRecorder, _sender, reply) => {
+listen<ToRecorder>((message, _sender, reply) => {
   if (!message?.type?.startsWith('pinpoint:rec-')) return;
   const now = () => state && { ...state, elapsed: elapsed(), at: Date.now() };
   switch (message.type) {

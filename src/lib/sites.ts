@@ -2,6 +2,8 @@
 // click), so Pinpoint asks Chrome once for all sites, and keeps its own list of the sites the
 // reviewer allowed: the selection script only ever loads on those. Localhost works like any site.
 
+import { toTab } from './messages.ts'; // with .ts: the tests load this file in plain Node
+
 const ALL_SITES = '<all_urls>';
 
 /** Match pattern for the site of a URL, any port: `http://localhost/*`. Undefined for chrome:// etc. */
@@ -139,10 +141,7 @@ export async function injectContentScript(tabId: number) {
 export async function reachPage(tab: { id?: number; url?: string }) {
   if (!tab.id || !sitePattern(tab.url)) return false;
   if (!(await hasSiteAccess(tab.url)) && !(await requestSiteAccess(tab.url))) return false;
-  try {
-    await browser.tabs.sendMessage(tab.id, { type: 'pinpoint:ping' });
-  } catch {
-    await injectContentScript(tab.id);
-  }
+  // The page script answers every message: no answer, it isn't there yet.
+  if ((await toTab(tab.id, { type: 'pinpoint:ping' })) !== true) await injectContentScript(tab.id);
   return true;
 }

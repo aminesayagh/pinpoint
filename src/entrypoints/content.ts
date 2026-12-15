@@ -7,8 +7,10 @@ import { recordTrail } from '@/features/selection/trail';
 import {
   CONSOLE_EVENT,
   CONSOLE_READY,
+  listen,
   readConsoleEntry,
   SHORTCUTS,
+  toExtension,
   type FromPage,
   type ToPage,
 } from '@/lib/messages';
@@ -43,14 +45,10 @@ export default defineContentScript({
     const check = () => {
       if (!browser.runtime?.id) shutdown();
     };
-    const toExtension = (m: FromPage) => {
+    // Not once the extension was reloaded: this script is then cut off.
+    const tell = (m: FromPage) => {
       check();
-      if (!alive) return;
-      try {
-        void browser.runtime.sendMessage(m).catch(() => {});
-      } catch {
-        shutdown();
-      }
+      if (alive) void toExtension(m);
     };
     // Before a click reaches a pin, which would open its card from the extension.
     document.addEventListener('pointerdown', check, true);
@@ -62,7 +60,7 @@ export default defineContentScript({
       if (!tool) return;
       e.preventDefault();
       e.stopPropagation();
-      toExtension({ type: 'pinpoint:shortcut', mode: tool.mode });
+      tell({ type: 'pinpoint:shortcut', mode: tool.mode });
     };
     document.addEventListener('keydown', onShortcut, true);
 
@@ -71,14 +69,12 @@ export default defineContentScript({
         pins.hide(false);
         toolkit.hide(false);
       }
-      toExtension(m);
+      tell(m);
     };
     const picker = createPicker(send);
     // MAS-239: the box being recorded; Esc throws the recording away.
-    const recBox = createRecBox(() =>
-      toExtension({ type: 'pinpoint:rec-box-cmd', cmd: 'discard' }),
-    );
-    recordTrail((page, step) => toExtension({ type: 'pinpoint:step', page, step }));
+    const recBox = createRecBox(() => tell({ type: 'pinpoint:rec-box-cmd', cmd: 'discard' }));
+    recordTrail((page, step) => tell({ type: 'pinpoint:step', page, step }));
     // UC-50: the page's console entries, from entrypoints/console.ts in the page's own world.
     // The time is this script's: strictly later each time, so entries keep the order printed.
     let last = 0;
@@ -86,11 +82,11 @@ export default defineContentScript({
       const entry = readConsoleEntry((e as CustomEvent).detail);
       if (!entry) return;
       last = Math.max(Date.now(), last + 1);
-      toExtension({ type: 'pinpoint:log', entry, at: new Date(last).toISOString() });
+      tell({ type: 'pinpoint:log', entry, at: new Date(last).toISOString() });
     }
     document.addEventListener(CONSOLE_EVENT, onConsole);
     document.dispatchEvent(new CustomEvent(CONSOLE_READY));
-    browser.runtime.onMessage.addListener((m: ToPage, _sender, reply) => {
+    listen<ToPage>((m, _sender, reply) => {
       // Pins stay out of the screenshot: hidden from the selection until the comment box opens,
       // which is after the screenshot.
       if (m.type === 'pinpoint:select-start') {
@@ -120,7 +116,7 @@ export default defineContentScript({
                 // The comment is saved with this rectangle, and its screenshot cut again.
                 end: () => {
                   const area = picker.drawn();
-                  if (area) toExtension({ type: 'pinpoint:compose-area', area });
+                  if (area) tell({ type: 'pinpoint:compose-area', area });
                 },
               },
         );
@@ -137,6 +133,6 @@ export default defineContentScript({
       reply(true); // ack, so the side panel knows the script is here
     });
     // Listening now: the side panel's first try may have come before this script was on the page.
-    toExtension({ type: 'pinpoint:here' });
+    tell({ type: 'pinpoint:here' });
   },
 });

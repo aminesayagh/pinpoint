@@ -13,7 +13,7 @@ import {
 } from '@/lib/db';
 import { cropScreenshot } from '@/features/selection/crop';
 import { pinsGone, useStored, views } from '@/lib/store';
-import type { FromPage } from '@/lib/messages';
+import { listen, toTab, type FromPage } from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
 import { pageOf, screenOf, sizeLabel } from './organize';
 
@@ -88,21 +88,24 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
       recorded: recorded.has(c.id),
     }));
     const check = () =>
-      browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins, current }).then(
-        ({ found, width }: { found: boolean[]; width: number }) => {
-          const ids = here
-            .filter((c, i) => !found[i] && screenOf(c.metadata) === (current ?? sizeLabel(width)))
-            .map((c) => c.id);
-          if (!live) return;
-          setAnswer({ tab, ids: new Set(ids) });
-          // For the side panel, which shows the same comments without drawing them.
-          void pinsGone
-            .getValue()
-            .then((all) => pinsGone.setValue({ ...all, [tab.id]: ids }))
-            .catch(() => {});
-        },
-        () => live && setAnswer(undefined), // Pinpoint isn't on this page: nothing to tell
-      );
+      toTab<{ found: boolean[]; width: number }>(tab.id, {
+        type: 'pinpoint:pins',
+        pins,
+        current,
+      }).then((answer) => {
+        if (!answer) return void (live && setAnswer(undefined)); // Pinpoint isn't on this page
+        const { found, width } = answer;
+        const ids = here
+          .filter((c, i) => !found[i] && screenOf(c.metadata) === (current ?? sizeLabel(width)))
+          .map((c) => c.id);
+        if (!live) return;
+        setAnswer({ tab, ids: new Set(ids) });
+        // For the side panel, which shows the same comments without drawing them.
+        void pinsGone
+          .getValue()
+          .then((all) => pinsGone.setValue({ ...all, [tab.id]: ids }))
+          .catch(() => {});
+      });
     void check();
     // ponytail: one more look once a single-page app has drawn the route; a MutationObserver in
     // the page if this proves too short.
@@ -116,14 +119,12 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
   // the comments closed the open card (a reply sent from it, for one).
   useEffect(() => {
     if (!tab || !draw) return;
-    return () =>
-      void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:pins', pins: [] }).catch(() => {});
+    return () => void toTab(tab.id, { type: 'pinpoint:pins', pins: [] });
   }, [tab, draw]);
   // A rectangle resized on the page: saved with its comment.
   useEffect(() => {
-    if (!draw) return;
-    const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
-      if (!tab || sender.tab?.id !== tab.id) return;
+    if (!draw || !tab) return;
+    return listen<FromPage>((m) => {
       // The page (re)loaded and its script is ready: its pins now, not at the next change.
       if (m.type === 'pinpoint:here') return void ask((n) => n + 1);
       if (m.type !== 'pinpoint:area') return;
@@ -138,9 +139,7 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
         .catch(() => {})
         .then(() => updateComment(c.id, { element }))
         .catch(() => ask((n) => n + 1));
-    };
-    browser.runtime.onMessage.addListener(onMessage);
-    return () => browser.runtime.onMessage.removeListener(onMessage);
+    });
   }, [items, tab, draw]);
   const found = useStored(pinsGone);
   const gone = draw

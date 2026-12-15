@@ -218,3 +218,44 @@ export interface RecorderState {
   elapsed: number;
   at: number;
 }
+
+// One way to send and to listen, for every message above: the calls, the "nothing listens" cases
+// and the tab check live here, not at each call site. Requests to the background have their own
+// typed helper (background.ts).
+
+/** Messages that go to the extension: from a page, a frame, the recorder or the background. */
+type ToExtension = FromPage | ToRecorder | FromRecorder;
+
+/**
+ * To the extension (the side panel, the background, the recorder): its answer, or undefined when
+ * nothing listens or the extension was reloaded meanwhile.
+ */
+export function toExtension(m: ToExtension): Promise<unknown> {
+  try {
+    return browser.runtime.sendMessage(m).catch(() => undefined);
+  } catch {
+    return Promise.resolve(undefined); // the extension was reloaded: this page's script is cut off
+  }
+}
+
+/** To a tab's page script: its answer, or undefined when Pinpoint isn't on that page. */
+export const toTab = <Answer = unknown>(tabId: number, m: ToPage) =>
+  browser.tabs.sendMessage(tabId, m).catch(() => undefined) as Promise<Answer | undefined>;
+
+type Sender = Browser.runtime.MessageSender;
+
+/**
+ * Listens to the messages sent to this page; `from.tab`: only that tab's. The handler's result is
+ * passed on (true: it answers later, through `reply`). Returns the way to stop listening.
+ */
+export function listen<M extends ToExtension | ToPage>(
+  handler: (m: M, sender: Sender, reply: (answer: unknown) => void) => unknown,
+  from?: { tab: number },
+) {
+  const onMessage = (m: M, sender: Sender, reply: (answer: unknown) => void) => {
+    if (from && sender.tab?.id !== from.tab) return;
+    return handler(m, sender, reply);
+  };
+  browser.runtime.onMessage.addListener(onMessage);
+  return () => browser.runtime.onMessage.removeListener(onMessage);
+}

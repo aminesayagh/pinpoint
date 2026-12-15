@@ -3,7 +3,7 @@
 // is open, the pin moves just past the rectangle's top-right corner, the rectangle shows with a
 // handle on each corner to resize it, and the comment card opens next to the pin. The card is an
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
-import type { Area, FromPage, Pin } from '@/lib/messages';
+import { toExtension, type Area, type Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
 import { sizeLabel } from '@/features/feedback/organize';
 import { connectFrame } from './connectFrame';
@@ -148,13 +148,7 @@ export function createPins() {
   }
 
   function onResize(id: string, area: Area) {
-    try {
-      void browser.runtime
-        .sendMessage({ type: 'pinpoint:area', id, area } satisfies FromPage)
-        .catch(() => {});
-    } catch {
-      // The extension was reloaded: nothing to save into.
-    }
+    void toExtension({ type: 'pinpoint:area', id, area });
   }
 
   // One pill for all pins, filled for the one under the cursor.
