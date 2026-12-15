@@ -208,8 +208,9 @@ export function Toolkit() {
     dragging ||
     !!rec ||
     capture.step !== 'idle';
-  // The grip: hidden at rest (its space kept), shown on hover, collapsed, and while it is used.
-  const gripShown = hover || !open || dragging || !!rec;
+  // The grip: out of the bar at rest, its space too (the user's choice over the board's kept
+  // space); shown on hover, collapsed, while it is used, and with the keyboard in the bar.
+  const gripShown = hover || !open || dragging || !!rec || focused;
   // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
   // Opened by the bar itself, not by the frame's transparent margin around it…
   const { hoverProps: barHover } = useHover({ onHoverStart: () => setHover(true) });
@@ -672,21 +673,23 @@ export function Toolkit() {
           className="border border-default bg-surface"
           style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
-          <div {...barHover} className="flex items-center pl-1">
+          <div {...barHover} className={`flex items-center ${gripShown ? 'pl-1' : ''}`}>
             {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. Outside
                   the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
-                  they move the bar. Hidden at rest, its space kept; the keyboard's focus shows it. */}
-            <Hint label="Move the toolkit" plain placement={tip}>
-              <button
-                type="button"
-                aria-label="Move the toolkit"
-                className={`grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted transition-opacity focus-visible:opacity-100 active:cursor-grabbing ${gripShown ? '' : 'opacity-0'}`}
-                {...pointer}
-                onKeyDown={moveProps.onKeyDown}
-              >
-                <GripVertical size={16} />
-              </button>
-            </Hint>
+                  they move the bar. The bar's layout animation draws it coming and going. */}
+            {gripShown && (
+              <Hint label="Move the toolkit" plain placement={tip}>
+                <button
+                  type="button"
+                  aria-label="Move the toolkit"
+                  className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
+                  {...pointer}
+                  onKeyDown={moveProps.onKeyDown}
+                >
+                  <GripVertical size={16} />
+                </button>
+              </Hint>
+            )}
             <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
               {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
               {rec && (
