@@ -16,6 +16,8 @@ import {
   allSent,
   getSession,
   claimComment,
+  getIssue,
+  requestedIssue,
   forgetSentInteractions,
   listInteractions,
   dropIssue,
@@ -459,6 +461,13 @@ export async function sendBatch(
         result.mediaFailed = (result.mediaFailed ?? 0) + 1;
       }
     }
+    // The board is asked now: from here a check in Linear may find it. Released meanwhile (the
+    // background thought this send was gone): nothing is asked, it is a draft already.
+    if (!(await requestedIssue(issue.id))) {
+      result.failed++;
+      result.error = 'The send was interrupted. Send it again.';
+      continue;
+    }
     let created: CreatedIssue;
     try {
       created = await createIssue(
@@ -522,6 +531,9 @@ export async function reconcile(
   fetchImpl: typeof fetch = fetch,
 ) {
   if (!c.issue_id) return 'missing' as const;
+  // Still uploading its media: the board was never asked, so it can't be there yet. Its send
+  // goes on (or the background releases it): never dropped from here.
+  if (!(await getIssue(c.issue_id))?.requested_at) return 'unclear' as const;
   try {
     const d = await gql<{ issue: CreatedIssue | null }>(
       token,

@@ -87,6 +87,22 @@ test('a comment is a draft, then not confirmed once its issue is requested, then
   assert.equal(await (await db.db()).get('issues', other.id), undefined, 'no orphan issue');
 });
 
+test('a send cut off mid-upload is released; one already asked of the board stays', async () => {
+  const s = await db.createSession({ name: 'Has a parent issue' });
+  const uploading = await db.addComment({ ...page, ...text('Uploading'), session_id: s.id });
+  const asked = await db.addComment({ ...page, ...text('Asked'), session_id: s.id });
+  await db.claimComment(uploading.id, () => 'x');
+  await db.claimComment(asked.id, () => 'y');
+  assert.equal(await db.requestedIssue(asked.id), true);
+  assert.equal(await db.requestedIssue(asked.id), false, 'asked once');
+  await db.releaseUploads();
+  const status = async (id: string) => (await db.getComment(id))?.status;
+  assert.equal(await status(uploading.id), 'draft', 'the board was never asked: a draft again');
+  assert.equal(await status(asked.id), 'unconfirmed', 'may exist on the board: kept');
+  assert.equal((await db.getSession(s.id))?.name, 'Has a parent issue', 'the parent issue stays');
+  assert.equal(await db.requestedIssue(uploading.id), false, 'a released send asks nothing');
+});
+
 test("a session's name is its parent issue's title", async () => {
   const s = await db.createSession({ name: 'Shop review' });
   assert.ok(s.parent_issue_id, 'naming records the parent issue');

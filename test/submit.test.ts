@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as db from '../src/lib/db.ts';
-import { ensureParent, sendBatch, sendTrail } from '../src/features/linear/submit.ts';
+import { ensureParent, reconcile, sendBatch, sendTrail } from '../src/features/linear/submit.ts';
 
 /**
  * A fake Linear: answers by operation; `create` decides what issueCreate does per call. `attach`:
@@ -145,7 +145,10 @@ test('refused, unclear and auth outcomes are kept apart', async () => {
 
 test('unclear outcomes are checked in Linear, never resent blindly', async () => {
   const { s, items } = await session(3);
-  for (const c of items) await db.claimComment(c.id, () => 'x'); // requested, then the panel closed
+  for (const c of items) {
+    await db.claimComment(c.id, () => 'x');
+    await db.requestedIssue(c.id); // asked of Linear, then the panel closed
+  }
   const [created, missing] = await saved(s.id);
   assert.ok((await saved(s.id)).every((c) => c.status === 'unconfirmed'));
 
@@ -173,6 +176,20 @@ test('unclear outcomes are checked in Linear, never resent blindly', async () =>
     ['sent', 'draft', 'unconfirmed'],
   );
   assert.equal(after[0]!.issue?.external_id, 'MAS-9');
+});
+
+test('a comment still uploading is never released by a check in Linear', async () => {
+  const { items } = await session(1);
+  const c = items[0]!;
+  await db.claimComment(c.id, () => 'x');
+  let asked = 0;
+  const fetchImpl = (async () => {
+    asked++;
+    return Response.json({ errors: [{ message: 'Entity not found' }] });
+  }) as typeof fetch;
+  assert.equal(await reconcile('key', { ...c, issue_id: c.id }, fetchImpl), 'unclear');
+  assert.equal(asked, 0, 'Linear is not even asked');
+  assert.equal((await db.getComment(c.id))?.status, 'unconfirmed', 'still claimed by its send');
 });
 
 test('a duplicate-id refusal confirms the existing issue instead of failing', async () => {

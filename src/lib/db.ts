@@ -76,6 +76,8 @@ export interface Issue {
   external_id?: string;
   title: string;
   url?: string;
+  /** When Pinpoint asked the board for it. Unset while its media are still uploading. */
+  requested_at?: string;
 }
 
 export const MEDIA_TYPE = {
@@ -189,11 +191,11 @@ const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 export function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 5, {
+  dbPromise ??= openDB<PinpointDB>('pinpoint', 6, {
     upgrade(d, old) {
       // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
       // moved. Write a migration once Pinpoint has other users.
-      if (old < 5) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      if (old < 6) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
       createStores(d);
     },
     // Another page (panel or background) needs a newer version: let go, reopen on next use.
@@ -305,7 +307,7 @@ export async function createSession({
 }: {
   name?: string;
   /** An issue of the board (UC-93): the session's parent issue, and its name. */
-  parent?: Required<Issue>;
+  parent?: Required<Omit<Issue, 'requested_at'>>;
   metadata?: Session['metadata'];
 }): Promise<SessionView> {
   const session: Session = {
@@ -387,7 +389,7 @@ export async function renameSession(id: string, name: string) {
  * UC-06: an issue of the board becomes the session's parent issue, at any time. A name given
  * before, not on the board yet, is dropped for it.
  */
-export async function setSessionParent(id: string, parent: Required<Issue>) {
+export async function setSessionParent(id: string, parent: Required<Omit<Issue, 'requested_at'>>) {
   const tx = (await db()).transaction(['sessions', 'issues'], 'readwrite');
   const sessions = tx.objectStore('sessions');
   const session = await sessions.get(id);
@@ -968,6 +970,47 @@ export async function claimComment(commentId: string, title: (c: CommentView) =>
     comment: { ...draft, issue_id: issue.id, issue, status: 'unconfirmed' } as CommentView,
     media,
   };
+}
+
+/**
+ * The media are uploaded: the board is asked for the issue now. False when the claim is no
+ * longer this send's (released meanwhile): then the board is not asked.
+ */
+export async function requestedIssue(id: string) {
+  const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
+  const issue = await tx.objectStore('issues').get(id);
+  const comment = await tx.objectStore('comments').get(id);
+  const ours = !!issue && !issue.requested_at && comment?.issue_id === id;
+  if (ours) await tx.objectStore('issues').put({ ...issue, requested_at: now() });
+  await tx.done;
+  if (ours) changed();
+  return ours;
+}
+
+/**
+ * Sends cut off while their media uploaded (the panel closed, the browser quit): the board was
+ * never asked, so those comments are drafts again. Called when no send is running.
+ */
+export async function releaseUploads() {
+  const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
+  const comments = tx.objectStore('comments');
+  let released = false;
+  for (const issue of await tx.objectStore('issues').getAll()) {
+    if (issue.requested_at || issue.external_id) continue;
+    const comment = await comments.get(issue.id);
+    if (comment?.issue_id !== issue.id) continue; // a session's parent issue, not a claim
+    await tx.objectStore('issues').delete(issue.id);
+    const draft = { ...comment };
+    delete draft.issue_id;
+    await comments.put(draft);
+    released = true;
+  }
+  await tx.done;
+  if (released) changed();
+}
+
+export async function getIssue(id: string) {
+  return (await db()).get('issues', id);
 }
 
 /** The board confirmed the issue. */

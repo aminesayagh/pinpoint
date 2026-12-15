@@ -12,6 +12,8 @@ import {
   type SessionView,
 } from '@/lib/db';
 import { useConfiguration } from '@/lib/useConfiguration';
+import { stayConnected } from '@/lib/messages';
+import { SENDING_PORT } from '@/lib/store';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { sendOrder } from '@/features/feedback/organize';
 import { getMembers, getTeams, type LinearError, type Team } from './api';
@@ -132,9 +134,11 @@ export function SendScreen({
         members: await getMembers(token, teamId).catch(() => []),
       };
       const parentId = await ensureParent(token, fresh, to);
+      // Open while it runs: if this panel closes mid-upload, the background releases the claim.
+      const close = stayConnected(SENDING_PORT);
       const result = await sendBatch(token, fresh, batch, { ...to, parentId }, (done, total) =>
         setStep({ name: 'sending', done, total }),
-      );
+      ).finally(close);
       await finish(token);
       if (result.stoppedBy) setStep({ name: 'disconnected' });
       else if (result.failed) setStep({ name: 'resend', error: result.error });
