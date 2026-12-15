@@ -297,21 +297,32 @@ export async function sendConsole(
   );
   const file = new Blob([lines.join('\n')], { type: 'text/plain' });
   const url = await uploadFile(token, file, 'pinpoint-console.log', fetchImpl);
-  await gql(
+  await attach(
     token,
-    `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
     {
-      input: {
-        issueId,
-        url,
-        title: 'Console log',
-        subtitle: `${logs.length} entries, ${errors} ${errors === 1 ? 'error' : 'errors'}`,
-      },
+      issueId,
+      url,
+      title: 'Console log',
+      subtitle: `${logs.length} entries, ${errors} ${errors === 1 ? 'error' : 'errors'}`,
     },
     fetchImpl,
   );
   // Only those sent: entries printed during the upload stay for the next try.
   await deleteLogs(logs.map((l) => l.id));
+}
+
+/**
+ * Attaches an uploaded file to an issue. Throws unless Linear confirms it, so the caller keeps
+ * what it would otherwise forget here (the logs, videos and trail are deleted only after this).
+ */
+async function attach(token: string, input: Record<string, unknown>, fetchImpl: typeof fetch) {
+  const d = await gql<{ attachmentCreate?: { success: boolean } }>(
+    token,
+    `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
+    { input },
+    fetchImpl,
+  );
+  if (!d.attachmentCreate?.success) throw new Error('Linear did not attach the file');
 }
 
 /** UC-51: the session's tab recordings go to its parent issue, then are forgotten here. */
@@ -325,12 +336,9 @@ export async function sendVideos(
   for (const [i, v] of videos.entries()) {
     const n = videos.length > 1 ? ` ${i + 1}` : '';
     const url = await uploadFile(token, v.file, `pinpoint-recording${n}.webm`, fetchImpl);
-    await gql(
+    await attach(
       token,
-      `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
-      {
-        input: { issueId, url, title: `Screen recording${n}`, subtitle: 'The review tab, as seen' },
-      },
+      { issueId, url, title: `Screen recording${n}`, subtitle: 'The review tab, as seen' },
       fetchImpl,
     );
     // Each one as soon as it is attached: a retry after a failure never attaches it twice.
@@ -348,7 +356,8 @@ export async function sendTrail(
   issueId: string,
   fetchImpl: typeof fetch = fetch,
 ) {
-  const steps = (await listInteractions(session.id)).map((i) => i.step);
+  const kept = await listInteractions(session.id);
+  const steps = kept.map((i) => i.step);
   if (!steps.length) return;
   const file = new Blob(
     [JSON.stringify({ title: session.name || 'Pinpoint review', steps }, null, 2)],
@@ -357,20 +366,21 @@ export async function sendTrail(
     },
   );
   const url = await uploadFile(token, file, 'pinpoint-trail.json', fetchImpl);
-  await gql(
+  await attach(
     token,
-    `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
     {
-      input: {
-        issueId,
-        url,
-        title: 'Interaction trail',
-        subtitle: 'Replay it in Chrome DevTools › Recorder › Import',
-      },
+      issueId,
+      url,
+      title: 'Interaction trail',
+      subtitle: 'Replay it in Chrome DevTools › Recorder › Import',
     },
     fetchImpl,
   );
-  await deleteInteractions(session.id);
+  // Only those sent: steps recorded during the upload stay for the next try.
+  await deleteInteractions(
+    session.id,
+    kept.map((i) => i.id),
+  );
 }
 
 /**

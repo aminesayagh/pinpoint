@@ -712,9 +712,10 @@ export async function listInteractions(sessionId: string) {
   return all.sort(byCreated);
 }
 
-export async function deleteInteractions(sessionId: string) {
+/** The session's steps; `ids`: only these, so steps added meanwhile stay. */
+export async function deleteInteractions(sessionId: string, ids?: string[]) {
   const tx = (await db()).transaction('session_interactions', 'readwrite');
-  for (const key of await tx.store.index('session_id').getAllKeys(sessionId))
+  for (const key of ids ?? (await tx.store.index('session_id').getAllKeys(sessionId)))
     await tx.store.delete(key);
   await tx.done;
 }
