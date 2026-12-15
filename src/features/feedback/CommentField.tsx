@@ -29,8 +29,16 @@ const fieldClass = tv({
 });
 /** The open card's text: less room under it when media follow. */
 const textRowClass = tv({
-  base: 'flex px-3.5 pt-2',
+  base: 'flex px-3.5 pt-3',
   variants: { media: { true: 'pb-2', false: 'pb-4' } },
+});
+/**
+ * The send button. Larger in the one-line field: the field is then as tall as the text's place in
+ * the card, so the text stays put when the first letter opens it.
+ */
+const sendClass = tv({
+  base: 'grid flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400',
+  variants: { open: { true: 'size-[26px]', false: 'size-[30px]' } },
 });
 /** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
 const toolClass = tv({
@@ -237,7 +245,7 @@ export function CommentField({
         aria-label="Save comment"
         disabled={!text.trim()}
         onClick={onSubmit}
-        className="grid size-[26px] flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400"
+        className={sendClass({ open })}
       >
         <ArrowUp size={14} strokeWidth={2.5} />
       </button>
