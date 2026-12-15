@@ -18,7 +18,7 @@ const fieldClass = tv({
   variants: {
     open: {
       true: 'relative flex-col rounded-2xl border-[#2563eb] bg-white',
-      false: 'items-end gap-1.5 rounded-[18px] py-[5px] pr-[5px] pl-3.5',
+      false: 'items-end gap-1.5 rounded-[18px] py-[7px] pr-[7px] pl-3.5',
     },
     inCard: { true: '', false: 'shadow-lg' },
   },
@@ -33,8 +33,8 @@ const textRowClass = tv({
   variants: { media: { true: 'pb-2', false: 'pb-4' } },
 });
 /**
- * The send button. Larger in the one-line field: the field is then as tall as the text's place in
- * the card, so the text stays put when the first letter opens it.
+ * The send button. Larger in the one-line field: with 7px around it and the text centered beside
+ * it, the text starts 12px from the top, as in the card (pt-3): the first letter doesn't move it.
  */
 const sendClass = tv({
   base: 'grid flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400',
@@ -346,7 +346,7 @@ export function CommentField({
           <>
             {/* Only moved, never stretched, while the field shrinks back from the card (as the
                 card's text row): without it, the one-line text grows and shrinks with the box. */}
-            <div className="my-[3px] flex min-w-0 flex-1">{textarea}</div>
+            <div className="my-[5px] flex min-w-0 flex-1">{textarea}</div>
             {sendButton}
           </>
         )}
