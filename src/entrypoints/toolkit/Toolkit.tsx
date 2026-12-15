@@ -86,7 +86,7 @@ const SCREEN_NAME: Record<string, string> = {
   Mobile: 'Phone',
 };
 /** From the page: where the list opens, and how wide the bar may be. */
-type Layout = { up: boolean; avail?: number };
+type Layout = { up: boolean; avail?: number; room?: number };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
 
@@ -96,13 +96,13 @@ const frameClass = tv({
   base: 'flex h-dvh w-full justify-center',
   variants: { up: { true: 'items-end', false: 'items-start' } },
 });
-/** Around the bar: room for its shadow; open, room for the tooltips on the list's side. */
+/** Around the bar: room for its shadow; `tips`, room for the tooltips on the list's side. */
 const boxClass = tv({
   base: 'flex w-max flex-col items-center gap-1 px-2 py-4',
-  variants: { open: { true: '', false: '' }, up: { true: '', false: '' } },
+  variants: { tips: { true: '', false: '' }, up: { true: '', false: '' } },
   compoundVariants: [
-    { open: true, up: true, class: 'pt-16' },
-    { open: true, up: false, class: 'pb-16' },
+    { tips: true, up: true, class: 'pt-16' },
+    { tips: true, up: false, class: 'pb-16' },
   ],
 });
 /** The box recording's dot, in its black chip. */
@@ -236,7 +236,11 @@ export function Toolkit() {
   const gripShown = hover || !open || dragging || !!rec || focused;
   // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
   // Opened by the bar itself, not by the frame's transparent margin around it…
-  const { hoverProps: barHover } = useHover({ onHoverStart: () => setHover(true) });
+  const [onBar, setOnBar] = useState(false);
+  const { hoverProps: barHover } = useHover({
+    onHoverStart: () => setHover(true),
+    onHoverChange: setOnBar,
+  });
   // …kept open while the pointer is anywhere in the frame (the list, the tooltips' room), and a
   // moment after it left, so a pointer passing over an edge doesn't make it flicker.
   const { hoverProps: frameHover } = useHover({
@@ -605,7 +609,10 @@ export function Toolkit() {
       >
         <ListBox
           aria-label="The session's comments"
-          className="max-h-72 overflow-y-auto"
+          className="overflow-y-auto"
+          // 18rem at most, and never past the window's edge (the bar's padding and the list's frame
+          // take ~48px of the room).
+          style={{ maxHeight: layout.room ? `min(18rem, ${layout.room - 48}px)` : '18rem' }}
           onAction={(id) => {
             setListOpen(false);
             const open = () => reveal(String(id));
@@ -644,9 +651,11 @@ export function Toolkit() {
     <div className={frameClass({ up: layout.up })}>
       <div
         ref={box}
-        // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
-        // the side where the window has room (the list's side): the tooltip, its gap and its shadow.
-        className={boxClass({ open, up: layout.up })}
+        // Room around the bar for its shadow, inside the frame; room for the tooltips on the list's
+        // side (the tooltip, its gap and its shadow) only while the pointer is on the bar or the
+        // keyboard in it, where tooltips show: elsewhere that strip would take the page's clicks
+        // and keep the bar open (MAS-248).
+        className={boxClass({ tips: open && (onBar || focused), up: layout.up })}
         style={{ maxWidth: layout.avail }}
         {...frameHover}
         onKeyDown={(e) => {

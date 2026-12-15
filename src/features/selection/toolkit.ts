@@ -86,9 +86,12 @@ export function createToolkit() {
     });
     // Its list opens above the bar in the lower half of the window, below it in the upper half.
     // On a phone-size page the bar wraps: it may be as wide as the window.
+    const up = top + size.barTop > h / 2;
     const layout = {
-      up: top + size.barTop > h / 2,
+      up,
       avail: w,
+      // The window's room on the list's side of the bar: the list stays inside it (MAS-248).
+      room: Math.round(up ? top + size.barTop : h - top - size.barTop - size.barHeight),
     };
     if (JSON.stringify(layout) !== told) {
       told = JSON.stringify(layout);
