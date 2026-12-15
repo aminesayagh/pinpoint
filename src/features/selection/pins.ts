@@ -48,7 +48,7 @@ export function createPins() {
                border: 2px solid white; border-radius: 50%; background: #2563eb; color: white;
                font: 600 15px/${SIZE - 4}px system-ui, sans-serif; font-variant-numeric: tabular-nums;
                box-shadow: 0 2px 6px rgb(15 23 42 / 0.3); cursor: pointer; }
-      /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
+      /* Pinpoint's blue (black in dark mode); the open one a shade darker, with a ring. */
       button[aria-expanded='true'] { background: #1d4ed8; outline: 3px solid rgb(37 99 235 / 0.35); }
       /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
       .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
