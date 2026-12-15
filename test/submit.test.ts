@@ -4,14 +4,25 @@ import { test } from 'node:test';
 import * as db from '../src/lib/db.ts';
 import { ensureParent, sendBatch, sendTrail } from '../src/features/linear/submit.ts';
 
-/** A fake Linear: answers by operation; `create` decides what issueCreate does per call. */
-function fakeLinear(create: (n: number) => Response | Error) {
+/**
+ * A fake Linear: answers by operation; `create` decides what issueCreate does per call. `attach`:
+ * whether attachmentCreate succeeds; `onUpload`: runs while a file is being uploaded.
+ */
+function fakeLinear(
+  create: (n: number) => Response | Error,
+  { attach = true, onUpload }: { attach?: boolean; onUpload?: () => Promise<unknown> } = {},
+) {
   const calls: { url: string; body?: string }[] = [];
   let creates = 0;
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const body = typeof init?.body === 'string' ? init.body : undefined;
     calls.push({ url, body });
-    if (url.startsWith('https://storage.test/')) return new Response(null, { status: 200 });
+    if (url.startsWith('https://storage.test/')) {
+      await onUpload?.();
+      return new Response(null, { status: 200 });
+    }
+    if (body?.includes('attachmentCreate'))
+      return Response.json({ data: { attachmentCreate: { success: attach } } });
     if (body?.includes('fileUpload')) {
       return Response.json({
         data: {
@@ -252,6 +263,31 @@ test('the trail goes to the parent issue as a Recorder file, then is forgotten',
   const attach = linear.calls.find((c) => c.body?.includes('attachmentCreate'));
   assert.match(attach!.body!, /"issueId":"parent-1"/);
   assert.deepEqual(await db.listInteractions(s.id), []);
+});
+
+test('a refused attachment keeps the trail for the next try', async () => {
+  const s = await db.createSession({ name: 'Trail refused' });
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  const before = (await db.listInteractions(s.id)).length;
+  const linear = fakeLinear(ok, { attach: false });
+  await assert.rejects(sendTrail('key', s, 'parent-1', linear.fetchImpl));
+  assert.equal((await db.listInteractions(s.id)).length, before, 'nothing forgotten');
+});
+
+test('steps recorded while the trail uploads stay for the next send', async () => {
+  const s = await db.createSession({ name: 'Trail meanwhile' });
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  const late = { type: 'change', selectors: [['#q']], value: 'late' };
+  const linear = fakeLinear(ok, { onUpload: () => db.addInteraction(page, late) });
+  await sendTrail('key', s, 'parent-1', linear.fetchImpl);
+  assert.deepEqual(
+    (await db.listInteractions(s.id)).map((i) => (i.step as { type: string }).type),
+    ['setViewport', 'navigate', 'change'],
+    'only the step added during the upload is left, still starting where the reviewer was',
+  );
+  assert.deepEqual((await db.listInteractions(s.id)).at(-1)?.step, late);
 });
 
 test('a review without a board issue gets its parent created first, once', async () => {

@@ -719,6 +719,28 @@ export async function deleteInteractions(sessionId: string) {
   await tx.done;
 }
 
+type Interaction = Awaited<ReturnType<typeof listInteractions>>[number];
+
+/**
+ * Forgets the steps sent. Steps recorded meanwhile stay, and get the last sent viewport and page
+ * back in front of them: a trail always starts where the reviewer was, or it can't be replayed.
+ */
+export async function forgetSentInteractions(sessionId: string, sent: Interaction[]) {
+  const tx = (await db()).transaction('session_interactions', 'readwrite');
+  for (const i of sent) await tx.store.delete(i.id);
+  const first = (await tx.store.index('session_id').getAll(sessionId)).sort(byCreated)[0];
+  const type = (i?: Interaction) => (i?.step as { type?: string } | undefined)?.type;
+  if (first && type(first) !== 'setViewport') {
+    const start = [sent.findLast((i) => type(i) === 'setViewport')];
+    if (type(first) !== 'navigate') start.push(sent.findLast((i) => type(i) === 'navigate'));
+    // Just before the first step left, in order.
+    const at = Date.parse(first.created_at) - start.length;
+    for (const [n, i] of start.entries())
+      if (i) await tx.store.put({ ...i, created_at: new Date(at + n).toISOString() });
+  }
+  await tx.done;
+}
+
 /** Console entries kept per session; past it, only errors, up to twice as many in all. */
 export const MAX_LOGS = 2000;
 const MAX_LOG_TEXT = 2000;
