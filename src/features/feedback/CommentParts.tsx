@@ -6,6 +6,7 @@ import { Hint } from '@/components/IconButton';
 import { MediaViewer } from '@/components/MediaViewer';
 import { Avatar } from '@/components/Avatar';
 import { Play } from 'lucide-react';
+import { cn } from '@heroui/react';
 import { useEffect, useMemo, useState } from 'react';
 import { CommentField } from './CommentField';
 import { PastedImages, useImageInput } from './PastedImages';
@@ -155,7 +156,7 @@ export function SavedImages({
   const files = useMemo(() => (video || !shot ? images : [shot, ...images]), [video, shot, images]);
   if (!files.length && !video) return null;
   return (
-    <div className={`flex gap-1.5 ${className}`}>
+    <div className={cn('flex gap-1.5', className)}>
       {video && <VideoThumb video={video} poster={shot} onViewer={onViewer} />}
       {!!files.length && <PastedImages images={files} onViewer={onViewer} />}
     </div>
@@ -191,7 +192,7 @@ function VideoThumb({
         <button
           type="button"
           aria-label="Play the recording full screen"
-          className={`relative grid flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black size-12`}
+          className="relative grid size-12 flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black"
           onClick={() => {
             onViewer?.(true); // a frame takes the whole window while it plays
             setOpen(true);

@@ -10,6 +10,33 @@ import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { EmojiPicker } from 'frimousse';
 import { AnimatePresence, motion } from 'motion/react';
+import { tv } from '@heroui/react';
+
+/** The field: one line, or open into a card; inside the comment card, flat with no shadow. */
+const fieldClass = tv({
+  base: 'flex min-w-0 border-[1.5px]',
+  variants: {
+    open: {
+      true: 'relative flex-col rounded-2xl border-[#2563eb] bg-white',
+      false: 'items-end gap-1.5 rounded-[18px] py-[5px] pr-[5px] pl-3.5',
+    },
+    inCard: { true: '', false: 'shadow-lg' },
+  },
+  compoundVariants: [
+    { open: false, inCard: true, class: 'border-slate-200 bg-slate-100' },
+    { open: false, inCard: false, class: 'border-[#2563eb] bg-white' },
+  ],
+});
+/** The open card's text: less room under it when media follow. */
+const textRowClass = tv({
+  base: 'flex px-3.5 pt-3',
+  variants: { media: { true: 'pb-2', false: 'pb-4' } },
+});
+/** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
+const toolClass = tv({
+  base: 'grid size-7 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100',
+  variants: { active: { true: 'bg-slate-100', false: '' } },
+});
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { highlightMentions, useMentions, useTeamMembers } from '@/features/linear/useMentions';
 import { emoticonAt } from './emoticons';
@@ -121,7 +148,6 @@ export function CommentField({
     setWasMentioning(mentioning);
     if (mentioning) setEmoji(false);
   }
-  const shadow = inCard ? '' : 'shadow-lg';
 
   // Opening into the card, or back to one line once emptied, draws the text field anew: keep the
   // focus and the caret at the end. Not on the first drawing: an empty field keeps its place.
@@ -232,18 +258,14 @@ export function CommentField({
       <motion.div
         layout
         transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-        className={
-          open
-            ? `relative flex min-w-0 flex-col rounded-2xl border-[1.5px] border-[#2563eb] bg-white ${shadow}`
-            : `flex min-w-0 items-end gap-1.5 rounded-[18px] border-[1.5px] ${inCard ? 'border-slate-200 bg-slate-100' : `border-[#2563eb] bg-white ${shadow}`} py-[5px] pr-[5px] pl-3.5`
-        }
+        className={fieldClass({ open, inCard })}
         style={{ borderRadius: open ? 16 : 18 }}
       >
         {open ? (
           <>
             <motion.div
               layout="position"
-              className={`flex px-3.5 pt-3 ${images?.images.length || images?.dragging ? 'pb-2' : 'pb-4'}`}
+              className={textRowClass({ media: !!(images?.images.length || images?.dragging) })}
             >
               {textarea}
             </motion.div>
@@ -456,7 +478,7 @@ function Tool({
         // Keep the focus (and the caret) in the text.
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPress}
-        className={`grid size-7 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 ${active ? 'bg-slate-100' : ''}`}
+        className={toolClass({ active: !!active })}
       >
         {children}
       </button>

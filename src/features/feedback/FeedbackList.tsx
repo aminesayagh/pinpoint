@@ -2,7 +2,7 @@ import { Check, ChevronDown, GripVertical, ListFilter } from 'lucide-react';
 import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
-import { Card, Checkbox, Dropdown, Header, Label, Separator } from '@heroui/react';
+import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { getUser, renumberComments, type CommentView, type User } from '@/lib/db';
 import { usePins, type PageTab } from './usePins';
@@ -313,7 +313,7 @@ function Row({
         transition={RESIZE}
         // In style, so Motion keeps the corners round while the height changes.
         style={{ borderRadius: 8 }}
-        className={`p-2 ${open ? '' : 'hover:bg-default/40'}`}
+        className={rowCardClass({ open: !!open })}
       >
         {/* Only moved, never stretched, while the card changes height. */}
         <motion.div layout="position" transition={RESIZE} className="flex flex-col gap-0.5">
@@ -332,7 +332,7 @@ function Row({
                 {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
                 <span className="grid w-8 flex-none place-items-center">
                   {box || (
-                    <span className={movable ? 'group-hover/row:hidden' : ''}>
+                    <span className={leadClass({ movable })}>
                       <Lead comment={c} />
                     </span>
                   )}
@@ -374,7 +374,7 @@ function Row({
               <button
                 type="button"
                 tabIndex={-1}
-                className={`cursor-pointer truncate pl-[72px] text-left ${draft ? '' : 'text-muted'}`}
+                className={titleClass({ draft })}
                 onClick={() => setOpen('view')}
               >
                 {title}
@@ -445,8 +445,23 @@ function RowCheck({
 const MotionCard = motion.create(Card);
 const RESIZE = { duration: 0.18, ease: [0.2, 0.8, 0.2, 1] as const };
 
+/** A row's card: shaded on hover while closed. */
+const rowCardClass = tv({
+  base: 'p-2',
+  variants: { open: { true: '', false: 'hover:bg-default/40' } },
+});
+/** The pin's number: a draft's gives way to the reorder handle on hover. */
+const leadClass = tv({ variants: { movable: { true: 'group-hover/row:hidden', false: '' } } });
+/** A row's title: muted once sent. */
+const titleClass = tv({
+  base: 'cursor-pointer truncate pl-[72px] text-left',
+  variants: { draft: { true: '', false: 'text-muted' } },
+});
+const tagClass = tv({
+  base: 'rounded bg-default/40 px-1.5 py-0.5',
+  variants: { warning: { true: 'text-warning', false: '' } },
+});
+
 const Tag = ({ children, warning }: { children: string; warning?: boolean }) => (
-  <span className={`rounded bg-default/40 px-1.5 py-0.5 ${warning ? 'text-warning' : ''}`}>
-    {children}
-  </span>
+  <span className={tagClass({ warning: !!warning })}>{children}</span>
 );

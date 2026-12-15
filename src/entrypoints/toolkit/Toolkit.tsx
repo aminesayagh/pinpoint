@@ -25,6 +25,7 @@ import {
   Header,
   ToggleButtonGroup,
   Toolbar,
+  tv,
   type Tooltip,
 } from '@heroui/react';
 import { Hint } from '@/components/IconButton';
@@ -88,6 +89,29 @@ type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 /** One motion for every change of the bar: quick, no bounce. */
 const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
+
+// The bar's classes that change with its state.
+/** The whole frame: the bar on the side it is anchored to. */
+const frameClass = tv({
+  base: 'flex h-dvh w-full justify-center',
+  variants: { up: { true: 'items-end', false: 'items-start' } },
+});
+/** Around the bar: room for its shadow; open, room for the tooltips on the list's side. */
+const boxClass = tv({
+  base: 'flex w-max flex-col items-center gap-1 px-2 py-4',
+  variants: { open: { true: '', false: '' }, up: { true: '', false: '' } },
+  compoundVariants: [
+    { open: true, up: true, class: 'pt-16' },
+    { open: true, up: false, class: 'pb-16' },
+  ],
+});
+/** The box recording's dot, in its black chip. */
+const recDotClass = tv({
+  base: 'size-2 rounded-full bg-current',
+  variants: { paused: { true: 'opacity-40', false: 'animate-pulse' } },
+});
+/** The comments' chevron: toward the list. */
+const chevronClass = tv({ variants: { up: { true: 'rotate-180', false: '' } } });
 type Tab = { id: number; windowId: number };
 
 /**
@@ -528,7 +552,7 @@ export function Toolkit() {
       >
         <MessageSquare size={16} />
         <span className="tabular-nums">{comments.length}</span>
-        <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+        <ChevronDown size={14} className={chevronClass({ up: layout.up })} />
       </Tool>
     </span>
   );
@@ -636,12 +660,12 @@ export function Toolkit() {
     // The whole frame. The bar keeps its place in it, centered and on the side it is anchored to
     // (the window's edge it is nearer): the frame keeps its larger size while the bar shrinks, and
     // grows after the bar does, so a box at the frame's corner would jump.
-    <div className={`flex h-dvh w-full justify-center ${layout.up ? 'items-end' : 'items-start'}`}>
+    <div className={frameClass({ up: layout.up })}>
       <div
         ref={box}
         // Room around the bar for its shadow, inside the frame; while open, room for the tooltips on
         // the side where the window has room (the list's side): the tooltip, its gap and its shadow.
-        className={`flex w-max flex-col items-center gap-1 px-2 py-4 ${open ? (layout.up ? 'pt-16' : 'pb-16') : ''}`}
+        className={boxClass({ open, up: layout.up })}
         style={{ maxWidth: layout.avail }}
         {...frameHover}
         onKeyDown={(e) => {
@@ -673,23 +697,38 @@ export function Toolkit() {
           className="border border-default bg-surface"
           style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
-          <div {...barHover} className={`flex items-center ${gripShown ? 'pl-1' : ''}`}>
+          <div {...barHover} className="flex items-center">
             {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. Outside
                   the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
-                  they move the bar. The bar's layout animation draws it coming and going. */}
-            {gripShown && (
-              <Hint label="Move the toolkit" plain placement={tip}>
-                <button
-                  type="button"
-                  aria-label="Move the toolkit"
-                  className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
-                  {...pointer}
-                  onKeyDown={moveProps.onKeyDown}
+                  they move the bar. It fades in and out with Motion, and the bar's layout animation
+                  carries the change of width. */}
+            {/* popLayout: a leaving grip steps out of the row at once, so the bar shrinks while it
+                fades. */}
+            <AnimatePresence initial={false} mode="popLayout">
+              {gripShown && (
+                <motion.span
+                  key="grip"
+                  layout="position"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={SPRING}
+                  className="flex pl-1"
                 >
-                  <GripVertical size={16} />
-                </button>
-              </Hint>
-            )}
+                  <Hint label="Move the toolkit" plain placement={tip}>
+                    <button
+                      type="button"
+                      aria-label="Move the toolkit"
+                      className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
+                      {...pointer}
+                      onKeyDown={moveProps.onKeyDown}
+                    >
+                      <GripVertical size={16} />
+                    </button>
+                  </Hint>
+                </motion.span>
+              )}
+            </AnimatePresence>
             <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
               {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
               {rec && (
@@ -703,10 +742,7 @@ export function Toolkit() {
                 >
                   {/* The box's own time, in a black chip: not the session's. */}
                   <span className="flex h-7 items-center gap-1.5 rounded-lg bg-foreground px-2 text-sm text-background tabular-nums">
-                    <span
-                      aria-hidden
-                      className={`size-2 rounded-full bg-current ${rec.paused ? 'opacity-40' : 'animate-pulse'}`}
-                    />
+                    <span aria-hidden className={recDotClass({ paused: rec.paused })} />
                     <span aria-label="Recording time">{recTime}</span>
                   </span>
                   <Hint label={rec.paused ? 'Resume recording' : 'Pause recording'} placement={tip}>

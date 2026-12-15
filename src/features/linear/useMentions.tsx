@@ -1,4 +1,5 @@
 import { Avatar } from '@/components/Avatar';
+import { tv } from '@heroui/react';
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/lib/useConfiguration';
@@ -6,6 +7,12 @@ import { useLive } from '@/lib/useLive';
 import { getMembers } from './api';
 import { validToken } from './oauth';
 import { insertMention, matching, mentionAt, type Member } from './mentions';
+
+/** A member in the mention list: shaded when chosen by the arrows or the pointer. */
+const optionClass = tv({
+  base: 'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5',
+  variants: { active: { true: 'bg-default/60', false: '' } },
+});
 
 /**
  * The text with each "@username" of a team member in blue (the others stay plain): what the
@@ -134,7 +141,7 @@ export function useMentions(
             id={`${id}-${i}`}
             role="option"
             aria-selected={i === active}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 ${i === active ? 'bg-default/60' : ''}`}
+            className={optionClass({ active: i === active })}
             // Keep the focus in the text box.
             onMouseDown={(e) => e.preventDefault()}
             onMouseEnter={() => setIndex(i)}
