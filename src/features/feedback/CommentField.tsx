@@ -29,7 +29,7 @@ const fieldClass = tv({
 });
 /** The open card's text: less room under it when media follow. */
 const textRowClass = tv({
-  base: 'flex px-3.5 pt-3',
+  base: 'flex px-3.5 pt-2',
   variants: { media: { true: 'pb-2', false: 'pb-4' } },
 });
 /** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
