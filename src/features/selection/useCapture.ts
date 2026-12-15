@@ -280,9 +280,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         // 1. The raw screenshot, while nothing of Pinpoint is on the page. A tab shown at another
         // screen size (MAS-237) is taken as Chrome draws it for the page.
         const emulated = await toBackground('viewShot', tab.id).catch(() => undefined);
-        const dataUrl =
-          emulated ??
-          (await browser.tabs.captureVisibleTab(windowId, { format: 'png' }).catch(failed));
+        const dataUrl = emulated ?? (await shootReviewedTab(tab.id, windowId).catch(failed));
         // MAS-239: the box is recorded first; Save opens the comment box (the screenshot, taken
         // before, is the comment's thumbnail).
         if (mode.current === 'record') {
@@ -303,6 +301,20 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         await compose(dataUrl, m.rect, m.context, failed);
       })();
     };
+
+    /**
+     * Chrome only captures the tab shown in the window: if the reviewer switched tabs since the
+     * click, that is another page. Checked before and after, as the switch can come during.
+     */
+    async function shootReviewedTab(tabId: number, windowId: number) {
+      const shown = async () =>
+        (await browser.tabs.query({ active: true, windowId }))[0]?.id === tabId;
+      const wrong = new Error('another tab was shown');
+      if (!(await shown())) throw wrong;
+      const shot = await browser.tabs.captureVisibleTab(windowId, { format: 'png' });
+      if (!(await shown())) throw wrong;
+      return shot;
+    }
 
     function recCommand(cmd: RecCmd) {
       const r = rec.current;
