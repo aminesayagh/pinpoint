@@ -9,8 +9,7 @@ import { fromPage, toPage } from '@/lib/framePort';
 import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { EmojiPicker } from 'frimousse';
-import { motion } from 'motion/react';
-import { Show } from '@/components/Show';
+import { Keep, Resize, Show } from '@/components/Show';
 import { tv } from '@heroui/react';
 
 /** The field: one line, or open into a card; inside the comment card, flat with no shadow. */
@@ -247,36 +246,26 @@ export function CommentField({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm" {...images?.drop}>
-      {/* The one-line field opens into the card: Motion carries the change of size. */}
-      <motion.div
-        layout
-        transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-        className={fieldClass({ open, inCard })}
-        style={{ borderRadius: open ? 16 : 18 }}
-      >
+      {/* The one-line field opens into the card, and back: Resize carries the change of size,
+          and everything inside is a Keep, moved and never stretched. */}
+      <Resize className={fieldClass({ open, inCard })} style={{ borderRadius: open ? 16 : 18 }}>
         {open ? (
           <>
-            <motion.div
-              layout="position"
+            <Keep
               className={textRowClass({ media: !!(images?.images.length || images?.dragging) })}
             >
               {textarea}
-            </motion.div>
+            </Keep>
             {/* Media after the text (MAS-240), at the bottom of the field, right on its bar. */}
-            <Show when={!!images?.images.length} className="px-3.5 pb-2">
+            <Show when={!!images?.images.length} layout="position" className="px-3.5 pb-2">
               {images && (
                 <PastedImages images={images.images} onRemove={images.remove} onViewer={onViewer} />
               )}
             </Show>
-            <Show when={images?.dragging} className="px-3.5 pb-2">
+            <Show when={images?.dragging} layout="position" className="px-3.5 pb-2">
               <DropArea />
             </Show>
-            <motion.div
-              className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.18, delay: 0.05 }}
-            >
+            <Keep fadeIn className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5">
               <Tool label="Emoji" active={emoji} onPress={() => setEmoji(!emoji)}>
                 <Smile size={16} />
               </Tool>
@@ -318,7 +307,7 @@ export function CommentField({
               ) : (
                 <span className="ml-auto">{sendButton}</span>
               )}
-            </motion.div>
+            </Keep>
             <Show
               when={mentions.list && !emoji}
               data-slot={FLOATING}
@@ -351,15 +340,13 @@ export function CommentField({
           <>
             {/* Only moved, never stretched, while the field shrinks back from the card (as the
                 card's text row): without it, the one-line text grows and shrinks with the box. */}
-            <motion.div layout="position" className="my-[3px] flex min-w-0 flex-1">
-              {textarea}
-            </motion.div>
-            <motion.span layout="position" className="flex">
+            <Keep className="my-[3px] flex min-w-0 flex-1">{textarea}</Keep>
+            <Keep as="span" className="flex">
               {sendButton}
-            </motion.span>
+            </Keep>
           </>
         )}
-      </motion.div>
+      </Resize>
       {images && (
         <input
           ref={picker}

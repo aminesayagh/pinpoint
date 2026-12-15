@@ -2,7 +2,7 @@ import { Check, ChevronDown, GripVertical, ListFilter } from 'lucide-react';
 import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
-import { Show, Variant } from '@/components/Show';
+import { Keep, Resize, Show, Variant } from '@/components/Show';
 import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { getUser, renumberComments, type CommentView, type User } from '@/lib/db';
@@ -323,15 +323,14 @@ function Row({
       onDragEnd={onDropped}
       className="group/row list-none"
     >
-      <MotionCard
-        layout
-        transition={RESIZE}
+      <Resize
+        as={MotionCard}
         // In style, so Motion keeps the corners round while the height changes.
         style={{ borderRadius: 8 }}
         className={rowCardClass({ open: !!open })}
       >
         {/* Only moved, never stretched, while the card changes height. */}
-        <motion.div layout="position" transition={RESIZE}>
+        <Keep>
           {/* Closed, opened, or opened to edit: each fades into the other. */}
           <Variant
             value={open ?? 'closed'}
@@ -412,8 +411,8 @@ function Row({
               ),
             }}
           />
-        </motion.div>
-      </MotionCard>
+        </Keep>
+      </Resize>
     </Reorder.Item>
   );
 }
@@ -456,7 +455,6 @@ function RowCheck({
 
 /** HeroUI's card, as a Motion element: it animates its height when a row opens or closes. */
 const MotionCard = motion.create(Card);
-const RESIZE = { duration: 0.18, ease: [0.2, 0.8, 0.2, 1] as const };
 
 /** A row's card: shaded on hover while closed. */
 const rowCardClass = tv({

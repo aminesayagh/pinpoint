@@ -8,12 +8,11 @@ import { toPage } from '@/lib/framePort';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Ellipsis, Split, X } from 'lucide-react';
-import { motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
-import { For, Show, Variant } from '@/components/Show';
+import { For, Keep, Resize, Show, Variant } from '@/components/Show';
 import { Editor, Reply, SavedImages } from '@/features/feedback/CommentParts';
 import {
   addComment,
@@ -98,22 +97,22 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
 
   const c = comment.value;
   const card = (children: ReactNode) => (
-    <motion.div
-      layout
-      transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+    // Its size follows what it shows (editing, a new answer): Resize draws the change, and
+    // everything inside is a Keep, never stretched.
+    <Resize
       role="dialog"
       aria-label="Comment"
       className="flex flex-col gap-2.5 rounded-2xl border border-default bg-surface px-3.5 pt-2.5 pb-3.5 text-sm shadow-lg"
       style={{ marginBottom: menuOpen ? 96 : 0, borderRadius: 16 }}
     >
-      <div className="flex items-center justify-between">
+      <Keep className="flex items-center justify-between">
         <h1 className="text-[15px] font-medium">Comment</h1>
         <IconButton label="Close" onPress={() => toPage('close')}>
           <X size={16} />
         </IconButton>
-      </div>
-      <div className="flex flex-col gap-2.5">{children}</div>
-    </motion.div>
+      </Keep>
+      <Keep className="flex flex-col gap-2.5">{children}</Keep>
+    </Resize>
   );
   const errorLine = (
     <Show when={error} as="p" role="alert" className="text-xs text-danger">

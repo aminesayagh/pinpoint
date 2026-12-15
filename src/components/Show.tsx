@@ -1,22 +1,40 @@
-// What appears, disappears or changes with a state, with one animation for the whole extension:
-// Show (one condition), Switch and Match (if, else if, else), Variant (one view per value), For (a
-// list whose items come and go). Ported from Intervio's ui-kit (services/ui-kit/views/Show.tsx),
-// For added; on Pinpoint's own fade, so Motion's settings live here and nowhere else.
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+// The extension's two kinds of animation, each set once here, so Motion's settings live nowhere
+// else:
+// - what appears, disappears or changes with a state fades: Show (one condition), Switch and
+//   Match (if, else if, else), Variant (one view per value), For (a list whose items come and go).
+//   Ported from Intervio's ui-kit (services/ui-kit/views/Show.tsx); For added.
+// - what changes size grows or shrinks: Resize (the box), Keep (what is inside it, moved and
+//   never stretched).
+import { AnimatePresence, motion, useReducedMotion, type MotionStyle } from 'motion/react';
 import {
   Children,
   isValidElement,
+  type ComponentType,
   type HTMLAttributes,
   type ReactElement,
   type ReactNode,
+  type Ref,
 } from 'react';
+
+const EASE = [0.2, 0.8, 0.2, 1] as const;
+/** How sizes change: the same timing everywhere. */
+export const resize = { duration: 0.18, ease: EASE };
 
 /** How things come in and go: a short fade and rise, the same everywhere. */
 export const appear = {
   initial: { opacity: 0, y: -4, scale: 0.98 },
   animate: { opacity: 1, y: 0, scale: 1 },
   exit: { opacity: 0, y: -4, scale: 0.98 },
-  transition: { duration: 0.16, ease: [0.2, 0.8, 0.2, 1] as const },
+  // Moved by a layout animation (the `layout` prop): with the sizes' timing.
+  transition: { duration: 0.16, ease: EASE, layout: resize },
+};
+
+/** A panel that unfolds from what opened it (a list under a bar): its height grows from 0. */
+const unfold = {
+  initial: { opacity: 0, height: 0 },
+  animate: { opacity: 1, height: 'auto' },
+  exit: { opacity: 0, height: 0 },
+  transition: resize,
 };
 
 /** The value once it made the content show: never empty, false, 0 or ''. */
@@ -28,6 +46,7 @@ type Content<W> = ReactNode | ((value: Truthy<W>) => ReactNode);
 /** Motion's own handlers, typed differently from the DOM's: not passed through. */
 type MotionClash =
   | 'children'
+  | 'style'
   | 'onDrag'
   | 'onDragStart'
   | 'onDragEnd'
@@ -35,22 +54,7 @@ type MotionClash =
   | 'onAnimationEnd'
   | 'onAnimationIteration';
 
-type Box = Omit<HTMLAttributes<HTMLElement>, MotionClash> & {
-  /** The element around the content: a span inside a line of text, a div otherwise. */
-  as?: 'div' | 'span' | 'p' | 'footer' | 'li';
-  /** Motion's layout animation, for content in a box that changes size ("position": moved only). */
-  layout?: boolean | 'position';
-  /**
-   * The leaving content steps out of the layout at once, so what is around it moves while it
-   * fades (in a bar that shrinks, a list). Otherwise it fades out before the next comes in.
-   */
-  pop?: boolean;
-};
-
-const render = <W,>(content: Content<W>, value: W) =>
-  typeof content === 'function' ? content(value as Truthy<W>) : content;
-
-const ELEMENT = {
+const TAGS = {
   div: motion.div,
   span: motion.span,
   p: motion.p,
@@ -58,21 +62,43 @@ const ELEMENT = {
   li: motion.li,
 };
 
-/**
- * Fades content in and out when it appears or changes, instead of a jump; no movement and no
- * delay when the reviewer asked their system to reduce motion.
- */
-/** The fade's Motion props; no movement and no delay when the system asks for less motion. */
-function useFade() {
+type Box = Omit<HTMLAttributes<HTMLElement>, MotionClash> & {
+  /**
+   * The element around the content: a tag (a span inside a line of text), or a component made
+   * animatable once, at module level: `const MotionCard = motion.create(Card)`.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any component Motion made
+  as?: keyof typeof TAGS | ComponentType<any>;
+  ref?: Ref<HTMLDivElement>;
+  /** Radius and shadow belong here, where Motion keeps them from stretching while it resizes. */
+  style?: MotionStyle;
+  /** Motion's layout animation, for content in a box that changes size ("position": moved only). */
+  layout?: boolean | 'position';
+  onLayoutAnimationStart?: () => void;
+  onLayoutAnimationComplete?: () => void;
+  /**
+   * The leaving content steps out of the layout at once, so what is around it moves while it
+   * fades (in a bar that shrinks, a list). Otherwise it fades out before the next comes in.
+   */
+  pop?: boolean;
+  /** Unfolds instead of fading in place: for a panel that grows out of what opened it. */
+  grow?: boolean;
+};
+
+const render = <W,>(content: Content<W>, value: W) =>
+  typeof content === 'function' ? content(value as Truthy<W>) : content;
+
+/** The Motion props for coming and going; no movement and no delay for reduced motion. */
+function useFade(grow?: boolean) {
   const reduce = useReducedMotion();
-  return reduce
-    ? {
-        initial: { opacity: 0 },
-        animate: { opacity: 1 },
-        exit: { opacity: 0 },
-        transition: { duration: 0 },
-      }
-    : appear;
+  if (reduce)
+    return {
+      initial: { opacity: 0 },
+      animate: { opacity: 1 },
+      exit: { opacity: 0 },
+      transition: { duration: 0 },
+    };
+  return grow ? unfold : appear;
 }
 
 function Appear({
@@ -80,10 +106,11 @@ function Appear({
   children,
   as = 'div',
   pop,
+  grow,
   ...box
 }: Box & { viewKey: string | number | null; children: ReactNode }) {
-  const fade = useFade();
-  const Element = ELEMENT[as];
+  const fade = useFade(grow);
+  const Element = (typeof as === 'string' ? TAGS[as] : as) as typeof motion.div;
   return (
     <AnimatePresence initial={false} mode={pop ? 'popLayout' : 'wait'}>
       {viewKey !== null && (
@@ -106,13 +133,13 @@ export function For<T>({
   children,
   as = 'div',
   ...box
-}: Omit<Box, 'pop'> & {
+}: Omit<Box, 'pop' | 'grow'> & {
   each: readonly T[];
   by: (item: T) => string | number;
   children: (item: T) => ReactNode;
 }) {
   const fade = useFade();
-  const Element = ELEMENT[as];
+  const Element = (typeof as === 'string' ? TAGS[as] : as) as typeof motion.div;
   // popLayout: a leaving item steps out at once, so the others close the gap while it fades.
   return (
     <AnimatePresence initial={false} mode="popLayout">
@@ -200,5 +227,44 @@ export function Variant<K extends string>({
     <Appear viewKey={shownId(content, view ? value : '\0fallback')} {...box}>
       {content}
     </Appear>
+  );
+}
+
+/**
+ * A box whose size changes (a field opening into a card, a row opening, the toolkit's bar): it
+ * takes its new size at once and Motion draws the change from the old one, with the sizes'
+ * timing. What is inside goes in Keep, or it is stretched along with the box.
+ */
+export function Resize({ as = 'div', children, ...box }: Box & { children?: ReactNode }) {
+  const reduce = useReducedMotion();
+  const Element = (typeof as === 'string' ? TAGS[as] : as) as typeof motion.div;
+  return (
+    <Element layout transition={reduce ? { duration: 0 } : resize} {...box}>
+      {children}
+    </Element>
+  );
+}
+
+/**
+ * Inside a Resize: moved to its new place while the box changes size, never stretched.
+ * `fadeIn`: it fades in when it first shows, while the box grows to make room for it.
+ */
+export function Keep({
+  as = 'div',
+  fadeIn,
+  children,
+  ...box
+}: Box & { fadeIn?: boolean; children?: ReactNode }) {
+  const reduce = useReducedMotion();
+  const Element = (typeof as === 'string' ? TAGS[as] : as) as typeof motion.div;
+  return (
+    <Element
+      layout="position"
+      transition={reduce ? { duration: 0 } : resize}
+      {...(fadeIn && !reduce && { initial: { opacity: 0 }, animate: { opacity: 1 } })}
+      {...box}
+    >
+      {children}
+    </Element>
   );
 }

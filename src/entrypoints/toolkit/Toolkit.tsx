@@ -15,7 +15,7 @@ import {
   Tablet,
   Video,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+
 import { useFocusRing, useHover, useMove } from 'react-aria';
 import {
   Button,
@@ -29,7 +29,7 @@ import {
   type Tooltip,
 } from '@heroui/react';
 import { Hint } from '@/components/IconButton';
-import { Show } from '@/components/Show';
+import { Resize, Show } from '@/components/Show';
 import {
   useEffect,
   useLayoutEffect,
@@ -87,8 +87,6 @@ const SCREEN_NAME: Record<string, string> = {
 /** From the page: where the list opens, and how wide the bar may be. */
 type Layout = { up: boolean; avail?: number };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
-/** One motion for every change of the bar: quick, no bounce. */
-const SPRING = { type: 'spring', bounce: 0, duration: 0.25 } as const;
 const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
 
 // The bar's classes that change with its state.
@@ -560,102 +558,86 @@ export function Toolkit() {
 
   // "…": what doesn't fit, as a list under (or above) the bar, like the comments.
   const more = (
-    <AnimatePresence>
-      {moreOpen && hide > 0 && (
-        <motion.div
-          key="more"
-          initial={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
-          animate={{ opacity: 1, height: 'auto', y: 0 }}
-          exit={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
-          transition={SPRING}
-          className="w-60 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
-        >
-          <ListBox
-            aria-label="More tools"
-            onAction={(k) => {
-              setMoreOpen(false);
-              if (k === 'comments') return setListOpen(true);
-              screen(k === 'laptop' ? undefined : (k as Screen));
-            }}
-          >
-            {[
-              ...(hide >= 1
-                ? ([
-                    ['laptop', 'Laptop size', Laptop],
-                    ['tablet', 'Tablet size', Tablet],
-                    ['phone', 'Phone size', Smartphone],
-                  ] as const)
-                : []),
-              ...(hide >= 2
-                ? ([['comments', "The session's comments", MessageSquare]] as const)
-                : []),
-            ].map(([id, label, Icon]) => {
-              const n = id === 'comments' ? comments.length : perScreen(id);
-              const chosen = id !== 'comments' && (view.screen ?? 'laptop') === id;
-              return (
-                <ListBox.Item key={id} id={id} textValue={label} className="rounded-lg">
-                  <Icon size={16} className="shrink-0" />
-                  <span className="flex-1 truncate text-sm">{label}</span>
-                  {n > 0 && <span className="text-xs text-muted tabular-nums">({n})</span>}
-                  {chosen && <Check size={14} className="shrink-0" />}
-                </ListBox.Item>
-              );
-            })}
-          </ListBox>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <Show
+      when={moreOpen && hide > 0}
+      grow
+      className="w-60 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+    >
+      <ListBox
+        aria-label="More tools"
+        onAction={(k) => {
+          setMoreOpen(false);
+          if (k === 'comments') return setListOpen(true);
+          screen(k === 'laptop' ? undefined : (k as Screen));
+        }}
+      >
+        {[
+          ...(hide >= 1
+            ? ([
+                ['laptop', 'Laptop size', Laptop],
+                ['tablet', 'Tablet size', Tablet],
+                ['phone', 'Phone size', Smartphone],
+              ] as const)
+            : []),
+          ...(hide >= 2 ? ([['comments', "The session's comments", MessageSquare]] as const) : []),
+        ].map(([id, label, Icon]) => {
+          const n = id === 'comments' ? comments.length : perScreen(id);
+          const chosen = id !== 'comments' && (view.screen ?? 'laptop') === id;
+          return (
+            <ListBox.Item key={id} id={id} textValue={label} className="rounded-lg">
+              <Icon size={16} className="shrink-0" />
+              <span className="flex-1 truncate text-sm">{label}</span>
+              {n > 0 && <span className="text-xs text-muted tabular-nums">({n})</span>}
+              {chosen && <Check size={14} className="shrink-0" />}
+            </ListBox.Item>
+          );
+        })}
+      </ListBox>
+    </Show>
   );
 
   const list = (
-    <AnimatePresence>
-      {listOpen && (
-        <motion.div
-          key="list"
-          initial={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
-          animate={{ opacity: 1, height: 'auto', y: 0 }}
-          exit={{ opacity: 0, height: 0, y: layout.up ? 6 : -6 }}
-          transition={SPRING}
-          className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+    <Show
+      when={listOpen}
+      grow
+      className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+    >
+      <Show
+        when={comments.length > 0}
+        fallback={<p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>}
+      >
+        <ListBox
+          aria-label="The session's comments"
+          className="max-h-72 overflow-y-auto"
+          onAction={(id) => {
+            setListOpen(false);
+            const open = () => reveal(String(id));
+            // A comment made at another screen size has its pin only at that size: the page
+            // switches to it first.
+            const c = comments.find((x) => x.id === id);
+            const at = c && screenOf(c.metadata);
+            const now = view.screen
+              ? screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen })
+              : layout.avail && sizeLabel(layout.avail);
+            if (!at || !now || now === at) return open();
+            void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
+          }}
         >
-          <Show
-            when={comments.length > 0}
-            fallback={<p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>}
-          >
-            <ListBox
-              aria-label="The session's comments"
-              className="max-h-72 overflow-y-auto"
-              onAction={(id) => {
-                setListOpen(false);
-                const open = () => reveal(String(id));
-                // A comment made at another screen size has its pin only at that size: the page
-                // switches to it first.
-                const c = comments.find((x) => x.id === id);
-                const at = c && screenOf(c.metadata);
-                const now = view.screen
-                  ? screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen })
-                  : layout.avail && sizeLabel(layout.avail);
-                if (!at || !now || now === at) return open();
-                void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
-              }}
-            >
-              {/* Comments at more than one screen size: a section per size, so the reviewer knows
+          {/* Comments at more than one screen size: a section per size, so the reviewer knows
                   which ones the page at its current size shows. One size only: no heading. */}
-              {screens.length > 1
-                ? screens.map(([size, items]) => (
-                    <ListBox.Section key={size} id={size}>
-                      <Header className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted">
-                        {SCREEN_NAME[size] ?? size}
-                      </Header>
-                      {items.map(row)}
-                    </ListBox.Section>
-                  ))
-                : comments.map(row)}
-            </ListBox>
-          </Show>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          {screens.length > 1
+            ? screens.map(([size, items]) => (
+                <ListBox.Section key={size} id={size}>
+                  <Header className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted">
+                    {SCREEN_NAME[size] ?? size}
+                  </Header>
+                  {items.map(row)}
+                </ListBox.Section>
+              ))
+            : comments.map(row)}
+        </ListBox>
+      </Show>
+    </Show>
   );
 
   return (
@@ -687,10 +669,8 @@ export function Toolkit() {
         {/* Opening and closing, the bar takes its new size at once (and the frame with it), and
           Motion's layout animation draws the change from the old size. Radius and shadow in
           `style`, where Motion keeps them from stretching. */}
-        <motion.div
+        <Resize
           ref={bar}
-          layout
-          transition={SPRING}
           onLayoutAnimationStart={() => (resizing.current = true)}
           onLayoutAnimationComplete={() => {
             resizing.current = false;
@@ -919,7 +899,7 @@ export function Toolkit() {
               </Show>
             </Toolbar>
           </div>
-        </motion.div>
+        </Resize>
         {!layout.up && list}
         {!layout.up && more}
         <Show

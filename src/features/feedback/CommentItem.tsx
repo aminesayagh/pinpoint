@@ -7,7 +7,6 @@ import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Check, ChevronUp, Ellipsis, ExternalLink, Split } from 'lucide-react';
-import { motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
 import { useState, type ReactNode } from 'react';
 import {
@@ -22,7 +21,7 @@ import {
 } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
-import { For, Show, Variant } from '@/components/Show';
+import { For, Keep, Show, Variant } from '@/components/Show';
 import { Editor, Reply, SavedImages } from './CommentParts';
 
 /**
@@ -155,7 +154,7 @@ export function CommentItem({
     !!c.issue?.url;
 
   return (
-    <motion.div layout="position" className="flex flex-col gap-0.5">
+    <Keep className="flex flex-col gap-0.5">
       {/* The header: its number (or ✓), the picture that closes it, the name, the time, ⋯. */}
       <div className="flex items-center gap-2">
         <span className="grid w-8 flex-none place-items-center">
@@ -293,6 +292,6 @@ export function CommentItem({
           )}
         </Show>
       </Show>
-    </motion.div>
+    </Keep>
   );
 }
