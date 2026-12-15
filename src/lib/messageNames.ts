@@ -1,5 +1,5 @@
-// The name of every message between the extension's parts, in one place: the message types
-// (messages.ts) and every sender and listener use these, never the text itself.
+// Every 'pinpoint:…' name, in one place: the message types (messages.ts), every sender and listener,
+// and the session name list's option use these, never the text itself.
 
 export const MSG = {
   // Extension → page script (ToPage)
@@ -38,3 +38,6 @@ export const MSG = {
 
 /** What every recorder message's name starts with: the recorder answers only those. */
 export const RECORDER_PREFIX = 'pinpoint:rec-';
+
+/** The "Name it …" option's id in the session name list: never an issue's id. */
+export const NAME_OPTION = 'pinpoint:name';

@@ -22,6 +22,7 @@ import { stopRecording } from '@/features/selection/useRecording';
 import { getIssues, getTeamOptions, issueFilter, type BoardIssue } from '@/features/linear/api';
 import { FieldValues, fromValue, toValue, type Options } from '@/features/linear/LinearSettings';
 import { linearToken } from '@/features/linear/oauth';
+import { NAME_OPTION } from '@/lib/messageNames';
 
 const BAR = 'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1 text-sm';
 
@@ -201,7 +202,7 @@ function NameField({
         selectedKey={null}
         onSelectionChange={(key) => {
           if (key == null) return;
-          if (key === NAME) return name();
+          if (key === NAME_OPTION) return name();
           const issue = issues?.find((i) => i.id === key);
           if (issue)
             save(
@@ -226,7 +227,7 @@ function NameField({
         <ComboBox.Popover className="max-h-64 w-(--trigger-width) max-w-(--trigger-width)">
           <ListBox className="max-h-64 overflow-y-auto">
             {[
-              ...(changed ? [{ id: NAME, label: `Name it “${typed}”`, text: typed }] : []),
+              ...(changed ? [{ id: NAME_OPTION, label: `Name it “${typed}”`, text: typed }] : []),
               ...(issues ?? []).map((i) => ({
                 id: i.id,
                 label: `${i.identifier} · ${i.title}`,
@@ -250,8 +251,6 @@ function NameField({
     </form>
   );
 }
-
-const NAME = 'pinpoint:name';
 
 /** UC-68: the board's issues that match the session's filter, listed once per filter. */
 function useBoardIssues(
