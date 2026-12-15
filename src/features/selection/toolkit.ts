@@ -86,9 +86,17 @@ export function createToolkit() {
     });
     // Its list opens above the bar in the lower half of the window, below it in the upper half.
     // On a phone-size page the bar wraps: it may be as wide as the window.
+    const up = top + size.barTop > h / 2;
+    // Where the bar is meant to be (dropped there, or at the top), not where the frame's clamp put
+    // it: measured from the frame, the room would count the list itself and grow with it.
+    const barY = atTop
+      ? size.barTop
+      : Math.min(Math.max(h - place.dy - size.barHeight, 0), h - size.barHeight);
     const layout = {
-      up: top + size.barTop > h / 2,
+      up,
       avail: w,
+      // The window's room on the list's side of the bar: the list stays inside it (MAS-248).
+      room: Math.round(up ? barY : h - barY - size.barHeight),
     };
     if (JSON.stringify(layout) !== told) {
       told = JSON.stringify(layout);
