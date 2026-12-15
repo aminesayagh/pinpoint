@@ -6,7 +6,13 @@ import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { LinearSettings, type FileRequest } from '@/features/linear/LinearSettings';
 import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
-import { createSession, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
+import {
+  createSession,
+  getSession,
+  listSessions,
+  SESSION_STATUS,
+  setSessionStatus,
+} from '@/lib/db';
 import { environment } from '@/lib/environment';
 import { holdRecording } from '@/features/selection/useRecording';
 import { useLive } from '@/lib/useLive';
@@ -22,6 +28,20 @@ type View =
  * Leaves a session: paused, its recording held (Back, or the popup's other screens). Only one in
  * progress: an ended or paused one stays as it is.
  */
+/**
+ * Whether going from the session shown (`from`) to another screen (`to`, a session) changes the
+ * session in progress: leaving the one in progress pauses it, opening a paused one makes it the
+ * one in progress. Only then would a comment being written be lost (busyReason). An ended
+ * session, or the list, changes nothing.
+ */
+async function changesActive(from?: string, to?: string) {
+  const [left, opened] = await Promise.all([
+    from && from !== to ? getSession(from) : undefined,
+    to ? getSession(to) : undefined,
+  ]);
+  return left?.status === SESSION_STATUS.in_progress || opened?.status === SESSION_STATUS.paused;
+}
+
 function leave(id: string) {
   void setSessionStatus(id, SESSION_STATUS.paused, SESSION_STATUS.in_progress).catch(() => {});
   void holdRecording(id).catch(() => {});
@@ -56,16 +76,21 @@ export default function App() {
   useEffect(() => {
     let off: (() => void) | undefined;
     let live = true;
-    const take = async (item: ReturnType<typeof openSession>) => {
+    const take = async (item: ReturnType<typeof openSession>, windowId: number) => {
       const request = await takeRequest(item);
       if (!request) return;
       const shown = viewRef.current;
-      // Leaving the session shown for the list or the settings: as Back, it no longer takes the
-      // comments nor records. Not while a comment is open (the popup said so already).
-      if (shown?.name === 'session' && shown.id !== request.id) {
-        if (await busyReason()) return;
-        leave(shown.id);
+      const from = shown?.name === 'session' ? shown.id : undefined;
+      // Not while a comment is open, if it changes the session in progress: said here, as the
+      // popup that asked has closed.
+      if (await changesActive(from, request.id)) {
+        const why = await busyReason(windowId);
+        if (why) return setError(why);
       }
+      setError(undefined);
+      // Leaving the session shown for the list or the settings: as Back, it no longer takes the
+      // comments nor records.
+      if (from && from !== request.id) leave(from);
       setView(
         request.settings
           ? { name: 'settings', tab: 'issues' }
@@ -75,10 +100,11 @@ export default function App() {
       );
     };
     void browser.windows.getCurrent().then((w) => {
-      if (!live || w.id === undefined) return;
-      const item = openSession(w.id);
-      void take(item);
-      off = item.watch(() => void take(item));
+      const id = w.id;
+      if (!live || id === undefined) return;
+      const item = openSession(id);
+      void take(item, id);
+      off = item.watch(() => void take(item, id));
     });
     return () => {
       live = false;
@@ -107,7 +133,8 @@ export default function App() {
   // Opening another session makes it the one in progress: not while a comment is open.
   async function open(id: string) {
     const why =
-      id === activeId ? undefined : await busyReason((await browser.windows.getCurrent()).id);
+      (await changesActive(undefined, id)) &&
+      (await busyReason((await browser.windows.getCurrent()).id));
     if (why) return setError(why);
     setError(undefined);
     setView({ name: 'session', id });
@@ -184,7 +211,15 @@ export default function App() {
           ),
           // Added only for a session: it would replace the screen above otherwise.
           ...(view?.name === 'session' && {
-            [screen]: () => <SessionView id={view.id} onBack={() => backFrom(view.id)} />,
+            [screen]: () => (
+              <>
+                {/* A request from the popup refused here (a comment is open). */}
+                <Show when={error} as="p" role="alert" className="text-sm text-danger">
+                  {error}
+                </Show>
+                <SessionView id={view.id} onBack={() => backFrom(view.id)} />
+              </>
+            ),
           }),
         }}
       />

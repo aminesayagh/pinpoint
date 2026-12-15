@@ -32,9 +32,11 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const [actions, setActions] = useState<HTMLElement | null>(null);
   // After the comments' filter, where + shows.
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
-  // Leaving pauses the session, which closes the comment box on the page, in any window, and
-  // loses what is written there.
-  const { here, anywhere: busy } = useCaptureBusy();
+  // Leaving the session in progress pauses it, which closes the comment box on the page, in any
+  // window, and loses what is written there. An ended or paused one stays as it is: nothing lost.
+  const marks = useCaptureBusy();
+  const here = marks.here;
+  const busy = marks.anywhere && s?.status === SESSION_STATUS.in_progress;
   const back = () => (busy ? setError(here ? BUSY_MESSAGE : BUSY_ELSEWHERE) : onBack());
   // The comment or recording is finished: why Back waited no longer holds.
   if (!busy && (error === BUSY_MESSAGE || error === BUSY_ELSEWHERE)) setError(undefined);
