@@ -1,3 +1,4 @@
+import { useTeamMembers } from '@/features/linear/useMentions';
 // The comment box itself, in an extension frame on the reviewed page (MAS-75). Keys typed here
 import { Show } from '@/components/Show';
 // never reach the page, so no site can take the focus or react to them. It sends the text to the
@@ -32,6 +33,7 @@ const send = async (m: FromPage) => {
 export function Composer() {
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const members = useTeamMembers(); // a new comment goes to the session in progress
   const imgs = useImageInput(); // UC-49: images pasted, dropped or picked, above the text
   const [error, setError] = useState<string>();
   const sending = useRef(false); // a second Enter while the images are read saves nothing twice
@@ -144,6 +146,7 @@ export function Composer() {
           text={text}
           setText={setText}
           images={imgs}
+          members={members}
           onSubmit={submit}
           onEscape={cancel}
           onViewer={viewerFrame}

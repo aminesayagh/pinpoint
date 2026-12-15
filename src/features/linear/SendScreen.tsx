@@ -12,7 +12,7 @@ import {
   type CommentView,
   type SessionView,
 } from '@/lib/db';
-import { useConfiguration } from '@/lib/useConfiguration';
+import { useConfiguration } from '@/features/linear/useConfiguration';
 import { stayConnected } from '@/lib/messages';
 import { SENDING_PORT } from '@/lib/store';
 import { titleOf, toSend } from '@/features/feedback/issue';

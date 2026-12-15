@@ -12,7 +12,7 @@ import {
   type SettingInput,
   type SettingType,
 } from '@/lib/db';
-import { useBoard, useConfiguration } from '@/lib/useConfiguration';
+import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
 import {
   getTeamOptions,
   getTeams,
@@ -23,7 +23,7 @@ import {
   type Team,
 } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
-import { AllowedSites } from './SiteAccess';
+import { AllowedSites } from '@/features/sessions/SiteAccess';
 import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
 

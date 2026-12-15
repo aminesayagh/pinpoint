@@ -2,7 +2,7 @@ import { Avatar } from '@/components/Avatar';
 import { tv } from '@heroui/react';
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
-import { useBoard, useConfiguration } from '@/lib/useConfiguration';
+import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
 import { useLive } from '@/lib/useLive';
 import { teamMembers } from '@/lib/store';
 import { getMembers } from './api';
@@ -43,10 +43,15 @@ export function highlightMentions(text: string, members: Member[]) {
 /** After this, the kept members are shown, then asked again from Linear. */
 const MEMBERS_FRESH = 10 * 60_000;
 
-/** The members of the team that the session in progress sends to (UC-80). Empty until known. */
-export function useTeamMembers() {
+/**
+ * The members of the team that a session sends to (UC-80): `sessionId`'s, or the session in
+ * progress (a comment being written). Empty until known.
+ */
+export function useTeamMembers(sessionId?: string) {
   const connected = !!useBoard()?.connected;
-  const session = useLive(listSessions).value?.find((s) => s.status === SESSION_STATUS.in_progress);
+  const session = useLive(listSessions).value?.find((s) =>
+    sessionId ? s.id === sessionId : s.status === SESSION_STATUS.in_progress,
+  );
   const teamId = useConfiguration(session?.configuration_id)?.teamId;
   const [loaded, setLoaded] = useState<{ teamId: string; members: Member[] }>();
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { useTeamMembers } from '@/features/linear/useMentions';
 // A comment opened in place in the side panel's list (board: comment-item, MAS-255). Its page may
 // be gone by now: everything shows here, without it. The header (its pin's number, the picture,
 // the name, the time, ⋯), the whole text, the screenshot and the pasted images as small squares,
@@ -104,6 +105,8 @@ export function CommentItem({
   onShow: (() => void) | false;
 }) {
   const user = useLive(getUser).value;
+  // "@" offers the team of this comment's own session (UC-80).
+  const members = useTeamMembers(c.session_id);
   // The comment or the answer being edited.
   const [editing, setEditing] = useState<string | undefined>(startEditing ? c.id : undefined);
   const [error, setError] = useState('');
@@ -135,6 +138,7 @@ export function CommentItem({
     <Editor
       value={x.content.text}
       commentId={x.id}
+      members={members}
       onSave={(text, images) => run(() => editComment(x.id, text, images))}
       onCancel={() => setEditing(undefined)}
     />
@@ -252,6 +256,7 @@ export function CommentItem({
         <Show when={draft && !editing}>
           <Reply
             user={user}
+            members={members}
             text={replyText}
             onChange={setReplyText}
             onSave={(text, images) =>

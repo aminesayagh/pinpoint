@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useBoard } from '@/lib/useConfiguration';
+import { useBoard } from '@/features/linear/useConfiguration';
 import { getTeamOptions, getTeams } from './api';
 import { linearToken } from './oauth';
 

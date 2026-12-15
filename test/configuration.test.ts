@@ -46,10 +46,9 @@ await v1.put('review_sessions', {
 v1.close();
 
 const db = await import('../src/lib/db.ts');
+const { readConfiguration } = await import('../src/features/linear/configuration.ts');
 const config = async (id?: string) =>
-  db.readConfiguration(
-    await db.listConfigurationSettings(id ?? (await db.defaultConfigurationId())),
-  );
+  readConfiguration(await db.listConfigurationSettings(id ?? (await db.defaultConfigurationId())));
 
 test('version 2 starts over: old data and old settings keys are dropped', async () => {
   assert.equal(await db.getSession('s1'), undefined);

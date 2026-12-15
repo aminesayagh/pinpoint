@@ -10,7 +10,7 @@ import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendScreen } from '@/features/linear/SendScreen';
 import { Capture } from '@/features/selection/Capture';
 import { holdRecording } from '@/features/selection/useRecording';
-import { SiteAccess } from '@/features/linear/SiteAccess';
+import { SiteAccess } from './SiteAccess';
 import { SessionFooter } from './SessionFooter';
 import { firstPage, suggestedName } from './SessionList';
 
