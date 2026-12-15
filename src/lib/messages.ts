@@ -259,3 +259,27 @@ export function listen<M extends ToExtension | ToPage>(
   browser.runtime.onMessage.addListener(onMessage);
   return () => browser.runtime.onMessage.removeListener(onMessage);
 }
+
+/**
+ * A named connection to the background, kept open until closed: the background learns from its
+ * end that the page or panel holding it is gone. Opened again if the background restarts.
+ * Returns the way to close it.
+ */
+export function stayConnected(name: string) {
+  let port: Browser.runtime.Port | undefined;
+  let stopped = false;
+  const connect = () => {
+    if (stopped) return;
+    try {
+      port = browser.runtime.connect({ name });
+      port.onDisconnect.addListener(() => setTimeout(connect, 100));
+    } catch {
+      // The extension was reloaded: this page goes with it.
+    }
+  };
+  connect();
+  return () => {
+    stopped = true;
+    port?.disconnect();
+  };
+}

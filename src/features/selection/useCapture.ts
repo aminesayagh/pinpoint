@@ -7,6 +7,7 @@ import { addComment as saveNewComment } from '@/lib/db';
 import { fromDataUrl } from '@/features/feedback/PastedImages';
 import {
   listen,
+  stayConnected,
   toTab,
   type CaptureMode,
   type FromPage,
@@ -41,21 +42,9 @@ function useBusyMark(tab: Tab | undefined, busy: boolean) {
   useEffect(() => {
     if (!tab || !busy) return;
     void toBackground('setBusy', true).catch(() => {});
-    let port: Browser.runtime.Port | undefined;
-    let stopped = false;
-    const connect = () => {
-      if (stopped) return;
-      try {
-        port = browser.runtime.connect({ name: CAPTURE_PORT });
-        port.onDisconnect.addListener(() => setTimeout(connect, 100));
-      } catch {
-        // The extension was reloaded: this frame goes with it.
-      }
-    };
-    connect();
+    const close = stayConnected(CAPTURE_PORT);
     return () => {
-      stopped = true;
-      port?.disconnect();
+      close();
       void toBackground('setBusy', false).catch(() => {});
     };
   }, [tab, busy]);

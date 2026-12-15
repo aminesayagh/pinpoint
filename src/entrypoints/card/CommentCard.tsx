@@ -13,15 +13,14 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
 import { For, Keep, Resize, Show, Variant } from '@/components/Show';
-import { Editor, Reply, SavedImages } from '@/features/feedback/CommentParts';
+import { Editor, Reply, SavedImages, Sending } from '@/features/feedback/CommentParts';
 import {
   addComment,
   deleteComment,
   getComment,
   getUser,
-  setCommentImages,
+  editComment,
   splitAnswer,
-  updateComment,
   type Comment,
 } from '@/lib/db';
 import { ago } from '@/lib/time';
@@ -178,12 +177,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             <Editor
               value={x.content.text}
               commentId={x.id}
-              onSave={(text, images) =>
-                run(async () => {
-                  await updateComment(x.id, { content: { text } });
-                  if (images) await setCommentImages(x.id, images);
-                })
-              }
+              onSave={(text, images) => run(() => editComment(x.id, text, images))}
               onCancel={() => go({ kind: 'view' })}
               onViewer={onViewer}
             />
@@ -205,6 +199,9 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
                   </IconButton>
                 )}
                 {menu(x.id)}
+              </Show>
+              <Show when={c.status === 'unconfirmed'} as="span" className="ml-auto flex flex-none">
+                <Sending />
               </Show>
             </div>
             <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>

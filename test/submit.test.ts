@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as db from '../src/lib/db.ts';
-import { ensureParent, sendBatch, sendTrail } from '../src/features/linear/submit.ts';
+import { ensureParent, reconcile, sendBatch, sendTrail } from '../src/features/linear/submit.ts';
 
 /**
  * A fake Linear: answers by operation; `create` decides what issueCreate does per call. `attach`:
@@ -145,7 +145,10 @@ test('refused, unclear and auth outcomes are kept apart', async () => {
 
 test('unclear outcomes are checked in Linear, never resent blindly', async () => {
   const { s, items } = await session(3);
-  for (const c of items) await db.requestIssue(c.id, 'x'); // requested, then the panel closed
+  for (const c of items) {
+    await db.claimComment(c.id, () => 'x');
+    await db.requestedIssue(c.id); // asked of Linear, then the panel closed
+  }
   const [created, missing] = await saved(s.id);
   assert.ok((await saved(s.id)).every((c) => c.status === 'unconfirmed'));
 
@@ -173,6 +176,20 @@ test('unclear outcomes are checked in Linear, never resent blindly', async () =>
     ['sent', 'draft', 'unconfirmed'],
   );
   assert.equal(after[0]!.issue?.external_id, 'MAS-9');
+});
+
+test('a comment still uploading is never released by a check in Linear', async () => {
+  const { items } = await session(1);
+  const c = items[0]!;
+  await db.claimComment(c.id, () => 'x');
+  let asked = 0;
+  const fetchImpl = (async () => {
+    asked++;
+    return Response.json({ errors: [{ message: 'Entity not found' }] });
+  }) as typeof fetch;
+  assert.equal(await reconcile('key', { ...c, issue_id: c.id }, fetchImpl), 'unclear');
+  assert.equal(asked, 0, 'Linear is not even asked');
+  assert.equal((await db.getComment(c.id))?.status, 'unconfirmed', 'still claimed by its send');
 });
 
 test('a duplicate-id refusal confirms the existing issue instead of failing', async () => {
@@ -483,6 +500,56 @@ test('the images of an answer go into the issue, after those of the comment', as
   assert.deepEqual(await db.listCommentImages(view!.answers[0]!.id), [], 'sent, then gone here');
 });
 
+test('while a comment is sent, its answers can no longer be split, edited or added to', async () => {
+  const s = await db.createSession({ name: 'Split while sending' });
+  const meta = { viewport_width: 1280, viewport_height: 800 };
+  const c = await db.addComment({
+    session_id: s.id,
+    content: { text: 'Main' },
+    page_url: 'https://shop.test/a',
+    metadata: meta,
+  });
+  const answer = await db.addComment(
+    { session_id: s.id, parent_comment_id: c.id, content: { text: 'More' }, metadata: meta },
+    undefined,
+    undefined,
+    [new Blob(['answer'], { type: 'image/png' })],
+  );
+  const [view] = await db.listComments(s.id);
+  const tried: Promise<unknown>[] = []; // each change tried, and why it was refused
+  // During the upload of the answer's image, the reviewer splits the answer and edits it.
+  const linear = fakeLinear(ok, {
+    onUpload: async () => {
+      tried.push(
+        ...[db.splitAnswer(answer.id), db.updateComment(answer.id, { content: { text: 'x' } })].map(
+          (p) =>
+            p.then(
+              () => 'saved',
+              (e: Error) => e.message,
+            ),
+        ),
+      );
+    },
+  });
+  await sendBatch('key', s, [view!], { teamId: 't' }, undefined, linear.fetchImpl);
+  for (const t of tried) assert.match(String(await t), /being sent/);
+  const body = linear.calls.find((x) => x.body?.includes('issueCreate'))!.body!;
+  const { description } = JSON.parse(body).variables.input as { description: string };
+  assert.match(description, /More[^]*!\[Reference image 1\]/, 'the answer, its text and image');
+  const [sent, ...others] = await db.listComments(s.id);
+  assert.equal(sent!.status, 'sent');
+  assert.deepEqual(others, [], 'no split comment, without its image');
+  await assert.rejects(
+    db.addComment({
+      session_id: s.id,
+      parent_comment_id: c.id,
+      content: { text: 'Late' },
+      metadata: meta,
+    }),
+    /no longer/,
+  );
+});
+
 test('MAS-239: a recorded comment keeps its video, and its issue links it', async () => {
   const { issueDescription } = await import('../src/features/linear/submit.ts');
   const s = await db.createSession({ name: 'Recorded' });
@@ -526,7 +593,7 @@ test('reordering the list renumbers draft comments, never a sent one', async () 
   const a = await add('a'); // #1
   const b = await add('b'); // #2
   const sent = await add('sent'); // #3
-  await db.requestIssue(sent.id, 'x');
+  await db.claimComment(sent.id, () => 'x');
   await db.renumberComments([
     { id: b.id, n: 1 },
     { id: a.id, n: 2 },

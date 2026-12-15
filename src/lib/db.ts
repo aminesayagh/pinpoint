@@ -76,6 +76,8 @@ export interface Issue {
   external_id?: string;
   title: string;
   url?: string;
+  /** When Pinpoint asked the board for it. Unset while its media are still uploading. */
+  requested_at?: string;
 }
 
 export const MEDIA_TYPE = {
@@ -189,11 +191,11 @@ const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 export function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 5, {
+  dbPromise ??= openDB<PinpointDB>('pinpoint', 6, {
     upgrade(d, old) {
       // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
       // moved. Write a migration once Pinpoint has other users.
-      if (old < 5) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      if (old < 6) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
       createStores(d);
     },
     // Another page (panel or background) needs a newer version: let go, reopen on next use.
@@ -305,7 +307,7 @@ export async function createSession({
 }: {
   name?: string;
   /** An issue of the board (UC-93): the session's parent issue, and its name. */
-  parent?: Required<Issue>;
+  parent?: Required<Omit<Issue, 'requested_at'>>;
   metadata?: Session['metadata'];
 }): Promise<SessionView> {
   const session: Session = {
@@ -387,7 +389,7 @@ export async function renameSession(id: string, name: string) {
  * UC-06: an issue of the board becomes the session's parent issue, at any time. A name given
  * before, not on the board yet, is dropped for it.
  */
-export async function setSessionParent(id: string, parent: Required<Issue>) {
+export async function setSessionParent(id: string, parent: Required<Omit<Issue, 'requested_at'>>) {
   const tx = (await db()).transaction(['sessions', 'issues'], 'readwrite');
   const sessions = tx.objectStore('sessions');
   const session = await sessions.get(id);
@@ -546,16 +548,60 @@ export async function addComment(
  * transaction, so a failure leaves the old ones.
  */
 export async function setCommentImages(commentId: string, images: Blob[]) {
-  const tx = (await db()).transaction('media', 'readwrite');
-  for (const m of await tx.store.index('comment_id').getAll(commentId))
-    if (m.type === MEDIA_TYPE.image) await tx.store.delete(m.id);
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  await editable(tx.objectStore('comments'), commentId);
+  const media = tx.objectStore('media');
+  for (const m of await media.index('comment_id').getAll(commentId))
+    if (m.type === MEDIA_TYPE.image) await media.delete(m.id);
   for (const [i, file] of images.entries())
-    await tx.store.add({
+    await media.add({
       id: `${commentId}-image-${String(i).padStart(3, '0')}`,
       comment_id: commentId,
       file,
       type: MEDIA_TYPE.image,
     });
+  await tx.done;
+  changed();
+}
+
+/**
+ * An edit saved: the text, and the images when given (UC-105), in one database step, so a send
+ * claiming the comment meanwhile takes all of it or none of it.
+ */
+export async function editComment(id: string, text: string, images?: Blob[]) {
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  const comment = await editable(tx.objectStore('comments'), id);
+  await tx.objectStore('comments').put({ ...comment, content: { ...comment.content, text } });
+  if (images) {
+    const media = tx.objectStore('media');
+    for (const m of await media.index('comment_id').getAll(id))
+      if (m.type === MEDIA_TYPE.image) await media.delete(m.id);
+    for (const [i, file] of images.entries())
+      await media.add({
+        id: `${id}-image-${String(i).padStart(3, '0')}`,
+        comment_id: id,
+        file,
+        type: MEDIA_TYPE.image,
+      });
+  }
+  await tx.done;
+  changed();
+}
+
+/**
+ * A rectangle resized: the element and its new screenshot (cut beforehand) in one database step,
+ * so the thumbnail always shows the comment's rectangle. The screenshot is uploaded again at the
+ * next send.
+ */
+export async function resizeComment(id: string, element: Comment['element'], shot?: Blob) {
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  const comment = await editable(tx.objectStore('comments'), id);
+  await tx.objectStore('comments').put({ ...comment, element });
+  const media = tx.objectStore('media');
+  const old = (await media.index('comment_id').getAll(id)).find(
+    (m) => m.type === MEDIA_TYPE.element_screenshot,
+  );
+  if (shot && old) await media.put({ ...old, file: shot, url: undefined });
   await tx.done;
   changed();
 }
@@ -568,8 +614,7 @@ export async function listCommentImages(commentId: string) {
 
 export async function updateComment(id: string, patch: Partial<Omit<Comment, 'id'>>) {
   const tx = (await db()).transaction('comments', 'readwrite');
-  const comment = await tx.store.get(id);
-  if (!comment) throw new Error(`Comment ${id} no longer exists`);
+  const comment = await editable(tx.store, id);
   const next = { ...comment, ...patch, id };
   await tx.store.put(next);
   await tx.done;
@@ -596,6 +641,7 @@ export async function splitAnswer(id: string) {
   const answer = await comments.get(id);
   const parent = answer?.parent_comment_id && (await comments.get(answer.parent_comment_id));
   if (!answer || !parent) throw new Error('This answer is no longer there.');
+  await editable(comments, id);
   const all = await comments.index('session_id').getAll(answer.session_id);
   const { element, page_url, page_title, metadata } = parent;
   const next: Comment = {
@@ -641,6 +687,7 @@ export async function deleteComment(id: string) {
   const media = tx.objectStore('media');
   const comment = await comments.get(id);
   if (!comment) return void (await tx.done);
+  await editable(comments, id);
   const answers = (await comments.index('session_id').getAll(comment.session_id)).filter(
     (c) => c.parent_comment_id === id,
   );
@@ -877,22 +924,93 @@ export async function commentCounts() {
 
 // Issues
 
+const SENDING = 'This comment is being sent to Linear: it can no longer change here.';
+
+/** Throws unless the comment, or the comment an answer belongs to, is still a draft. */
+async function editable(comments: { get(id: string): Promise<Comment | undefined> }, id: string) {
+  const c = await comments.get(id);
+  if (!c) throw new Error(`Comment ${id} no longer exists`);
+  const parent = c.parent_comment_id ? await comments.get(c.parent_comment_id) : undefined;
+  if (c.issue_id || parent?.issue_id) throw new Error(SENDING);
+  return c;
+}
+
 /**
- * Records the issue before asking the board for it, and links the comment: a closed panel or a
- * crash then leaves it "not confirmed", never lost or sent twice.
+ * Sending claims a draft, in one database step: its issue is recorded (so it is no longer a
+ * draft, and every change to it or its answers is refused from then on), and everything sent is
+ * read at that moment: the comment, its answers, their media. The upload, the issue and the
+ * cleanup all use this one snapshot. A comment already claimed is refused: never sent twice. A
+ * closed panel or a crash leaves it "not confirmed", never lost.
+ * The issue id is the comment's, always: after a drop, the board refuses a twin ("already exists").
  */
-export async function requestIssue(commentId: string, title: string) {
-  const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
-  const comment = await tx.objectStore('comments').get(commentId);
+export async function claimComment(commentId: string, title: (c: CommentView) => string) {
+  const tx = (await db()).transaction(['comments', 'issues', 'media'], 'readwrite');
+  const comments = tx.objectStore('comments');
+  const comment = await comments.get(commentId);
   if (!comment) throw new Error(`Comment ${commentId} no longer exists`);
-  // The comment's id, always: a retry after any outcome asks for the same issue, and the board
-  // refuses a twin ("already exists"), even after the record was dropped.
-  const issue: Issue = { id: comment.issue_id ?? comment.id, title };
+  if (comment.issue_id) throw new Error(SENDING);
+  const answers = (await comments.index('session_id').getAll(comment.session_id))
+    .filter((a) => a.parent_comment_id === comment.id)
+    .sort(byTime);
+  const draft: CommentView = { ...comment, status: 'draft', answers };
+  const issue: Issue = { id: comment.id, title: title(draft) };
   await tx.objectStore('issues').put(issue);
-  await tx.objectStore('comments').put({ ...comment, issue_id: issue.id });
+  await comments.put({ ...comment, issue_id: issue.id });
+  const media: Media[] = [];
+  for (const c of [comment, ...answers])
+    media.push(
+      ...(await tx.objectStore('media').index('comment_id').getAll(c.id)).sort((a, b) =>
+        a.id.localeCompare(b.id),
+      ),
+    );
   await tx.done;
   changed();
-  return issue;
+  return {
+    issue,
+    comment: { ...draft, issue_id: issue.id, issue, status: 'unconfirmed' } as CommentView,
+    media,
+  };
+}
+
+/**
+ * The media are uploaded: the board is asked for the issue now. False when the claim is no
+ * longer this send's (released meanwhile): then the board is not asked.
+ */
+export async function requestedIssue(id: string) {
+  const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
+  const issue = await tx.objectStore('issues').get(id);
+  const comment = await tx.objectStore('comments').get(id);
+  const ours = !!issue && !issue.requested_at && comment?.issue_id === id;
+  if (ours) await tx.objectStore('issues').put({ ...issue, requested_at: now() });
+  await tx.done;
+  if (ours) changed();
+  return ours;
+}
+
+/**
+ * Sends cut off while their media uploaded (the panel closed, the browser quit): the board was
+ * never asked, so those comments are drafts again. Called when no send is running.
+ */
+export async function releaseUploads() {
+  const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
+  const comments = tx.objectStore('comments');
+  let released = false;
+  for (const issue of await tx.objectStore('issues').getAll()) {
+    if (issue.requested_at || issue.external_id) continue;
+    const comment = await comments.get(issue.id);
+    if (comment?.issue_id !== issue.id) continue; // a session's parent issue, not a claim
+    await tx.objectStore('issues').delete(issue.id);
+    const draft = { ...comment };
+    delete draft.issue_id;
+    await comments.put(draft);
+    released = true;
+  }
+  await tx.done;
+  if (released) changed();
+}
+
+export async function getIssue(id: string) {
+  return (await db()).get('issues', id);
 }
 
 /** The board confirmed the issue. */

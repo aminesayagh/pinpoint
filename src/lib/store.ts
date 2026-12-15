@@ -58,6 +58,12 @@ export const BUSY_ELSEWHERE = 'Finish the comment or recording in your other win
 /** A busy capture's connection to the background: its tab is the port's sender. */
 export const CAPTURE_PORT = 'capture:';
 
+/**
+ * A send's connection to the background, open while it runs: once none is left, a send cut off
+ * mid-upload (its panel closed) is released (releaseUploads).
+ */
+export const SENDING_PORT = 'sending';
+
 /** Whether a comment is being written, or a box recorded, in any tab. */
 export const anyBusy = (all: Record<string, number> | undefined) =>
   Object.keys(all ?? {}).length > 0;

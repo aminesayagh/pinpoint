@@ -53,22 +53,54 @@ test('a comment is a draft, then not confirmed once its issue is requested, then
   const c = await db.addComment({ ...page, ...text('Price is wrong'), session_id: s.id });
   const statusOf = async () => (await db.listComments(s.id)).find((x) => x.id === c.id)?.status;
   assert.equal(await statusOf(), 'draft');
-  const issue = await db.requestIssue(c.id, 'Checkout · Price is wrong');
+  const { issue } = await db.claimComment(c.id, () => 'Checkout · Price is wrong');
   assert.equal(await statusOf(), 'unconfirmed');
-  assert.equal((await db.requestIssue(c.id, 'again')).id, issue.id, 'a retry keeps the same id');
+  await assert.rejects(
+    db.claimComment(c.id, () => 'again'),
+    /being sent/,
+    'never claimed twice',
+  );
   await db.confirmIssue(issue.id, 'WEB-1', 'https://linear.app/x/issue/WEB-1');
   assert.equal(await statusOf(), 'sent');
   const other = await db.addComment({ ...page, ...text('Refused'), session_id: s.id });
-  await db.requestIssue(other.id, 'x');
+  await db.claimComment(other.id, () => 'x');
   await db.dropIssue(other.id);
   assert.equal((await db.listComments(s.id)).find((x) => x.id === other.id)?.status, 'draft');
   assert.equal(
-    (await db.requestIssue(other.id, 'x')).id,
+    (await db.claimComment(other.id, () => 'x')).issue.id,
     other.id,
     'after a drop, the next send asks for the same issue: the board refuses a twin',
   );
+  // Claimed: it can no longer be edited, split or deleted here.
+  await assert.rejects(db.deleteComment(other.id), /being sent/);
+  await assert.rejects(db.updateComment(other.id, { content: { text: 'y' } }), /being sent/);
+  await assert.rejects(db.setCommentImages(other.id, []), /being sent/);
+  // An edit or a resize is all or nothing: refused whole, the text stays as it was.
+  await assert.rejects(db.editComment(other.id, 'y', [new Blob(['i'])]), /being sent/);
+  await assert.rejects(db.resizeComment(other.id, undefined, new Blob(['s'])), /being sent/);
+  assert.equal((await db.getComment(other.id))?.content.text, 'Refused');
+  await db.dropIssue(other.id);
+  await db.editComment(other.id, 'Edited', [new Blob(['i'])]);
+  assert.equal((await db.getComment(other.id))?.content.text, 'Edited');
+  assert.equal((await db.listCommentImages(other.id)).length, 1);
   await db.deleteComment(other.id);
   assert.equal(await (await db.db()).get('issues', other.id), undefined, 'no orphan issue');
+});
+
+test('a send cut off mid-upload is released; one already asked of the board stays', async () => {
+  const s = await db.createSession({ name: 'Has a parent issue' });
+  const uploading = await db.addComment({ ...page, ...text('Uploading'), session_id: s.id });
+  const asked = await db.addComment({ ...page, ...text('Asked'), session_id: s.id });
+  await db.claimComment(uploading.id, () => 'x');
+  await db.claimComment(asked.id, () => 'y');
+  assert.equal(await db.requestedIssue(asked.id), true);
+  assert.equal(await db.requestedIssue(asked.id), false, 'asked once');
+  await db.releaseUploads();
+  const status = async (id: string) => (await db.getComment(id))?.status;
+  assert.equal(await status(uploading.id), 'draft', 'the board was never asked: a draft again');
+  assert.equal(await status(asked.id), 'unconfirmed', 'may exist on the board: kept');
+  assert.equal((await db.getSession(s.id))?.name, 'Has a parent issue', 'the parent issue stays');
+  assert.equal(await db.requestedIssue(uploading.id), false, 'a released send asks nothing');
 });
 
 test("a session's name is its parent issue's title", async () => {
@@ -167,7 +199,7 @@ test('an answer needs its comment, still a draft', async () => {
   const s = await db.createSession({});
   const c = await db.addComment({ ...page, ...text('Size list'), session_id: s.id });
   const answer = { ...text('Same on mobile'), session_id: s.id, metadata: page.metadata };
-  await db.requestIssue(c.id, 'Size list');
+  await db.claimComment(c.id, () => 'Size list');
   await assert.rejects(db.addComment({ ...answer, parent_comment_id: c.id }), /no longer/);
   await assert.rejects(db.addComment({ ...answer, parent_comment_id: 'gone' }), /no longer/);
 });
@@ -176,7 +208,7 @@ test('an ended session still takes answers on its drafts, not new comments', asy
   const s = await db.createSession({});
   const draft = await db.addComment({ ...page, ...text('Size list'), session_id: s.id });
   const sent = await db.addComment({ ...page, ...text('Pay now'), session_id: s.id });
-  await db.requestIssue(sent.id, 'Pay now');
+  await db.claimComment(sent.id, () => 'Pay now');
   await db.setSessionStatus(s.id, db.SESSION_STATUS.ended);
   const answer = { ...text('Same on mobile'), session_id: s.id, metadata: page.metadata };
   await db.addComment({ ...answer, parent_comment_id: draft.id });
@@ -198,10 +230,10 @@ test('all sent once every comment is in Linear; an ended session can continue', 
   const other = await db.createSession({});
   const a = await db.addComment({ ...page, ...text('One'), session_id: s.id });
   const b = await db.addComment({ ...page, ...text('Two'), session_id: s.id });
-  await db.requestIssue(a.id, 'One');
+  await db.claimComment(a.id, () => 'One');
   await db.confirmIssue(a.id, 'WEB-1', 'u1');
   assert.equal(await db.allSent(s.id), false, 'one is still a draft');
-  await db.requestIssue(b.id, 'Two');
+  await db.claimComment(b.id, () => 'Two');
   assert.equal(await db.allSent(s.id), false, 'one is not confirmed');
   await db.confirmIssue(b.id, 'WEB-2', 'u2');
   assert.equal(await db.allSent(s.id), true);
@@ -281,7 +313,7 @@ test('the trail waits while all is sent but a recording is still here (MAS-257)'
   const c = await db.addComment({ ...page, ...text('One'), session_id: s.id });
   await db.addSessionVideo(s.id, new Blob(['rec']));
   assert.equal(await db.trailWaiting(s.id), false, 'a comment is still a draft');
-  await db.requestIssue(c.id, 'One');
+  await db.claimComment(c.id, () => 'One');
   await db.confirmIssue(c.id, 'WEB-1', 'u1');
   assert.equal(await db.trailWaiting(s.id), true);
   await db.deleteSessionVideos(s.id);

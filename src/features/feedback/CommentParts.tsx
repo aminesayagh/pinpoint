@@ -5,7 +5,7 @@
 import { Hint } from '@/components/IconButton';
 import { MediaViewer } from '@/components/MediaViewer';
 import { Avatar } from '@/components/Avatar';
-import { Play } from 'lucide-react';
+import { Ellipsis, Play } from 'lucide-react';
 import { cn } from '@heroui/react';
 import { Show } from '@/components/Show';
 import { useEffect, useMemo, useState } from 'react';
@@ -228,5 +228,23 @@ function VideoThumb({
         }}
       />
     </>
+  );
+}
+
+/**
+ * In place of a comment's actions while it is in Linear's hands (being sent, or waiting for a
+ * check): they come back if it turns out not to be there. Looks like the actions button, disabled.
+ */
+export function Sending() {
+  return (
+    <Hint plain label="Being sent to Linear">
+      <span
+        role="img"
+        aria-label="Being sent to Linear"
+        className="grid size-8 flex-none place-items-center text-muted opacity-50"
+      >
+        <Ellipsis size={16} />
+      </span>
+    </Hint>
   );
 }

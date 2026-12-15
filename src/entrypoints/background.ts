@@ -3,6 +3,7 @@ import {
   allowedSites,
   contextComment,
   CAPTURE_PORT,
+  SENDING_PORT,
   pendingStart,
   setCaptureBusy,
 } from '@/lib/store';
@@ -25,6 +26,7 @@ import {
   listSessions,
   LOG_LEVEL,
   SESSION_STATUS,
+  releaseUploads,
 } from '@/lib/db';
 import {
   listen,
@@ -161,6 +163,17 @@ export default defineBackground(() => {
     const tabId = port.sender?.tab?.id;
     if (tabId) port.onDisconnect.addListener(() => unmarkTab(tabId));
   });
+  // Sends running: once the last one's panel is gone, what it left mid-upload is a draft again.
+  let sending = 0;
+  browser.runtime.onConnect.addListener((port) => {
+    if (port.name !== SENDING_PORT) return;
+    sending++;
+    port.onDisconnect.addListener(() => {
+      if (--sending === 0) void releaseUploads().catch(() => {});
+    });
+  });
+  // The browser starting: no send can be running.
+  browser.runtime.onStartup.addListener(() => void releaseUploads().catch(() => {}));
   // A window closed while the background slept (its page's goodbye unheard): its mark goes too,
   // or it would block ending the session from every other window.
   browser.windows.onRemoved.addListener((windowId) => void mark((_t, w) => w !== windowId));
