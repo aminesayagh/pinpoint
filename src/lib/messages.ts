@@ -74,7 +74,10 @@ export type FromPage =
   | { type: typeof MSG.composeArea; area: Area }
   /** The reviewer resized a comment's rectangle on the page. */
   | { type: typeof MSG.area; id: string; area: Area }
-  /** `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). */
+  /**
+   * `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). Answered
+   * `true` once stored, or with why not.
+   */
   | { type: typeof MSG.composeSave; text: string; images?: string[] }
   | { type: typeof MSG.composeCancel }
   /** A capture tool's shortcut, pressed on the page (SHORTCUTS). */

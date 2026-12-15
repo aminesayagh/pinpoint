@@ -67,7 +67,18 @@ export function Composer() {
       return setError('These images are too large together: up to 25 MB. Remove one to save.');
     sending.current = true;
     void Promise.all(imgs.images.map(toDataUrl)).then(
-      (images) => send({ type: MSG.composeSave, text: text.trim(), images }),
+      async (images) => {
+        // Closed only once the toolkit says the comment is stored: on a failure, or no answer
+        // (the toolkit reloaded), the box stays open with everything written, and says why.
+        const saved = await toExtension({ type: MSG.composeSave, text: text.trim(), images });
+        if (saved === true) return toPage('close');
+        sending.current = false;
+        setError(
+          typeof saved === 'string'
+            ? `Could not save the comment: ${saved}. Try again.`
+            : 'Could not save the comment: Pinpoint did not answer. Try again.',
+        );
+      },
       () => {
         sending.current = false;
         setError('An image could not be read. Remove it to save.');

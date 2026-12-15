@@ -172,7 +172,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     async function save(text: string, images: Blob[]) {
       const c = context.current;
       const session = sessionRef.current;
-      if (!c || !session) return;
+      if (!c || !session) throw new Error('the review was ended or changed meanwhile');
       const shot = await shotPromise.current;
       const { element, page_url, page_title, viewport_width, viewport_height } = c;
       await saveNewComment(
@@ -217,7 +217,11 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       go('commenting');
     }
 
-    const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
+    const onMessage = (
+      m: FromPage,
+      sender: Browser.runtime.MessageSender,
+      reply: (answer: unknown) => void,
+    ) => {
       // MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page, for this recording.
       if (m.type === MSG.recBoxCmd) return recCommand(m.cmd);
       // Text or images written, or all removed: whether ending would lose something.
@@ -250,15 +254,20 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         setError(undefined);
         return idle();
       }
+      // The comment box waits for this answer before closing: true once the comment is stored,
+      // else why not. On a failure the capture goes on, so the box can try again with its text.
       if (m.type === MSG.composeSave) {
-        if (stepRef.current !== 'commenting') return;
+        if (stepRef.current !== 'commenting') {
+          reply('the comment box is no longer part of a capture');
+          return;
+        }
         void Promise.all((m.images ?? []).map(fromDataUrl))
           .then((images) => save(m.text, images))
-          .catch((e: Error) => {
-            setError(`Could not save the comment: ${e.message}`);
-            idle();
-          });
-        return;
+          .then(
+            () => reply(true),
+            (e: Error) => reply(e.message),
+          );
+        return true; // answers later
       }
       if (m.type === MSG.selectCancelled) {
         if (stepRef.current === 'selecting') go('idle');
