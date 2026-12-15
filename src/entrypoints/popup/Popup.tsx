@@ -65,6 +65,10 @@ export function Popup() {
    */
   function panel(request: Omit<OpenSessionRequest, 'at'>) {
     if (!tab) return;
+    // Another screen leaves the session in progress, or opens another: not while a comment is open.
+    const active = state?.kind === 'active' ? state.session.id : undefined;
+    if (anyBusy(marks) && request.id !== active)
+      return setError(busyIn(marks, tab.windowId) ? BUSY_MESSAGE : BUSY_ELSEWHERE);
     const item = openSession(tab.windowId);
     void item.setValue(stamped(request));
     void browser.sidePanel.open({ windowId: tab.windowId }).then(

@@ -94,6 +94,17 @@ export const busyIn = (all: Record<string, number> | undefined, windowId: number
   Object.values(all ?? {}).includes(windowId);
 
 /**
+ * The one rule for every change of the session in progress (start, open another, Back, end): not
+ * while a comment is being written or a box recorded in any tab, which would lose it. Its message
+ * (`windowId`: the asking window, to say where), or undefined when nothing is open.
+ */
+export async function busyReason(windowId?: number) {
+  const all = await captureBusy.getValue();
+  if (!anyBusy(all)) return;
+  return windowId !== undefined && busyIn(all, windowId) ? BUSY_MESSAGE : BUSY_ELSEWHERE;
+}
+
+/**
  * The write itself: in the background only, through its queue (see `captureBusy`). Keeps the marks
  * for which `keep` is true; `add` marks a tab with its window.
  */

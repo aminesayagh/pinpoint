@@ -10,7 +10,7 @@ import { createSession, listSessions, SESSION_STATUS, setSessionStatus } from '@
 import { environment } from '@/lib/environment';
 import { holdRecording } from '@/features/selection/useRecording';
 import { useLive } from '@/lib/useLive';
-import { openSession, takeRequest } from '@/lib/store';
+import { busyReason, openSession, takeRequest } from '@/lib/store';
 
 type SettingsTab = 'issues' | 'account';
 type View =
@@ -61,8 +61,11 @@ export default function App() {
       if (!request) return;
       const shown = viewRef.current;
       // Leaving the session shown for the list or the settings: as Back, it no longer takes the
-      // comments nor records.
-      if (shown?.name === 'session' && shown.id !== request.id) leave(shown.id);
+      // comments nor records. Not while a comment is open (the popup said so already).
+      if (shown?.name === 'session' && shown.id !== request.id) {
+        if (await busyReason()) return;
+        leave(shown.id);
+      }
       setView(
         request.settings
           ? { name: 'settings', tab: 'issues' }
@@ -101,11 +104,23 @@ export default function App() {
     leave(id);
   };
 
+  // Opening another session makes it the one in progress: not while a comment is open.
+  async function open(id: string) {
+    const why =
+      id === activeId ? undefined : await busyReason((await browser.windows.getCurrent()).id);
+    if (why) return setError(why);
+    setError(undefined);
+    setView({ name: 'session', id });
+  }
+
   // UC-05: one click starts it, with no name and no issue; both come later, from its footer.
   async function start() {
     if (starting) return;
     setStarting(true);
     try {
+      // A new session pauses the one in progress, and with it a comment being written.
+      const why = await busyReason((await browser.windows.getCurrent()).id);
+      if (why) return setError(why);
       const s = await createSession({ metadata: environment() });
       setError(undefined);
       setView({ name: 'session', id: s.id });
@@ -163,7 +178,7 @@ export default function App() {
             ),
           sessions: () => (
             <>
-              <SessionList onOpen={(id) => setView({ name: 'session', id })} />
+              <SessionList onOpen={(id) => void open(id)} />
               {footer}
             </>
           ),

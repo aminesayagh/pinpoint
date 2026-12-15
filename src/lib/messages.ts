@@ -262,13 +262,14 @@ export function listen<M extends ToExtension | ToPage>(
  * end that the page or panel holding it is gone. Opened again if the background restarts.
  * Returns the way to close it.
  */
-export function stayConnected(name: string) {
+export function stayConnected(name: string, onConnect?: () => void) {
   let port: Browser.runtime.Port | undefined;
   let stopped = false;
   const connect = () => {
     if (stopped) return;
     try {
       port = browser.runtime.connect({ name });
+      onConnect?.(); // each time: what the background forgot with the old port is said again
       port.onDisconnect.addListener(() => setTimeout(connect, 100));
     } catch {
       // The extension was reloaded: this page goes with it.

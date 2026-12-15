@@ -42,8 +42,11 @@ async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: numb
 function useBusyMark(tab: Tab | undefined, busy: boolean) {
   useEffect(() => {
     if (!tab || !busy) return;
-    void toBackground('setBusy', true).catch(() => {});
-    const close = stayConnected(CAPTURE_PORT);
+    // Marked again at each reconnect: the background clears the mark when the old port goes.
+    const close = stayConnected(
+      CAPTURE_PORT,
+      () => void toBackground('setBusy', true).catch(() => {}),
+    );
     return () => {
       close();
       void toBackground('setBusy', false).catch(() => {});

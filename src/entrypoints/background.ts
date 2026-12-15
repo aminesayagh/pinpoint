@@ -151,18 +151,19 @@ export default defineBackground(() => {
   let marks = Promise.resolve();
   const mark = (...args: Parameters<typeof setCaptureBusy>) =>
     (marks = marks.then(() => setCaptureBusy(...args)).catch(() => {}));
-  const unmarkTab = (tabId: number) => void mark((t) => t !== String(tabId));
-  inBackground('setBusy', ({ sender, data: busy }) => {
+  const unmarkTab = (tabId: number) => mark((t) => t !== String(tabId));
+  // Answered once written: the capture knows its mark is there.
+  inBackground('setBusy', async ({ sender, data: busy }) => {
     const tab = sender.tab;
     if (!tab?.id) return;
-    if (busy) void mark(() => true, { tabId: tab.id, windowId: tab.windowId });
-    else unmarkTab(tab.id);
+    if (busy) await mark(() => true, { tabId: tab.id, windowId: tab.windowId });
+    else await unmarkTab(tab.id);
   });
   // A page closed or reloaded while a comment was open on it: its window's mark goes.
   browser.runtime.onConnect.addListener((port) => {
     if (!port.name.startsWith(CAPTURE_PORT)) return;
     const tabId = port.sender?.tab?.id;
-    if (tabId) port.onDisconnect.addListener(() => unmarkTab(tabId));
+    if (tabId) port.onDisconnect.addListener(() => void unmarkTab(tabId));
   });
   // Sends running: once the last one's panel is gone, what it left mid-upload is a draft again.
   let sending = 0;
@@ -178,7 +179,7 @@ export default defineBackground(() => {
   // A window closed while the background slept (its page's goodbye unheard): its mark goes too,
   // or it would block ending the session from every other window.
   browser.windows.onRemoved.addListener((windowId) => void mark((_t, w) => w !== windowId));
-  browser.tabs.onRemoved.addListener(unmarkTab);
+  browser.tabs.onRemoved.addListener((tabId) => void unmarkTab(tabId));
 
   // Clicking the toolbar icon opens the popup (MAS-289), no longer the side panel. Chrome keeps
   // this setting from earlier versions: it is turned off, not just left out.
