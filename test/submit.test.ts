@@ -529,12 +529,11 @@ test('while a comment is sent, its answers can no longer be split, edited or add
   const linear = fakeLinear(ok, {
     onUpload: async () => {
       tried.push(
-        ...[db.splitAnswer(answer.id), db.updateComment(answer.id, { content: { text: 'x' } })].map(
-          (p) =>
-            p.then(
-              () => 'saved',
-              (e: Error) => e.message,
-            ),
+        ...[db.splitAnswer(answer.id), db.editComment(answer.id, 'x')].map((p) =>
+          p.then(
+            () => 'saved',
+            (e: Error) => e.message,
+          ),
         ),
       );
     },
