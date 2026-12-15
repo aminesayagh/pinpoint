@@ -3,6 +3,7 @@
 // are the ones used before, so what is stored keeps working.
 import { useEffect, useState } from 'react';
 import { storage, type WxtStorageItem } from 'wxt/utils/storage';
+import type { Member } from '@/features/linear/mentions';
 import type {
   ContextCommentRequest,
   OpenSessionRequest,
@@ -126,3 +127,12 @@ export function useStored<T>(item: WxtStorageItem<T, Record<string, unknown>>) {
   }, [item]);
   return value;
 }
+
+/**
+ * The Linear team members offered by "@", per team, kept for the browser session (in memory): the
+ * comment box shows them at once instead of asking Linear each time it opens (MAS-226).
+ */
+export const teamMembers = storage.defineItem<Record<string, { at: number; members: Member[] }>>(
+  'session:pinpoint_team_members',
+  { fallback: {} },
+);
