@@ -124,22 +124,25 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
   // A rectangle resized on the page: saved with its comment.
   useEffect(() => {
     if (!draw || !tab) return;
-    return listen<FromPage>((m) => {
-      // The page (re)loaded and its script is ready: its pins now, not at the next change.
-      if (m.type === 'pinpoint:here') return void ask((n) => n + 1);
-      if (m.type !== 'pinpoint:area') return;
-      const c = items.find((i) => i.id === m.id);
-      // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
-      if (!c?.element) return;
-      const element = { ...c.element, area: m.area };
-      // Its screenshot is cut again to the new rectangle, from the page's screenshot taken at
-      // capture (where the element stood then), as while writing. Saved first: the comment's
-      // change then shows both.
-      void recrop(c, element)
-        .catch(() => {})
-        .then(() => updateComment(c.id, { element }))
-        .catch(() => ask((n) => n + 1));
-    });
+    return listen<FromPage>(
+      (m) => {
+        // The page (re)loaded and its script is ready: its pins now, not at the next change.
+        if (m.type === 'pinpoint:here') return void ask((n) => n + 1);
+        if (m.type !== 'pinpoint:area') return;
+        const c = items.find((i) => i.id === m.id);
+        // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
+        if (!c?.element) return;
+        const element = { ...c.element, area: m.area };
+        // Its screenshot is cut again to the new rectangle, from the page's screenshot taken at
+        // capture (where the element stood then), as while writing. Saved first: the comment's
+        // change then shows both.
+        void recrop(c, element)
+          .catch(() => {})
+          .then(() => updateComment(c.id, { element }))
+          .catch(() => ask((n) => n + 1));
+      },
+      { tab: tab.id },
+    ); // this tab's page only: another reviewed tab has its own pins
   }, [items, tab, draw]);
   const found = useStored(pinsGone);
   const gone = draw
