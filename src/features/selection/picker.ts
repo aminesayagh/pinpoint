@@ -10,6 +10,7 @@
 import type { CaptureMode, FromPage } from '@/lib/messages';
 import { pageContext } from './context';
 import type { ViewportRect } from './crop';
+import { MSG } from '@/lib/messageNames';
 
 const DRAG_MIN = 4; // px: below this a press is a click, not a drag
 
@@ -171,7 +172,7 @@ export function createPicker(send: (m: FromPage) => void) {
           const context = pageContext(el);
           // The drawn rectangle, from the element's corner: the pin goes to its center.
           if (context.element && box) context.element.area = drawn();
-          send({ type: 'pinpoint:selected', context, rect: area() ?? lastBox! });
+          send({ type: MSG.selected, context, rect: area() ?? lastBox! });
         }, 100),
       ),
     );
@@ -182,7 +183,7 @@ export function createPicker(send: (m: FromPage) => void) {
     e.preventDefault();
     e.stopImmediatePropagation();
     stop();
-    send({ type: 'pinpoint:select-cancelled' });
+    send({ type: MSG.selectCancelled });
   }
 
   function stop() {

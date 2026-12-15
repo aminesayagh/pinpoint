@@ -2,6 +2,7 @@
 // recorder itself is the offscreen document (entrypoints/offscreen), the only one that holds the
 // tab's stream.
 import { toExtension, type RecorderState, type ToRecorder } from './messages';
+import { MSG } from './messageNames.ts';
 
 /**
  * Recording is hidden until it works reliably (MAS-229): no record button, no right-click item.
@@ -13,12 +14,12 @@ export const toRecorder = (m: ToRecorder) => toExtension(m);
 
 /** The recording in progress, if any: no recorder open, no recording. */
 export const recordingState = async () =>
-  ((await toRecorder({ type: 'pinpoint:rec-state' })) as RecorderState | undefined) ?? undefined;
+  ((await toRecorder({ type: MSG.recState })) as RecorderState | undefined) ?? undefined;
 
 /** Stops the recording of this session, if one runs, and waits until its video is saved. */
 export async function stopRecording(sessionId: string) {
   if ((await recordingState())?.sessionId !== sessionId) return;
-  const r = (await toRecorder({ type: 'pinpoint:rec-stop' })) as { error: string } | undefined;
+  const r = (await toRecorder({ type: MSG.recStop })) as { error: string } | undefined;
   if (r?.error) throw new Error(r.error);
 }
 
@@ -27,8 +28,7 @@ export async function stopRecording(sessionId: string) {
  * allowed. Opening the session again resumes it, unless the reviewer paused it.
  */
 export async function holdRecording(sessionId: string) {
-  if ((await recordingState())?.sessionId === sessionId)
-    await toRecorder({ type: 'pinpoint:rec-pause' });
+  if ((await recordingState())?.sessionId === sessionId) await toRecorder({ type: MSG.recPause });
 }
 
 /**
@@ -56,7 +56,7 @@ export async function startRecording(sessionId: string, tabId: number) {
       justification: 'Records the reviewed tab while the reviewer asks for it.',
     });
   const r = (await toRecorder({
-    type: 'pinpoint:rec-start',
+    type: MSG.recStart,
     streamId,
     sessionId,
     tabId,

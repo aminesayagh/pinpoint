@@ -71,6 +71,7 @@ import { usePins, type PageTab } from '@/features/feedback/usePins';
 import { useCapture } from '@/features/selection/useCapture';
 import { useSessionRecording } from '@/features/selection/useRecording';
 import { RECORDING_ENABLED } from '@/lib/recorder';
+import { MSG } from '@/lib/messageNames';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
 // places it). Pinned at first, it stays open; unpinned, it collapses to the grip, the pin and the
@@ -395,7 +396,7 @@ export function Toolkit() {
     const c = comments.find((x) => x.id === id);
     if (!tab || !c) return;
     if (page && pageOf(c) === page) {
-      void toTab(tab.id, { type: 'pinpoint:reveal', id });
+      void toTab(tab.id, { type: MSG.reveal, id });
       return;
     }
     if (!c.page_url) return;
@@ -416,7 +417,7 @@ export function Toolkit() {
       if (Date.now() - request.at > 15_000) return;
       let tries = 0;
       t = setInterval(() => {
-        void toTab(tab.id, { type: 'pinpoint:reveal', id: request.id }).then(
+        void toTab(tab.id, { type: MSG.reveal, id: request.id }).then(
           (found) => (found === true || ++tries >= 12) && clearInterval(t),
         );
       }, 800);

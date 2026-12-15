@@ -5,6 +5,7 @@
 import { toTab } from './messages.ts'; // with .ts: the tests load this file in plain Node
 
 const ALL_SITES = '<all_urls>';
+import { MSG } from './messageNames.ts';
 
 /** Match pattern for the site of a URL, any port: `http://localhost/*`. Undefined for chrome:// etc. */
 export function sitePattern(url: string | undefined) {
@@ -142,6 +143,6 @@ export async function reachPage(tab: { id?: number; url?: string }) {
   if (!tab.id || !sitePattern(tab.url)) return false;
   if (!(await hasSiteAccess(tab.url)) && !(await requestSiteAccess(tab.url))) return false;
   // The page script answers every message: no answer, it isn't there yet.
-  if ((await toTab(tab.id, { type: 'pinpoint:ping' })) !== true) await injectContentScript(tab.id);
+  if ((await toTab(tab.id, { type: MSG.ping })) !== true) await injectContentScript(tab.id);
   return true;
 }

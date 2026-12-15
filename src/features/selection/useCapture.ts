@@ -20,6 +20,7 @@ import { CAPTURE_PORT, contextComment, recBox, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
 import { cropScreenshot, type ViewportRect } from './crop';
+import { MSG } from '@/lib/messageNames';
 
 type RecCmd = 'pause' | 'resume' | 'save' | 'discard';
 type Step = 'idle' | 'selecting' | 'recording' | 'commenting';
@@ -103,7 +104,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       if (!tabRef.current || stepRef.current !== 'idle') return;
       setError(undefined);
       try {
-        await toPage({ type: 'pinpoint:select-start', mode: m });
+        await toPage({ type: MSG.selectStart, mode: m });
         mode.current = m;
         setTool(m);
         go('selecting');
@@ -127,7 +128,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       if (alive && stale.tabId !== tab.id) return; // another tab's, still recording
       void recBox.removeValue();
       if (!alive) return;
-      void toTab(stale.tabId, { type: 'pinpoint:rec-box-end' });
+      void toTab(stale.tabId, { type: MSG.recBoxEnd });
       void endScreencast(stale.tabId);
     });
   }, [tab]);
@@ -189,10 +190,10 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       failed: (e: unknown) => undefined = () => undefined,
     ) {
       // Right away, the comment box: it can no longer end up in the screenshot.
-      await toPage({ type: 'pinpoint:select-stop' }).catch(() => {});
+      await toPage({ type: MSG.selectStop }).catch(() => {});
       // A recorded box keeps the size it was recorded at: no handles.
       const fixed = !!video.current;
-      if ((await toPage({ type: 'pinpoint:compose', fixed }).catch(() => false)) !== true) {
+      if ((await toPage({ type: MSG.compose, fixed }).catch(() => false)) !== true) {
         setError('Could not open the comment box on the page. Reload the page and try again.');
         return idle();
       }
@@ -207,15 +208,15 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
 
     const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
       // MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page, for this recording.
-      if (m.type === 'pinpoint:rec-box-cmd') return recCommand(m.cmd);
+      if (m.type === MSG.recBoxCmd) return recCommand(m.cmd);
       // Text or images written, or all removed: whether ending would lose something.
-      if (m.type === 'pinpoint:compose-written') {
+      if (m.type === MSG.composeWritten) {
         if (stepRef.current === 'commenting') setWritten(m.written);
         return;
       }
       // Resized while writing: saved with this rectangle, and its screenshot cut again from the
       // one taken at capture (where the element stood then, plus the new offsets).
-      if (m.type === 'pinpoint:compose-area') {
+      if (m.type === MSG.composeArea) {
         const c = context.current;
         const el = c?.element;
         if (stepRef.current !== 'commenting' || !c || !el) return;
@@ -233,12 +234,12 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         }
         return;
       }
-      if (m.type === 'pinpoint:compose-cancel') {
+      if (m.type === MSG.composeCancel) {
         if (stepRef.current !== 'commenting') return;
         setError(undefined);
         return idle();
       }
-      if (m.type === 'pinpoint:compose-save') {
+      if (m.type === MSG.composeSave) {
         if (stepRef.current !== 'commenting') return;
         void Promise.all((m.images ?? []).map(fromDataUrl))
           .then((images) => save(m.text, images))
@@ -248,11 +249,11 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
           });
         return;
       }
-      if (m.type === 'pinpoint:select-cancelled') {
+      if (m.type === MSG.selectCancelled) {
         if (stepRef.current === 'selecting') go('idle');
         return;
       }
-      if (m.type !== 'pinpoint:selected' || stepRef.current !== 'selecting' || !sender.tab) return;
+      if (m.type !== MSG.selected || stepRef.current !== 'selecting' || !sender.tab) return;
       const { windowId } = sender.tab;
       // The size the toolkit emulates on the tab, saved with the comment.
       void views
@@ -276,13 +277,13 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         // MAS-239: the box is recorded first; Save opens the comment box (the screenshot, taken
         // before, is the comment's thumbnail).
         if (mode.current === 'record') {
-          await toPage({ type: 'pinpoint:select-stop' }).catch(() => {});
+          await toPage({ type: MSG.selectStop }).catch(() => {});
           try {
             const recording = await recordBox(tab.id, m.rect);
             const state: RecBoxState = { tabId: tab.id, paused: false, elapsed: 0, at: Date.now() };
             rec.current = { recording, rect: m.rect, context: m.context, dataUrl, state };
             await recBox.setValue(state);
-            void toPage({ type: 'pinpoint:rec-box', rect: m.rect }).catch(() => {});
+            void toPage({ type: MSG.recBox, rect: m.rect }).catch(() => {});
             go('recording');
           } catch (e) {
             setError(`Could not record: ${(e as Error).message}`);
@@ -300,7 +301,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       if (cmd === 'save' || cmd === 'discard') {
         rec.current = undefined;
         void recBox.removeValue();
-        void toPage({ type: 'pinpoint:rec-box-end' }).catch(() => {});
+        void toPage({ type: MSG.recBoxEnd }).catch(() => {});
         if (cmd === 'discard') {
           r.recording.discard();
           return idle();
@@ -337,15 +338,13 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
   useEffect(() => {
     if (prevSession.current === sessionId) return;
     prevSession.current = sessionId;
-    if (stepRef.current === 'commenting')
-      void toPage({ type: 'pinpoint:compose-close' }).catch(() => {});
-    if (stepRef.current === 'selecting')
-      void toPage({ type: 'pinpoint:select-stop' }).catch(() => {});
+    if (stepRef.current === 'commenting') void toPage({ type: MSG.composeClose }).catch(() => {});
+    if (stepRef.current === 'selecting') void toPage({ type: MSG.selectStop }).catch(() => {});
     if (rec.current) {
       rec.current.recording.discard();
       rec.current = undefined;
       void recBox.removeValue();
-      void toPage({ type: 'pinpoint:rec-box-end' }).catch(() => {});
+      void toPage({ type: MSG.recBoxEnd }).catch(() => {});
     }
     context.current = undefined;
     video.current = undefined;

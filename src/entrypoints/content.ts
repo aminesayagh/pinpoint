@@ -14,6 +14,7 @@ import {
   type FromPage,
   type ToPage,
 } from '@/lib/messages';
+import { MSG } from '@/lib/messageNames';
 
 export default defineContentScript({
   // Registered at runtime, only on sites the reviewer allowed (see lib/sites.ts).
@@ -60,12 +61,12 @@ export default defineContentScript({
       if (!tool) return;
       e.preventDefault();
       e.stopPropagation();
-      tell({ type: 'pinpoint:shortcut', mode: tool.mode });
+      tell({ type: MSG.shortcut, mode: tool.mode });
     };
     document.addEventListener('keydown', onShortcut, true);
 
     const send = (m: FromPage) => {
-      if (m.type === 'pinpoint:select-cancelled') {
+      if (m.type === MSG.selectCancelled) {
         pins.hide(false);
         toolkit.hide(false);
       }
@@ -73,8 +74,8 @@ export default defineContentScript({
     };
     const picker = createPicker(send);
     // MAS-239: the box being recorded; Esc throws the recording away.
-    const recBox = createRecBox(() => tell({ type: 'pinpoint:rec-box-cmd', cmd: 'discard' }));
-    recordTrail((page, step) => tell({ type: 'pinpoint:step', page, step }));
+    const recBox = createRecBox(() => tell({ type: MSG.recBoxCmd, cmd: 'discard' }));
+    recordTrail((page, step) => tell({ type: MSG.step, page, step }));
     // UC-50: the page's console entries, from entrypoints/console.ts in the page's own world.
     // The time is this script's: strictly later each time, so entries keep the order printed.
     let last = 0;
@@ -82,24 +83,24 @@ export default defineContentScript({
       const entry = readConsoleEntry((e as CustomEvent).detail);
       if (!entry) return;
       last = Math.max(Date.now(), last + 1);
-      tell({ type: 'pinpoint:log', entry, at: new Date(last).toISOString() });
+      tell({ type: MSG.log, entry, at: new Date(last).toISOString() });
     }
     document.addEventListener(CONSOLE_EVENT, onConsole);
     document.dispatchEvent(new CustomEvent(CONSOLE_READY));
     listen<ToPage>((m, _sender, reply) => {
       // Pins stay out of the screenshot: hidden from the selection until the comment box opens,
       // which is after the screenshot.
-      if (m.type === 'pinpoint:select-start') {
+      if (m.type === MSG.selectStart) {
         pins.hide(true);
         toolkit.hide(true); // out of the screenshot too
         picker.start(m.mode);
       }
-      if (m.type === 'pinpoint:select-stop') {
+      if (m.type === MSG.selectStop) {
         picker.stop();
         pins.hide(false);
         toolkit.hide(false);
       }
-      if (m.type === 'pinpoint:compose') {
+      if (m.type === MSG.compose) {
         pins.hide(false);
         // The ring goes around the captured rectangle, not the element behind it; the box opens
         // even if the page replaced that element meanwhile.
@@ -116,23 +117,23 @@ export default defineContentScript({
                 // The comment is saved with this rectangle, and its screenshot cut again.
                 end: () => {
                   const area = picker.drawn();
-                  if (area) tell({ type: 'pinpoint:compose-area', area });
+                  if (area) tell({ type: MSG.composeArea, area });
                 },
               },
         );
       }
-      if (m.type === 'pinpoint:rec-box') recBox.show(m.rect);
-      if (m.type === 'pinpoint:rec-box-end') recBox.hide();
-      if (m.type === 'pinpoint:compose-close') {
+      if (m.type === MSG.recBox) recBox.show(m.rect);
+      if (m.type === MSG.recBoxEnd) recBox.hide();
+      if (m.type === MSG.composeClose) {
         composer.close();
         pins.hide(false);
       }
-      if (m.type === 'pinpoint:pins')
+      if (m.type === MSG.pins)
         return void reply({ found: pins.set(m.pins, m.current), width: innerWidth });
-      if (m.type === 'pinpoint:reveal') return void reply(pins.reveal(m.id, m.edit));
+      if (m.type === MSG.reveal) return void reply(pins.reveal(m.id, m.edit));
       reply(true); // ack, so the side panel knows the script is here
     });
     // Listening now: the side panel's first try may have come before this script was on the page.
-    tell({ type: 'pinpoint:here' });
+    tell({ type: MSG.here });
   },
 });

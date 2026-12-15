@@ -1,6 +1,7 @@
 import type { Step } from '@/features/selection/trail';
 import type { ViewportRect } from '@/features/selection/crop';
 import type { CommentElement, PageState } from '@/lib/db';
+import { MSG } from './messageNames.ts';
 
 export type Area = NonNullable<CommentElement['area']>;
 
@@ -18,27 +19,27 @@ export interface PageContext {
 /** Extension → content script. */
 export type ToPage =
   /** `element`: a click selects a page element (MAS-235); otherwise a rectangle is drawn. */
-  | { type: 'pinpoint:select-start'; mode?: CaptureMode }
-  | { type: 'pinpoint:select-stop' }
+  | { type: typeof MSG.selectStart; mode?: CaptureMode }
+  | { type: typeof MSG.selectStop }
   /** The floating comment box next to the selection; `fixed`: a recorded box, not resizable. */
-  | { type: 'pinpoint:compose'; fixed?: boolean }
-  | { type: 'pinpoint:compose-close' }
+  | { type: typeof MSG.compose; fixed?: boolean }
+  | { type: typeof MSG.composeClose }
   /** MAS-239: the box being recorded, outlined just outside it (so it isn't in the video). */
-  | { type: 'pinpoint:rec-box'; rect: { x: number; y: number; width: number; height: number } }
-  | { type: 'pinpoint:rec-box-end' }
-  | { type: 'pinpoint:ping' }
+  | { type: typeof MSG.recBox; rect: { x: number; y: number; width: number; height: number } }
+  | { type: typeof MSG.recBoxEnd }
+  | { type: typeof MSG.ping }
   /**
    * The session's comments on this page, drawn as pins (UC-74). Reply: for each, whether the page
    * still has its element, and the window width.
    */
   | {
-      type: 'pinpoint:pins';
+      type: typeof MSG.pins;
       pins: Pin[];
       /** The emulated screen size (`screenOf`), when there is one: the window's width may not say it. */
       current?: string;
     }
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
-  | { type: 'pinpoint:reveal'; id: string; edit?: boolean };
+  | { type: typeof MSG.reveal; id: string; edit?: boolean };
 
 export interface Pin {
   /** The comment's id: its card reads the comment itself. */
@@ -63,27 +64,27 @@ export interface Pin {
 /** Content script → extension. */
 export type FromPage =
   /** MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page (discard). */
-  | { type: 'pinpoint:rec-box-cmd'; cmd: 'pause' | 'resume' | 'save' | 'discard' }
+  | { type: typeof MSG.recBoxCmd; cmd: 'pause' | 'resume' | 'save' | 'discard' }
   /** The page script is ready to draw pins: the side panel sends them now. */
-  | { type: 'pinpoint:here' }
+  | { type: typeof MSG.here }
   /** `rect`: the selected element in the viewport (CSS px), ready for the screenshot. */
-  | { type: 'pinpoint:selected'; context: PageContext; rect: ViewportRect }
-  | { type: 'pinpoint:select-cancelled' }
+  | { type: typeof MSG.selected; context: PageContext; rect: ViewportRect }
+  | { type: typeof MSG.selectCancelled }
   /** The reviewer resized the rectangle of the comment being written. */
-  | { type: 'pinpoint:compose-area'; area: Area }
+  | { type: typeof MSG.composeArea; area: Area }
   /** The reviewer resized a comment's rectangle on the page. */
-  | { type: 'pinpoint:area'; id: string; area: Area }
+  | { type: typeof MSG.area; id: string; area: Area }
   /** `images`: pasted or dropped images, as data URLs (messages carry JSON only, UC-49). */
-  | { type: 'pinpoint:compose-save'; text: string; images?: string[] }
-  | { type: 'pinpoint:compose-cancel' }
+  | { type: typeof MSG.composeSave; text: string; images?: string[] }
+  | { type: typeof MSG.composeCancel }
   /** A capture tool's shortcut, pressed on the page (SHORTCUTS). */
-  | { type: 'pinpoint:shortcut'; mode: CaptureMode }
+  | { type: typeof MSG.shortcut; mode: CaptureMode }
   /** The comment box now holds text or images, or no longer does (MAS-259). */
-  | { type: 'pinpoint:compose-written'; written: boolean }
+  | { type: typeof MSG.composeWritten; written: boolean }
   /** One step of the interaction trail (UC-108), kept by the background. */
-  | { type: 'pinpoint:step'; page: PageState; step?: Step }
+  | { type: typeof MSG.step; page: PageState; step?: Step }
   /** `at`: set by the content script, never by the page (its clock may be faked). */
-  | { type: 'pinpoint:log'; entry: ConsoleEntry; at: string };
+  | { type: typeof MSG.log; entry: ConsoleEntry; at: string };
 
 /** A console entry of the reviewed page (entrypoints/console.ts, UC-50). */
 export interface ConsoleEntry {
@@ -194,19 +195,19 @@ export interface ViewChange {
 /** Toolkit and side panel → background. */
 /** Side panel → the recorder (offscreen document, MAS-76). Only it holds the tab's stream. */
 export type ToRecorder =
-  | { type: 'pinpoint:rec-start'; streamId: string; sessionId: string; tabId: number }
+  | { type: typeof MSG.recStart; streamId: string; sessionId: string; tabId: number }
   /** `byReviewer`: their own pause, from the record button; only they resume it (UC-51). */
-  | { type: 'pinpoint:rec-pause'; byReviewer?: boolean }
+  | { type: typeof MSG.recPause; byReviewer?: boolean }
   /** `keepPaused`: the reviewer lets go of their pause while something else still holds it. */
-  | { type: 'pinpoint:rec-resume'; byReviewer?: boolean; keepPaused?: boolean }
-  | { type: 'pinpoint:rec-stop' } // answers once the video is saved
-  | { type: 'pinpoint:rec-state' }; // answers with a RecorderState
+  | { type: typeof MSG.recResume; byReviewer?: boolean; keepPaused?: boolean }
+  | { type: typeof MSG.recStop } // answers once the video is saved
+  | { type: typeof MSG.recState }; // answers with a RecorderState
 
 /** Recorder → side panel: the recording ended and its video is saved, or `error` says why not. */
 export type FromRecorder =
-  | { type: 'pinpoint:recording-ended'; sessionId: string; error?: string }
+  | { type: typeof MSG.recordingEnded; sessionId: string; error?: string }
   /** From the background: the right-click menu started a recording. */
-  | { type: 'pinpoint:recording-started' };
+  | { type: typeof MSG.recordingStarted };
 
 export interface RecorderState {
   sessionId: string;

@@ -14,6 +14,7 @@ import { ago } from '@/lib/time';
 import { groupComments, pageKey, pageOf, pageTitle, type GroupBy, type SortBy } from './organize';
 import { SavedThumbnail } from './Thumbnail';
 import { CommentItem, CommentMenu, Lead } from './CommentItem';
+import { MSG } from '@/lib/messageNames';
 
 /** The page in the active tab, to know which rows can be shown on it. */
 function useActivePage() {
@@ -109,9 +110,7 @@ export function FeedbackList({
   }
 
   const reveal = (c: CommentView, tabId: number) =>
-    void toTab(tabId, { type: 'pinpoint:reveal', id: c.id }).then(
-      (found) => found === true || recheck(),
-    );
+    void toTab(tabId, { type: MSG.reveal, id: c.id }).then((found) => found === true || recheck());
 
   /** Its pin can show: it has one, and its element isn't known gone from the page shown. */
   const canShow = (c: CommentView) =>
@@ -138,7 +137,7 @@ export function FeedbackList({
     // Tried until the page has loaded and drawn its pins: a slow page takes a few seconds.
     let tries = 0;
     const t = setInterval(() => {
-      void toTab(tab.id, { type: 'pinpoint:reveal', id: pending.id })
+      void toTab(tab.id, { type: MSG.reveal, id: pending.id })
         .then((answer) => answer === true)
         .then((found) => {
           if (found || ++tries >= 12) {

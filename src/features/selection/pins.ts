@@ -9,6 +9,7 @@ import { sizeLabel } from '@/features/feedback/organize';
 import { connectFrame } from './connectFrame';
 import { placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
+import { MSG } from '@/lib/messageNames';
 
 const SIZE = 32;
 const CARD = 360; // wide enough for a name and a time on one row
@@ -148,7 +149,7 @@ export function createPins() {
   }
 
   function onResize(id: string, area: Area) {
-    void toExtension({ type: 'pinpoint:area', id, area });
+    void toExtension({ type: MSG.area, id, area });
   }
 
   // One pill for all pins, filled for the one under the cursor.
