@@ -1,6 +1,7 @@
 import {
   Check,
   ChevronDown,
+  Circle,
   Ellipsis,
   Crop,
   GripVertical,
@@ -65,11 +66,13 @@ import type { WxtStorageItem } from 'wxt/utils/storage';
 import { pageKey, pageOf, pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
 import { usePins, type PageTab } from '@/features/feedback/usePins';
 import { useCapture } from '@/features/selection/useCapture';
+import { useSessionRecording } from '@/features/selection/useRecording';
+import { RECORDING_ENABLED } from '@/lib/recorder';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
-// places it). Closed, it shows the grip and the comment count; hovering opens it, the pin keeps it
-// open. It makes the comments itself, and draws their pins, with the side panel closed (MAS-289):
-// only Done opens the panel, to send.
+// places it). Pinned at first, it stays open; unpinned, it collapses to the grip, the pin and the
+// comments 800 ms after the pointer leaves, and opens again on hover (MAS-289). It makes the
+// comments itself, and draws their pins, with the side panel closed: only Done opens the panel.
 
 /** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
 /** The toolkit's size for each of those names. */
@@ -136,6 +139,8 @@ export function Toolkit() {
   const allViews = useStored(views);
   const view: View = (tab && allViews?.[tab.id]) || {};
   const ui = useStored(toolkitUi) ?? {};
+  const pinned = ui.pinned ?? true; // pinned at first (MAS-289)
+  const sessionRec = useSessionRecording(live?.session?.id, RECORDING_ENABLED);
   // A comment being written or a box recorded, in any window (the session is shared by all, and
   // the tab may have moved): Done waits, or it would be lost.
   const busyMarks = useStored(captureBusy);
@@ -143,17 +148,22 @@ export function Toolkit() {
   // Which message: the box is in this window, or in another one (where this page shows none).
   const busyMessage = tab && !busyIn(busyMarks, tab.windowId) ? BUSY_ELSEWHERE : BUSY_MESSAGE;
   const [hover, setHover] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
   // A tap or click elsewhere on the page takes the focus out of the frame: the bar closes (a tap
   // that opened it has no "pointer left" to close it).
+  // The lists close too: open, they keep the bar from collapsing.
   useEffect(() => {
-    const left = () => setHover(false);
+    const left = () => {
+      setHover(false);
+      setListOpen(false);
+      setMoreOpen(false);
+    };
     window.addEventListener('blur', left);
     return () => window.removeEventListener('blur', left);
   }, []);
-  const [listOpen, setListOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
   const listButton = useRef<HTMLSpanElement>(null);
   const [dragging, setDragging] = useState(false);
   const [commandError, setError] = useState<string>(); // a size or panel that failed
@@ -187,7 +197,19 @@ export function Toolkit() {
     const s = Math.floor((rec.elapsed + (rec.paused ? 0 : Math.max(0, tick - rec.at))) / 1000);
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   })();
-  const open = hover || focused || !!ui.pinned || listOpen || dragging || !!rec;
+  // Never collapsed while something is under way: a capture or its comment box, a box recording, a
+  // list, a drag.
+  const open =
+    hover ||
+    focused ||
+    pinned ||
+    listOpen ||
+    moreOpen ||
+    dragging ||
+    !!rec ||
+    capture.step !== 'idle';
+  // The grip: hidden at rest (its space kept), shown on hover, collapsed, and while it is used.
+  const gripShown = hover || !open || dragging || !!rec;
   // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
   // Opened by the bar itself, not by the frame's transparent margin around it…
   const { hoverProps: barHover } = useHover({ onHoverStart: () => setHover(true) });
@@ -197,12 +219,9 @@ export function Toolkit() {
     onHoverStart: () => clearTimeout(closing.current),
     onHoverEnd: () => {
       clearTimeout(closing.current);
-      closing.current = setTimeout(() => setHover(false), 300);
+      closing.current = setTimeout(() => setHover(false), 800);
     },
   });
-  // The list closes with the bar, unless the bar stays open (pinned, or the keyboard in it).
-  if (listOpen && !hover && !focused && !ui.pinned) setListOpen(false);
-  if (moreOpen && !hover && !focused && !ui.pinned) setMoreOpen(false);
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
 
@@ -455,15 +474,14 @@ export function Toolkit() {
     return n ? `${label}, ${n} ${n === 1 ? 'comment' : 'comments'}` : label;
   };
 
-  // A narrow page (a phone size): past 80% of its width, the bar's last groups (the pin, then the
-  // comments, then the sizes) go into "…", from the last. Their widths are measured with all of
-  // them shown, so moving them doesn't change the measure.
+  // A narrow page (a phone size): past 80% of its width, the sizes go into "…" first, then the
+  // comments (MAS-289); the grip, the pin, the tools and the session group stay. Their widths are
+  // measured with all of them shown, so moving them doesn't change the measure.
   const [hide, setHide] = useState(0);
   const fullWidth = useRef(0);
-  const groupWidths = useRef([0, 0, 0]); // sizes, comments, pin, with their separators
+  const groupWidths = useRef([0, 0]); // sizes, comments, with their separators
   const sizesGroup = useRef<HTMLSpanElement>(null);
   const commentsGroup = useRef<HTMLSpanElement>(null);
-  const pinGroup = useRef<HTMLSpanElement>(null);
   // What the last measure was taken with: when it changes, everything is shown and measured again.
   const measuredFor = useRef('');
   // The count per size, not only the total: each sets its button's width.
@@ -480,21 +498,39 @@ export function Toolkit() {
     measuredFor.current = key;
     if (hide === 0) {
       fullWidth.current = bar.current.offsetWidth;
-      groupWidths.current = [sizesGroup, commentsGroup, pinGroup].map(
-        (g) => g.current?.offsetWidth ?? 0,
-      );
+      groupWidths.current = [sizesGroup, commentsGroup].map((g) => g.current?.offsetWidth ?? 0);
     }
     const room = (layout.avail ?? Infinity) * 0.8;
     let n = 0;
     let width = fullWidth.current;
-    while (width > room && n < 3) {
-      width -= groupWidths.current[2 - n]!;
+    while (width > room && n < 2) {
+      width -= groupWidths.current[n]!;
       if (n === 0) width += MORE_WIDTH;
       n += 1;
     }
     if (n !== hide) setHide(n);
     // Measured again when what the bar shows changes: the counts, the comments, the size chosen.
   }, [open, rec, hide, layout.avail, measureKey]);
+
+  // The session's comments: after the sizes, or next to the pin while the bar is collapsed.
+  const commentsTool = (
+    <span ref={listButton} className="contents">
+      <Tool
+        label="The session's comments"
+        tip={tip}
+        isSelected={listOpen}
+        onChange={(o) => {
+          setListOpen(o);
+          if (o) setMoreOpen(false);
+        }}
+        wide
+      >
+        <MessageSquare size={16} />
+        <span className="tabular-nums">{comments.length}</span>
+        <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
+      </Tool>
+    </span>
+  );
 
   // "…": what doesn't fit, as a list under (or above) the bar, like the comments.
   const more = (
@@ -512,13 +548,12 @@ export function Toolkit() {
             aria-label="More tools"
             onAction={(k) => {
               setMoreOpen(false);
-              if (k === 'pin') return saveUi({ ...ui, pinned: !ui.pinned });
               if (k === 'comments') return setListOpen(true);
               screen(k === 'laptop' ? undefined : (k as Screen));
             }}
           >
             {[
-              ...(hide >= 3
+              ...(hide >= 1
                 ? ([
                     ['laptop', 'Laptop size', Laptop],
                     ['tablet', 'Tablet size', Tablet],
@@ -528,15 +563,9 @@ export function Toolkit() {
               ...(hide >= 2
                 ? ([['comments', "The session's comments", MessageSquare]] as const)
                 : []),
-              ...(hide >= 1
-                ? ([
-                    ['pin', ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open', Pin],
-                  ] as const)
-                : []),
             ].map(([id, label, Icon]) => {
-              const n = id === 'comments' ? comments.length : id === 'pin' ? 0 : perScreen(id);
-              const chosen =
-                id === 'pin' ? !!ui.pinned : id !== 'comments' && (view.screen ?? 'laptop') === id;
+              const n = id === 'comments' ? comments.length : perScreen(id);
+              const chosen = id !== 'comments' && (view.screen ?? 'laptop') === id;
               return (
                 <ListBox.Item key={id} id={id} textValue={label} className="rounded-lg">
                   <Icon size={16} className="shrink-0" />
@@ -646,12 +675,12 @@ export function Toolkit() {
           <div {...barHover} className="flex items-center pl-1">
             {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. Outside
                   the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
-                  they move the bar. */}
+                  they move the bar. Hidden at rest, its space kept; the keyboard's focus shows it. */}
             <Hint label="Move the toolkit" plain placement={tip}>
               <button
                 type="button"
                 aria-label="Move the toolkit"
-                className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
+                className={`grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted transition-opacity focus-visible:opacity-100 active:cursor-grabbing ${gripShown ? '' : 'opacity-0'}`}
                 {...pointer}
                 onKeyDown={moveProps.onKeyDown}
               >
@@ -660,31 +689,6 @@ export function Toolkit() {
             </Hint>
             <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
               {/* `layout="position"`: kept from stretching with the bar; each fades in. */}
-              {/* MAS-247: the closed bar's count is a button, for the keyboard and for a tap: it
-                  opens the bar, which then stays open while the focus is in it. */}
-              {!open && (
-                <motion.div
-                  key="count"
-                  layout="position"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={SPRING}
-                >
-                  <Hint label="Open the toolkit" placement={tip}>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg px-1.5"
-                      aria-label={`Open the toolkit, ${comments.length} comment${comments.length === 1 ? '' : 's'}`}
-                      aria-expanded={false}
-                      onPress={() => setHover(true)}
-                    >
-                      <MessageSquare size={16} className="shrink-0" />
-                      <span className="tabular-nums">{comments.length}</span>
-                    </Button>
-                  </Hint>
-                </motion.div>
-              )}
               {rec && (
                 <motion.div
                   key="rec"
@@ -694,10 +698,11 @@ export function Toolkit() {
                   transition={SPRING}
                   className="flex items-center gap-1 whitespace-nowrap"
                 >
-                  <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm tabular-nums">
+                  {/* The box's own time, in a black chip: not the session's. */}
+                  <span className="flex h-7 items-center gap-1.5 rounded-lg bg-foreground px-2 text-sm text-background tabular-nums">
                     <span
                       aria-hidden
-                      className={`size-2 rounded-full bg-danger ${rec.paused ? 'opacity-40' : 'animate-pulse'}`}
+                      className={`size-2 rounded-full bg-current ${rec.paused ? 'opacity-40' : 'animate-pulse'}`}
                     />
                     <span aria-label="Recording time">{recTime}</span>
                   </span>
@@ -723,6 +728,29 @@ export function Toolkit() {
                   </Hint>
                 </motion.div>
               )}
+              {!rec && (
+                <motion.div
+                  key="pin"
+                  layout="position"
+                  className="flex items-center gap-0.5 whitespace-nowrap"
+                >
+                  <Tool
+                    label={
+                      pinned
+                        ? 'Let the toolkit hide when the pointer leaves'
+                        : 'Keep the toolkit open'
+                    }
+                    tip={tip}
+                    isSelected={pinned}
+                    onChange={(p) => saveUi({ ...ui, pinned: p })}
+                  >
+                    <Pin size={16} />
+                  </Tool>
+                  {/* Collapsed: the comments next to the pin. A tap opens their list, which opens the
+                      bar (MAS-247: for the keyboard and for touch). */}
+                  {!open && commentsTool}
+                </motion.div>
+              )}
               {open && !rec && (
                 <motion.div
                   key="tools"
@@ -732,54 +760,40 @@ export function Toolkit() {
                   transition={SPRING}
                   className="flex items-center gap-0.5 whitespace-nowrap"
                 >
+                  <Separator orientation="vertical" className="h-5" />
                   {/* The ways to start a comment (UC-141, MAS-239): each starts the capture at once,
-                      during which the bar is hidden; Esc leaves it. */}
-                  <Hint
-                    label={withKey('Draw over what needs a change', 'draw-area')}
-                    placement={tip}
-                  >
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg"
-                      aria-label="Draw over what needs a change"
-                      aria-keyshortcuts={keyOf('draw-area')}
+                      during which the bar is hidden; Esc leaves it. The tool stays chosen until the
+                      capture ends (its comment saved or thrown away). */}
+                  {CAPTURE_TOOLS.map(([mode, command, label, Icon]) => (
+                    <Tool
+                      key={mode}
+                      label={withKey(label, command)}
+                      tip={tip}
+                      isSelected={capture.step !== 'idle' && capture.tool === mode}
                       isDisabled={!tab}
-                      onPress={() => startCapture('area')}
+                      aria-keyshortcuts={keyOf(command)}
+                      onPress={() => startCapture(mode)}
                     >
-                      <Crop size={16} />
-                    </Button>
-                  </Hint>
-                  <Hint label={withKey('Select a page element', 'select-element')} placement={tip}>
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg"
-                      aria-label="Select a page element"
-                      aria-keyshortcuts={keyOf('select-element')}
-                      isDisabled={!tab}
-                      onPress={() => startCapture('element')}
-                    >
-                      <SquareDashedMousePointer size={16} />
-                    </Button>
-                  </Hint>
-                  <Hint label={withKey('Record a box of the page', 'record-box')} placement={tip}>
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-lg"
-                      aria-label="Record a box of the page"
-                      aria-keyshortcuts={keyOf('record-box')}
-                      isDisabled={!tab}
-                      onPress={() => startCapture('record')}
-                    >
-                      <Video size={16} />
-                    </Button>
-                  </Hint>
-                  {hide < 3 && (
+                      <Icon size={16} />
+                    </Tool>
+                  ))}
+                  {hide > 0 && (
+                    <>
+                      <Separator orientation="vertical" className="h-5" />
+                      <Tool
+                        label="More tools"
+                        tip={tip}
+                        isSelected={moreOpen}
+                        onChange={(o) => {
+                          setMoreOpen(o);
+                          if (o) setListOpen(false);
+                        }}
+                      >
+                        <Ellipsis size={16} />
+                      </Tool>
+                    </>
+                  )}
+                  {hide < 1 && (
                     <span ref={sizesGroup} className="flex items-center gap-0.5">
                       <Separator orientation="vertical" className="h-5" />
                       <ToggleButtonGroup
@@ -827,51 +841,38 @@ export function Toolkit() {
                   {hide < 2 && (
                     <span ref={commentsGroup} className="flex items-center gap-0.5">
                       <Separator orientation="vertical" className="h-5" />
-                      <span ref={listButton} className="contents">
-                        <Tool
-                          label="The session's comments"
-                          tip={tip}
-                          isSelected={listOpen}
-                          onChange={setListOpen}
-                          wide
-                        >
-                          <MessageSquare size={16} />
-                          <span className="tabular-nums">{comments.length}</span>
-                          <ChevronDown size={14} className={layout.up ? 'rotate-180' : ''} />
-                        </Tool>
-                      </span>
+                      {commentsTool}
                     </span>
-                  )}
-                  {hide < 1 && (
-                    <span ref={pinGroup} className="flex items-center gap-0.5">
-                      <Separator orientation="vertical" className="h-5" />
-                      <Tool
-                        label={ui.pinned ? 'Let the toolkit close' : 'Keep the toolkit open'}
-                        tip={tip}
-                        isSelected={!!ui.pinned}
-                        onChange={(pinned) => saveUi({ ...ui, pinned })}
-                      >
-                        <Pin size={16} />
-                      </Tool>
-                    </span>
-                  )}
-                  {hide > 0 && (
-                    <>
-                      <Separator orientation="vertical" className="h-5" />
-                      <Tool
-                        label="More tools"
-                        tip={tip}
-                        isSelected={moreOpen}
-                        onChange={(o) => {
-                          setMoreOpen(o);
-                          if (o) setListOpen(false);
-                        }}
-                      >
-                        <Ellipsis size={16} />
-                      </Tool>
-                    </>
                   )}
                   <Separator orientation="vertical" className="h-5" />
+                  {/* UC-51: the session recording, started from the side panel or the right-click
+                      menu. Recording: a pause icon and the time in gray; paused by the reviewer, a
+                      dot and the time, which resumes it. */}
+                  {sessionRec && (
+                    <Hint
+                      label={
+                        sessionRec.held ? 'Resume the tab recording' : 'Pause the tab recording'
+                      }
+                      placement={tip}
+                    >
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="rounded-lg px-1.5 text-muted"
+                        aria-label={`${sessionRec.held ? 'Resume' : 'Pause'} the tab recording, ${sessionRec.time}`}
+                        onPress={sessionRec.held ? sessionRec.resume : sessionRec.pause}
+                      >
+                        {sessionRec.held ? (
+                          <Circle size={10} fill="currentColor" />
+                        ) : (
+                          <Pause size={16} />
+                        )}
+                        <span role="timer" className="tabular-nums">
+                          {sessionRec.time}
+                        </span>
+                      </Button>
+                    </Hint>
+                  )}
                   {/* Never disabled: a press while a comment is open says why it waits. */}
                   <Hint label="End the review, then send from the side panel" placement={tip}>
                     <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
@@ -897,6 +898,13 @@ export function Toolkit() {
     </div>
   );
 }
+
+/** The ways to start a comment, in the bar's order (MAS-289): element, rectangle, record. */
+const CAPTURE_TOOLS = [
+  ['element', 'select-element', 'Select a page element', SquareDashedMousePointer],
+  ['area', 'draw-area', 'Draw over what needs a change', Crop],
+  ['record', 'record-box', 'Record a box of the page', Video],
+] as const satisfies readonly (readonly [CaptureMode, string, string, unknown])[];
 
 /** "…" in the bar: what is put there when it doesn't fit, with its separator. */
 const MORE_WIDTH = 42;
@@ -928,6 +936,8 @@ function Tool({
   wide?: boolean;
   children: ReactNode;
   isSelected?: boolean;
+  isDisabled?: boolean;
+  'aria-keyshortcuts'?: string;
   onChange?: (selected: boolean) => void;
   onPress?: () => void;
 }) {
