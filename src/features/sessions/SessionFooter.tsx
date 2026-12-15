@@ -5,6 +5,7 @@ import { SESSION_STATUS, type CommentView, type SessionView } from '@/lib/db';
 import { useBoard } from '@/features/linear/useConfiguration';
 import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { AttachTrail, NameField, SendSettings } from '@/features/linear/SessionDestination';
+import { ExportButton } from '@/features/export/ExportButton';
 
 const BAR = 'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1 text-sm';
 
@@ -23,8 +24,8 @@ export function SessionFooter({
 }: {
   session: SessionView;
   items: CommentView[];
-  /** How many unsent comments are checked. */
-  checked: number;
+  /** The unsent comments checked, by id: sent, or exported (MAS-301). */
+  checked: string[];
   onReviewDone: () => void;
   onSend: () => void;
 }) {
@@ -77,11 +78,16 @@ export function SessionFooter({
                 </p>
               </Show>
               <ButtonGroup className="shrink-0">
+                <ExportButton
+                  session={session}
+                  comments={items.filter((i) => checked.includes(i.id))}
+                  onError={setError}
+                />
                 <SendSettings session={session} connected={connected} onError={setError} />
                 {/* Nothing checked: Send waits, unless some issues wait to be checked on Linear. */}
-                <Button isDisabled={!connected || (!checked && !unsure)} onPress={onSend}>
+                <Button isDisabled={!connected || (!checked.length && !unsure)} onPress={onSend}>
                   <ButtonGroup.Separator />
-                  {checked ? `Send ${checked}` : unsure ? 'Check' : 'Send'}
+                  {checked.length ? `Send ${checked.length}` : unsure ? 'Check' : 'Send'}
                 </Button>
               </ButtonGroup>
             </div>
