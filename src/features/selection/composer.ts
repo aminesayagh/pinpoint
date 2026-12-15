@@ -4,6 +4,7 @@
 // for their own field (ChatGPT does) cannot take it. This script draws the ring and places the frame.
 
 import { connectFrame } from './connectFrame';
+import type { Placement } from '@floating-ui/dom';
 import { placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
 
@@ -84,6 +85,7 @@ export function createComposer() {
 
     let full = false;
     let size = 44 + 2 * PAD;
+    let side: Placement | undefined;
     const place = () => {
       if (full) {
         Object.assign(box.style, { top: '0px', left: '0px', width: '100vw' });
@@ -99,7 +101,10 @@ export function createComposer() {
         width: `${r.width + 6}px`,
         height: `${r.height + 6}px`,
       });
-      void placeBeside(r, box, { gap: GAP, pad: PAD }).then((at) => {
+      // The side is chosen once, when the box opens: growing into the card on the first letter,
+      // it would otherwise jump to whichever side fits the new size best.
+      void placeBeside(r, box, { gap: GAP, pad: PAD, keep: side }).then((at) => {
+        side ??= at;
         if (!full) box.classList.toggle('above', at.startsWith('top'));
       });
       frame = requestAnimationFrame(place); // follows scrolling and layout changes
