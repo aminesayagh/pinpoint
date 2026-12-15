@@ -14,6 +14,7 @@ import {
   watchFloating,
 } from '@/features/feedback/CommentField';
 import { toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
+import { MSG } from '@/lib/messageNames';
 
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
@@ -39,7 +40,7 @@ export function Composer() {
   // if the box closes.
   const written = RECORDED || !!text.trim() || imgs.images.length > 0;
   useEffect(() => {
-    void toExtension({ type: 'pinpoint:compose-written', written });
+    void toExtension({ type: MSG.composeWritten, written });
   }, [written]);
 
   // The emoji dropdown floats past the body: measure after each change, not only on resizes.
@@ -66,7 +67,7 @@ export function Composer() {
       return setError('These images are too large together: up to 25 MB. Remove one to save.');
     sending.current = true;
     void Promise.all(imgs.images.map(toDataUrl)).then(
-      (images) => send({ type: 'pinpoint:compose-save', text: text.trim(), images }),
+      (images) => send({ type: MSG.composeSave, text: text.trim(), images }),
       () => {
         sending.current = false;
         setError('An image could not be read. Remove it to save.');
@@ -74,8 +75,7 @@ export function Composer() {
     );
   };
   /** UC-78: cancelling asks first once something is written; nothing to lose, nothing to ask. */
-  const cancel = () =>
-    written ? setConfirming(true) : void send({ type: 'pinpoint:compose-cancel' });
+  const cancel = () => (written ? setConfirming(true) : void send({ type: MSG.composeCancel }));
   // Escape pressed on the page (composer.ts passes it on): as inside the box; on the question,
   // it goes back to writing. An empty box also closes once the focus leaves it (a click on the
   // page, the side panel, the toolkit): nothing is lost. A written one stays.
@@ -90,7 +90,7 @@ export function Composer() {
       else latest.current.cancel();
     });
     const leave = () => {
-      if (!latest.current.written) void send({ type: 'pinpoint:compose-cancel' });
+      if (!latest.current.written) void send({ type: MSG.composeCancel });
     };
     window.addEventListener('blur', leave);
     return () => {
@@ -117,7 +117,7 @@ export function Composer() {
           <Button size="sm" variant="secondary" autoFocus onPress={() => setConfirming(false)}>
             Keep writing
           </Button>
-          <Button size="sm" onPress={() => void send({ type: 'pinpoint:compose-cancel' })}>
+          <Button size="sm" onPress={() => void send({ type: MSG.composeCancel })}>
             Discard
           </Button>
         </div>

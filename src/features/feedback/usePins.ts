@@ -16,6 +16,7 @@ import { pinsGone, useStored, views } from '@/lib/store';
 import { listen, toTab, type FromPage } from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
 import { pageOf, screenOf, sizeLabel } from './organize';
+import { MSG } from '@/lib/messageNames';
 
 export type PageTab = { id: number; page: string };
 
@@ -89,7 +90,7 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
     }));
     const check = () =>
       toTab<{ found: boolean[]; width: number }>(tab.id, {
-        type: 'pinpoint:pins',
+        type: MSG.pins,
         pins,
         current,
       }).then((answer) => {
@@ -119,15 +120,15 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
   // the comments closed the open card (a reply sent from it, for one).
   useEffect(() => {
     if (!tab || !draw) return;
-    return () => void toTab(tab.id, { type: 'pinpoint:pins', pins: [] });
+    return () => void toTab(tab.id, { type: MSG.pins, pins: [] });
   }, [tab, draw]);
   // A rectangle resized on the page: saved with its comment.
   useEffect(() => {
     if (!draw || !tab) return;
     return listen<FromPage>((m) => {
       // The page (re)loaded and its script is ready: its pins now, not at the next change.
-      if (m.type === 'pinpoint:here') return void ask((n) => n + 1);
-      if (m.type !== 'pinpoint:area') return;
+      if (m.type === MSG.here) return void ask((n) => n + 1);
+      if (m.type !== MSG.area) return;
       const c = items.find((i) => i.id === m.id);
       // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
       if (!c?.element) return;

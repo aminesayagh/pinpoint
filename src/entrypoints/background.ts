@@ -38,6 +38,7 @@ import {
 import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 import { updateBadge, updateBadges } from '@/lib/badge';
+import { MSG } from '@/lib/messageNames';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) =>
@@ -115,9 +116,9 @@ export default defineBackground(() => {
 
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   listen<FromPage>((m) => {
-    if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
+    if (m.type === MSG.step) void addInteraction(m.page, m.step).catch(() => {});
     // UC-50: the reviewed page's console, kept for the session in progress only.
-    if (m.type === 'pinpoint:log')
+    if (m.type === MSG.log)
       void addSessionLog({
         level: LOG_LEVEL[m.entry.level],
         message: m.entry.message,
@@ -132,14 +133,14 @@ export default defineBackground(() => {
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (!change.url) return;
     void (async () => {
-      const rec = (await toExtension({ type: 'pinpoint:rec-state' })) as RecorderState | undefined;
+      const rec = (await toExtension({ type: MSG.recState })) as RecorderState | undefined;
       if (rec?.tabId !== tabId) return;
       const session = await getSession(rec.sessionId);
       const hold =
         session?.status !== SESSION_STATUS.in_progress || !(await hasSiteAccess(change.url));
       // A pause of the reviewer's own stays: only they resume it.
       if (!rec.held && hold !== rec.paused)
-        await toExtension({ type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume' });
+        await toExtension({ type: hold ? MSG.recPause : MSG.recResume });
     })();
   });
 
@@ -235,11 +236,11 @@ export default defineBackground(() => {
         if (!session) return;
         try {
           await startRecording(session.id, id);
-          await toExtension({ type: 'pinpoint:recording-started' });
+          await toExtension({ type: MSG.recordingStarted });
         } catch (e) {
           // The panel shows it, as for a recording that ended on an error.
           const ended: FromRecorder = {
-            type: 'pinpoint:recording-ended',
+            type: MSG.recordingEnded,
             sessionId: session.id,
             error: `Could not record: ${(e as Error).message}`,
           };
@@ -259,6 +260,6 @@ export default defineBackground(() => {
     if (mode && tab?.windowId) commentOrStart(tab, mode);
   });
   listen<FromPage>((m, sender) => {
-    if (m.type === 'pinpoint:shortcut' && sender.tab?.windowId) commentOrStart(sender.tab, m.mode);
+    if (m.type === MSG.shortcut && sender.tab?.windowId) commentOrStart(sender.tab, m.mode);
   });
 });

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { listen, type FromRecorder, type RecorderState } from '@/lib/messages';
 import { recordingState, startRecording, toRecorder } from '@/lib/recorder';
 import { hasSiteAccess } from '@/lib/sites';
+import { MSG } from '@/lib/messageNames';
 
 export { holdRecording, recordingState, stopRecording } from '@/lib/recorder';
 
@@ -35,8 +36,8 @@ export function useRecording(sessionId: string, paused: boolean) {
   useEffect(() => {
     return listen<FromRecorder>((m) => {
       // Started from the right-click menu: show it here too.
-      if (m?.type === 'pinpoint:recording-started') return void recordingState().then(setRec);
-      if (m?.type !== 'pinpoint:recording-ended') return;
+      if (m?.type === MSG.recordingStarted) return void recordingState().then(setRec);
+      if (m?.type !== MSG.recordingEnded) return;
       setRec(undefined);
       if (m.sessionId === sessionId && m.error) setError(m.error);
     });
@@ -53,7 +54,7 @@ export function useRecording(sessionId: string, paused: boolean) {
     const sync = async () => {
       const hold = await mustHold(mine.tabId, paused);
       if (mine.held || hold === mine.paused) return; // the reviewer's own pause stays
-      const next = await toRecorder({ type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume' });
+      const next = await toRecorder({ type: hold ? MSG.recPause : MSG.recResume });
       setRec(next as RecorderState | undefined);
     };
     void sync();
@@ -65,7 +66,7 @@ export function useRecording(sessionId: string, paused: boolean) {
 
   // `now` ticks once a second: right after a start or a resume it can still be older than `at`.
   const elapsed = mine ? mine.elapsed + (mine.paused ? 0 : Math.max(0, now - mine.at)) : 0;
-  const byReviewer = (type: 'pinpoint:rec-pause' | 'pinpoint:rec-resume') =>
+  const byReviewer = (type: typeof MSG.recPause | typeof MSG.recResume) =>
     void toRecorder({ type, byReviewer: true }).then((r) => setRec(r as RecorderState | undefined));
   return {
     recording: !!mine,
@@ -86,11 +87,11 @@ export function useRecording(sessionId: string, paused: boolean) {
         })
         .then(setRec, (e: Error) => setError(`Could not record: ${e.message}`));
     },
-    pause: () => byReviewer('pinpoint:rec-pause'),
+    pause: () => byReviewer(MSG.recPause),
     // On a site that isn't allowed, it lets go of the pause without recording that site.
     resume: () =>
       void (mine ? mustHold(mine.tabId, paused) : Promise.resolve(false)).then((keepPaused) =>
-        toRecorder({ type: 'pinpoint:rec-resume', byReviewer: true, keepPaused }).then((r) =>
+        toRecorder({ type: MSG.recResume, byReviewer: true, keepPaused }).then((r) =>
           setRec(r as RecorderState | undefined),
         ),
       ),
@@ -127,11 +128,11 @@ export function useSessionRecording(sessionId: string | undefined, enabled: bool
     paused: rec.paused,
     held: rec.held,
     time: minutes(rec.elapsed + (rec.paused ? 0 : Math.max(0, now - rec.at))),
-    pause: () => void toRecorder({ type: 'pinpoint:rec-pause', byReviewer: true }).then(set),
+    pause: () => void toRecorder({ type: MSG.recPause, byReviewer: true }).then(set),
     // On a site that isn't allowed, it lets go of the pause without recording that site.
     resume: () =>
       void mustHold(rec.tabId, false).then((keepPaused) =>
-        toRecorder({ type: 'pinpoint:rec-resume', byReviewer: true, keepPaused }).then(set),
+        toRecorder({ type: MSG.recResume, byReviewer: true, keepPaused }).then(set),
       ),
   };
 }

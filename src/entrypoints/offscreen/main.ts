@@ -11,6 +11,7 @@ import {
   type RecorderState,
   type ToRecorder,
 } from '@/lib/messages';
+import { MSG, RECORDER_PREFIX } from '@/lib/messageNames';
 
 let recorder: MediaRecorder | undefined;
 let state: RecorderState | undefined;
@@ -22,7 +23,7 @@ function elapsed() {
   return state.paused ? state.elapsed : state.elapsed + Date.now() - state.at;
 }
 
-async function start(m: Extract<ToRecorder, { type: 'pinpoint:rec-start' }>) {
+async function start(m: Extract<ToRecorder, { type: typeof MSG.recStart }>) {
   if (recorder) return state; // one at a time: the one running
   const stream = await navigator.mediaDevices.getUserMedia({
     video: {
@@ -48,7 +49,7 @@ async function start(m: Extract<ToRecorder, { type: 'pinpoint:rec-start' }>) {
   void saved.then((error) => {
     // Tells the panel, which may be showing a running recording (the tab was closed, or the
     // reviewer pressed Chrome's own "Stop sharing"), then closes this document.
-    const ended: FromRecorder = { type: 'pinpoint:recording-ended', sessionId: m.sessionId, error };
+    const ended: FromRecorder = { type: MSG.recordingEnded, sessionId: m.sessionId, error };
     void toExtension(ended)
       // Not if a new recording started meanwhile, in this same document.
       .finally(() => setTimeout(() => !recorder && window.close(), 500));
@@ -68,13 +69,13 @@ async function start(m: Extract<ToRecorder, { type: 'pinpoint:rec-start' }>) {
 }
 
 listen<ToRecorder>((message, _sender, reply) => {
-  if (!message?.type?.startsWith('pinpoint:rec-')) return;
+  if (!message?.type?.startsWith(RECORDER_PREFIX)) return;
   const now = () => state && { ...state, elapsed: elapsed(), at: Date.now() };
   switch (message.type) {
-    case 'pinpoint:rec-start':
+    case MSG.recStart:
       start(message).then(reply, (e: Error) => reply({ error: e.message }));
       return true;
-    case 'pinpoint:rec-pause':
+    case MSG.recPause:
       if (state && message.byReviewer) state = { ...state, held: true };
       if (recorder?.state === 'recording' && state) {
         recorder.pause();
@@ -82,7 +83,7 @@ listen<ToRecorder>((message, _sender, reply) => {
       }
       reply(now());
       return;
-    case 'pinpoint:rec-resume':
+    case MSG.recResume:
       if (state && message.byReviewer) state = { ...state, held: false };
       // Only the reviewer resumes their own pause.
       if (recorder?.state === 'paused' && state && !state.held && !message.keepPaused) {
@@ -91,11 +92,11 @@ listen<ToRecorder>((message, _sender, reply) => {
       }
       reply(now());
       return;
-    case 'pinpoint:rec-stop':
+    case MSG.recStop:
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       void (saved ?? Promise.resolve(undefined)).then((error) => reply(error && { error }));
       return true;
-    case 'pinpoint:rec-state':
+    case MSG.recState:
       reply(now());
       return;
   }
