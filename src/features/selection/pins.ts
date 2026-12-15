@@ -84,7 +84,7 @@ export function createPins() {
       ${handleCss('.area')}
       .area.fixed i { display: none; } /* a recorded box keeps its size */
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
-               padding: 0; background: transparent; color-scheme: light; }
+               padding: 0; background: transparent; color-scheme: light dark; }
     `;
   root.append(style);
 

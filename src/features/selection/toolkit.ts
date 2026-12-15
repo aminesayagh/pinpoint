@@ -38,7 +38,7 @@ export function createToolkit() {
   frame.setAttribute('allowtransparency', 'true');
   frame.style.cssText =
     'position:fixed;width:0;height:0;border:0;margin:0;padding:0;background:transparent;' +
-    'color-scheme:light;';
+    'color-scheme:light dark;';
   root.append(frame);
   /**
    * Calls the extension, unless it was reloaded or updated: this copy of the script is then cut

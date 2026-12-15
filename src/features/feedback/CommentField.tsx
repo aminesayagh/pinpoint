@@ -18,14 +18,14 @@ const fieldClass = tv({
   base: 'flex min-w-0 rounded-[18px] border-[1.5px]',
   variants: {
     open: {
-      true: 'relative flex-col border-[#2563eb] bg-white',
+      true: 'relative flex-col border-[#2563eb] bg-surface',
       false: 'items-end gap-1.5 py-[7px] pr-[7px] pl-3.5',
     },
     inCard: { true: '', false: 'shadow-lg' },
   },
   compoundVariants: [
-    { open: false, inCard: true, class: 'border-slate-200 bg-slate-100' },
-    { open: false, inCard: false, class: 'border-[#2563eb] bg-white' },
+    { open: false, inCard: true, class: 'border-default bg-default' },
+    { open: false, inCard: false, class: 'border-[#2563eb] bg-surface' },
   ],
 });
 /** The open card's text: less room under it when media follow. */
@@ -38,13 +38,13 @@ const textRowClass = tv({
  * it, the text starts 12px from the top, as in the card (pt-3): the first letter doesn't move it.
  */
 const sendClass = tv({
-  base: 'grid flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-400',
+  base: 'grid flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-default disabled:text-muted',
   variants: { open: { true: 'size-[26px]', false: 'size-[30px]' } },
 });
 /** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
 const toolClass = tv({
-  base: 'grid size-7 place-items-center rounded-md text-slate-600 transition-colors hover:bg-slate-100',
-  variants: { active: { true: 'bg-slate-100', false: '' } },
+  base: 'grid size-7 place-items-center rounded-md text-muted transition-colors hover:bg-default',
+  variants: { active: { true: 'bg-default', false: '' } },
 });
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { highlightMentions, useMentions, useTeamMembers } from '@/features/linear/useMentions';
@@ -197,7 +197,7 @@ export function CommentField({
       <div
         ref={backdrop}
         aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden leading-5 break-words whitespace-pre-wrap text-slate-900"
+        className="pointer-events-none absolute inset-0 overflow-hidden leading-5 break-words whitespace-pre-wrap text-foreground"
       >
         {highlightMentions(text, members)}
       </div>
@@ -234,7 +234,7 @@ export function CommentField({
             onSubmit();
           }
         }}
-        className="relative h-5 max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-slate-900 outline-none placeholder:text-slate-400"
+        className="relative h-5 max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-foreground outline-none placeholder:text-muted"
       />
     </div>
   );
@@ -272,7 +272,7 @@ export function CommentField({
             <Show when={images?.dragging} className="px-3.5 pb-2">
               <DropArea />
             </Show>
-            <div className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5">
+            <div className="flex items-center gap-1 border-t border-default px-2 py-1.5">
               <Tool label="Emoji" active={emoji} onPress={() => setEmoji(!emoji)}>
                 <Smile size={16} />
               </Tool>
@@ -294,7 +294,7 @@ export function CommentField({
                       type="button"
                       aria-label="Cancel"
                       onClick={onCancel}
-                      className="grid size-[26px] place-items-center rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100"
+                      className="grid size-[26px] place-items-center rounded-md border border-default text-foreground hover:bg-default"
                     >
                       <X size={14} />
                     </button>
@@ -305,7 +305,7 @@ export function CommentField({
                       aria-label="Save"
                       disabled={!text.trim()}
                       onClick={onSubmit}
-                      className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400"
+                      className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-default disabled:text-muted"
                     >
                       <Check size={14} strokeWidth={2.5} />
                     </button>
@@ -383,17 +383,17 @@ function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
       columns={8}
       onEmojiSelect={({ emoji }) => onPick(emoji)}
       // Keep the caret in the text: the picker's own search takes the focus only when clicked.
-      className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-slate-200 bg-white shadow-lg"
+      className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-lg"
     >
       <EmojiPicker.Search
         placeholder="Search emoji"
-        className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-slate-100 px-2.5 py-1.5 text-sm outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-[#2563eb]/40"
+        className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-default px-2.5 py-1.5 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-[#2563eb]/40"
       />
       <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
-        <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+        <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-xs text-muted">
           Loading emoji…
         </EmojiPicker.Loading>
-        <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+        <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-xs text-muted">
           No emoji found.
         </EmojiPicker.Empty>
         <EmojiPicker.List
@@ -401,7 +401,7 @@ function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
           components={{
             CategoryHeader: ({ category, ...props }) => (
               <div
-                className="bg-white px-3 pt-3 pb-1.5 text-xs font-medium text-slate-500"
+                className="bg-surface px-3 pt-3 pb-1.5 text-xs font-medium text-muted"
                 {...props}
               >
                 {category.label}
@@ -414,7 +414,7 @@ function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
             ),
             Emoji: ({ emoji, ...props }) => (
               <button
-                className="flex size-8 items-center justify-center rounded-md text-lg data-[active]:bg-slate-100"
+                className="flex size-8 items-center justify-center rounded-md text-lg data-[active]:bg-default"
                 onMouseDown={(e) => e.preventDefault()}
                 {...props}
               >

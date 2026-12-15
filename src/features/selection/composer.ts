@@ -48,7 +48,7 @@ export function createComposer() {
                    box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
         ${handleCss('.outline')}
         iframe { position: fixed; width: ${WIDTH + 2 * PAD}px; height: ${44 + 2 * PAD}px;
-                 border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light; }
+                 border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light dark; }
         /* Entrance: the box rises toward the element, the ring fades in (the pin pops, in the frame). */
         iframe { animation: pp-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
                  transform-origin: top left; --from: 6px; }
