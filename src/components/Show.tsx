@@ -106,6 +106,14 @@ function useFade(grow?: boolean) {
       transition: { duration: 0 },
     };
   if (grow) return unfold;
+  // In a large box (the toolkit's bar), what comes in takes the box's time to grow, so it doesn't
+  // land before the box has made room for it; what leaves still goes quickly.
+  if (timing === resizeLarge)
+    return {
+      ...appear,
+      exit: { ...appear.exit, transition: appear.transition },
+      transition: { ...appear.transition, duration: timing.duration, layout: timing },
+    };
   return { ...appear, transition: { ...appear.transition, layout: timing } };
 }
 
