@@ -42,6 +42,7 @@ import {
 import { listComments, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
 import {
   SHORTCUTS,
+  toTab,
   type CaptureMode,
   type Screen,
   type View,
@@ -383,7 +384,7 @@ export function Toolkit() {
     const c = comments.find((x) => x.id === id);
     if (!tab || !c) return;
     if (page && pageOf(c) === page) {
-      void browser.tabs.sendMessage(tab.id, { type: 'pinpoint:reveal', id }).catch(() => {});
+      void toTab(tab.id, { type: 'pinpoint:reveal', id });
       return;
     }
     if (!c.page_url) return;
@@ -404,13 +405,9 @@ export function Toolkit() {
       if (Date.now() - request.at > 15_000) return;
       let tries = 0;
       t = setInterval(() => {
-        void browser.tabs
-          .sendMessage(tab.id, { type: 'pinpoint:reveal', id: request.id })
-          .then(
-            (found: boolean) => found,
-            () => false,
-          )
-          .then((found) => (found || ++tries >= 12) && clearInterval(t));
+        void toTab(tab.id, { type: 'pinpoint:reveal', id: request.id }).then(
+          (found) => (found === true || ++tries >= 12) && clearInterval(t),
+        );
       }, 800);
     });
     return () => clearInterval(t);

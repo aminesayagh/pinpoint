@@ -6,7 +6,7 @@ import { Show } from '@/components/Show';
 import { fromPage, toPage } from '@/lib/framePort';
 import { Button } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { FromPage } from '@/lib/messages';
+import { toExtension, type FromPage } from '@/lib/messages';
 import {
   CommentField,
   frameHeight,
@@ -24,7 +24,7 @@ const RECORDED = new URLSearchParams(location.search).has('recorded');
  */
 const MAX_IMAGES_BYTES = 25 * 1024 * 1024;
 const send = async (m: FromPage) => {
-  await browser.runtime.sendMessage(m).catch(() => {});
+  await toExtension(m);
   toPage('close');
 };
 
@@ -39,9 +39,7 @@ export function Composer() {
   // if the box closes.
   const written = RECORDED || !!text.trim() || imgs.images.length > 0;
   useEffect(() => {
-    void browser.runtime
-      .sendMessage({ type: 'pinpoint:compose-written', written } satisfies FromPage)
-      .catch(() => {});
+    void toExtension({ type: 'pinpoint:compose-written', written });
   }, [written]);
 
   // The emoji dropdown floats past the body: measure after each change, not only on resizes.

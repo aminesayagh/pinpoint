@@ -4,7 +4,7 @@
 // shown, and while the tab shows a site the reviewer hasn't allowed. One button starts it, pauses
 // it and resumes it (MAS-229); sending the session stops it.
 import { useEffect, useState } from 'react';
-import type { FromRecorder, RecorderState } from '@/lib/messages';
+import { listen, type FromRecorder, type RecorderState } from '@/lib/messages';
 import { recordingState, startRecording, toRecorder } from '@/lib/recorder';
 import { hasSiteAccess } from '@/lib/sites';
 
@@ -33,15 +33,13 @@ export function useRecording(sessionId: string, paused: boolean) {
   }, []);
   // It may end by itself: the tab closed, or Chrome's own "Stop sharing".
   useEffect(() => {
-    const onEnded = (m: FromRecorder) => {
+    return listen<FromRecorder>((m) => {
       // Started from the right-click menu: show it here too.
       if (m?.type === 'pinpoint:recording-started') return void recordingState().then(setRec);
       if (m?.type !== 'pinpoint:recording-ended') return;
       setRec(undefined);
       if (m.sessionId === sessionId && m.error) setError(m.error);
-    };
-    browser.runtime.onMessage.addListener(onEnded);
-    return () => browser.runtime.onMessage.removeListener(onEnded);
+    });
   }, [sessionId]);
   useEffect(() => {
     if (!mine || mine.paused) return;

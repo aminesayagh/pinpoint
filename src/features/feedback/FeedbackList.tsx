@@ -6,6 +6,7 @@ import { Keep, Resize, Show, Variant } from '@/components/Show';
 import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { getUser, renumberComments, type CommentView, type User } from '@/lib/db';
+import { toTab } from '@/lib/messages';
 import { usePins, type PageTab } from './usePins';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
@@ -107,9 +108,9 @@ export function FeedbackList({
   }
 
   const reveal = (c: CommentView, tabId: number) =>
-    void browser.tabs
-      .sendMessage(tabId, { type: 'pinpoint:reveal', id: c.id })
-      .then((found: boolean) => found || recheck(), recheck);
+    void toTab(tabId, { type: 'pinpoint:reveal', id: c.id }).then(
+      (found) => found === true || recheck(),
+    );
 
   /** Its pin can show: it has one, and its element isn't known gone from the page shown. */
   const canShow = (c: CommentView) =>
@@ -136,12 +137,8 @@ export function FeedbackList({
     // Tried until the page has loaded and drawn its pins: a slow page takes a few seconds.
     let tries = 0;
     const t = setInterval(() => {
-      void browser.tabs
-        .sendMessage(tab.id, { type: 'pinpoint:reveal', id: pending.id })
-        .then(
-          (found: boolean) => found,
-          () => false,
-        )
+      void toTab(tab.id, { type: 'pinpoint:reveal', id: pending.id })
+        .then((answer) => answer === true)
         .then((found) => {
           if (found || ++tries >= 12) {
             clearInterval(t);

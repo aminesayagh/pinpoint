@@ -27,12 +27,13 @@ import {
   SESSION_STATUS,
 } from '@/lib/db';
 import {
+  listen,
   SHORTCUTS,
+  toExtension,
   type CaptureMode,
   type FromPage,
   type FromRecorder,
   type RecorderState,
-  type ToRecorder,
 } from '@/lib/messages';
 import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
@@ -113,7 +114,7 @@ export default defineBackground(() => {
   inBackground('viewShot', ({ data }) => viewShot(data).catch(() => undefined));
 
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
-  browser.runtime.onMessage.addListener((m: FromPage) => {
+  listen<FromPage>((m) => {
     if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
     // UC-50: the reviewed page's console, kept for the session in progress only.
     if (m.type === 'pinpoint:log')
@@ -131,20 +132,14 @@ export default defineBackground(() => {
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (!change.url) return;
     void (async () => {
-      const rec = (await browser.runtime
-        .sendMessage({ type: 'pinpoint:rec-state' } satisfies ToRecorder)
-        .catch(() => undefined)) as RecorderState | undefined;
+      const rec = (await toExtension({ type: 'pinpoint:rec-state' })) as RecorderState | undefined;
       if (rec?.tabId !== tabId) return;
       const session = await getSession(rec.sessionId);
       const hold =
         session?.status !== SESSION_STATUS.in_progress || !(await hasSiteAccess(change.url));
       // A pause of the reviewer's own stays: only they resume it.
       if (!rec.held && hold !== rec.paused)
-        await browser.runtime
-          .sendMessage({
-            type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume',
-          } satisfies ToRecorder)
-          .catch(() => {});
+        await toExtension({ type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume' });
     })();
   });
 
@@ -240,9 +235,7 @@ export default defineBackground(() => {
         if (!session) return;
         try {
           await startRecording(session.id, id);
-          await browser.runtime
-            .sendMessage({ type: 'pinpoint:recording-started' } satisfies FromRecorder)
-            .catch(() => {});
+          await toExtension({ type: 'pinpoint:recording-started' });
         } catch (e) {
           // The panel shows it, as for a recording that ended on an error.
           const ended: FromRecorder = {
@@ -250,7 +243,7 @@ export default defineBackground(() => {
             sessionId: session.id,
             error: `Could not record: ${(e as Error).message}`,
           };
-          await browser.runtime.sendMessage(ended).catch(() => {});
+          await toExtension(ended);
         }
       })();
       return;
@@ -265,7 +258,7 @@ export default defineBackground(() => {
     const mode = SHORTCUTS[command]?.mode;
     if (mode && tab?.windowId) commentOrStart(tab, mode);
   });
-  browser.runtime.onMessage.addListener((m: FromPage, sender) => {
+  listen<FromPage>((m, sender) => {
     if (m.type === 'pinpoint:shortcut' && sender.tab?.windowId) commentOrStart(sender.tab, m.mode);
   });
 });

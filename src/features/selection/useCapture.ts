@@ -5,7 +5,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addComment as saveNewComment } from '@/lib/db';
 import { fromDataUrl } from '@/features/feedback/PastedImages';
-import type { CaptureMode, FromPage, PageContext, RecBoxState, ToPage, View } from '@/lib/messages';
+import {
+  listen,
+  toTab,
+  type CaptureMode,
+  type FromPage,
+  type PageContext,
+  type RecBoxState,
+  type ToPage,
+  type View,
+} from '@/lib/messages';
 import { CAPTURE_PORT, contextComment, recBox, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
@@ -94,11 +103,9 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
   const busy = step === 'recording' || (step === 'commenting' && (written || recorded));
   useBusyMark(tab, busy);
 
+  // Answers undefined when there is no tab, or Pinpoint isn't on its page.
   const toPage = useCallback(
-    (m: ToPage) =>
-      tabRef.current
-        ? browser.tabs.sendMessage(tabRef.current.id, m)
-        : Promise.reject(new Error('no tab')),
+    (m: ToPage) => (tabRef.current ? toTab(tabRef.current.id, m) : Promise.resolve(undefined)),
     [],
   );
 
@@ -131,7 +138,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       if (alive && stale.tabId !== tab.id) return; // another tab's, still recording
       void recBox.removeValue();
       if (!alive) return;
-      void browser.tabs.sendMessage(stale.tabId, { type: 'pinpoint:rec-box-end' }).catch(() => {});
+      void toTab(stale.tabId, { type: 'pinpoint:rec-box-end' });
       void endScreencast(stale.tabId);
     });
   }, [tab]);
@@ -210,7 +217,6 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     }
 
     const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
-      if (sender.tab?.id !== tab.id) return; // another tab's page
       // MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page, for this recording.
       if (m.type === 'pinpoint:rec-box-cmd') return recCommand(m.cmd);
       // Text or images written, or all removed: whether ending would lose something.
@@ -257,7 +263,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         if (stepRef.current === 'selecting') go('idle');
         return;
       }
-      if (m.type !== 'pinpoint:selected' || stepRef.current !== 'selecting') return;
+      if (m.type !== 'pinpoint:selected' || stepRef.current !== 'selecting' || !sender.tab) return;
       const { windowId } = sender.tab;
       // The size the toolkit emulates on the tab, saved with the comment.
       void views
@@ -333,8 +339,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     }
 
     recCmd.current = recCommand;
-    browser.runtime.onMessage.addListener(onMessage);
-    return () => browser.runtime.onMessage.removeListener(onMessage);
+    return listen(onMessage, { tab: tab.id }); // this tab's page only
   }, [tab, toPage]);
 
   // The session left (ended from the side panel, another one opened): the box on the page would

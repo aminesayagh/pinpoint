@@ -1,7 +1,7 @@
 // Recording the session's tab (MAS-76, UC-51), shared by the side panel and the background: the
 // recorder itself is the offscreen document (entrypoints/offscreen), the only one that holds the
 // tab's stream.
-import type { RecorderState, ToRecorder } from './messages';
+import { toExtension, type RecorderState, type ToRecorder } from './messages';
 
 /**
  * Recording is hidden until it works reliably (MAS-229): no record button, no right-click item.
@@ -9,8 +9,7 @@ import type { RecorderState, ToRecorder } from './messages';
  */
 export const RECORDING_ENABLED = false;
 
-export const toRecorder = (m: ToRecorder) =>
-  browser.runtime.sendMessage(m).catch(() => undefined) as Promise<unknown>;
+export const toRecorder = (m: ToRecorder) => toExtension(m);
 
 /** The recording in progress, if any: no recorder open, no recording. */
 export const recordingState = async () =>
