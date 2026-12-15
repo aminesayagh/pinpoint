@@ -3,14 +3,7 @@
 // session shown while none is in progress (an ended one, to edit from its pins). One of them only:
 // two senders would replace each other's pins, closing an open card.
 import { useEffect, useState } from 'react';
-import {
-  getMedia,
-  getUser,
-  MEDIA_TYPE,
-  saveMedia,
-  updateComment,
-  type CommentView,
-} from '@/lib/db';
+import { getMedia, getUser, MEDIA_TYPE, resizeComment, type CommentView } from '@/lib/db';
 import { cropScreenshot } from '@/features/selection/crop';
 import { pinsGone, useStored, views } from '@/lib/store';
 import { listen, toTab, type FromPage } from '@/lib/messages';
@@ -23,17 +16,14 @@ export type PageTab = { id: number; page: string };
 async function recrop(c: CommentView, element: NonNullable<CommentView['element']>) {
   const area = element.area;
   const page = await getMedia(c.id, MEDIA_TYPE.page_screenshot);
-  const shot = await getMedia(c.id, MEDIA_TYPE.element_screenshot);
-  if (!area || !page || !shot) return;
+  if (!area || !page) return undefined;
   const rect = {
     x: element.x + area.x,
     y: element.y + area.y,
     width: area.width,
     height: area.height,
   };
-  const cut = await cropScreenshot(page.file, rect, c.metadata.viewport_width);
-  // A new image: uploaded again at the next sending.
-  await saveMedia({ ...shot, file: cut.image_blob, url: undefined });
+  return (await cropScreenshot(page.file, rect, c.metadata.viewport_width)).image_blob;
 }
 
 /**
@@ -137,8 +127,8 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
         // capture (where the element stood then), as while writing. Saved first: the comment's
         // change then shows both.
         void recrop(c, element)
-          .catch(() => {})
-          .then(() => updateComment(c.id, { element }))
+          .catch(() => undefined)
+          .then((shot) => resizeComment(c.id, element, shot))
           .catch(() => ask((n) => n + 1));
       },
       { tab: tab.id },

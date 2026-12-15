@@ -19,9 +19,8 @@ import {
   deleteComment,
   getComment,
   getUser,
-  setCommentImages,
+  editComment,
   splitAnswer,
-  updateComment,
   type Comment,
 } from '@/lib/db';
 import { ago } from '@/lib/time';
@@ -178,12 +177,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             <Editor
               value={x.content.text}
               commentId={x.id}
-              onSave={(text, images) =>
-                run(async () => {
-                  await updateComment(x.id, { content: { text } });
-                  if (images) await setCommentImages(x.id, images);
-                })
-              }
+              onSave={(text, images) => run(() => editComment(x.id, text, images))}
               onCancel={() => go({ kind: 'view' })}
               onViewer={onViewer}
             />

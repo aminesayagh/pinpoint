@@ -562,6 +562,48 @@ export async function setCommentImages(commentId: string, images: Blob[]) {
   changed();
 }
 
+/**
+ * An edit saved: the text, and the images when given (UC-105), in one database step, so a send
+ * claiming the comment meanwhile takes all of it or none of it.
+ */
+export async function editComment(id: string, text: string, images?: Blob[]) {
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  const comment = await editable(tx.objectStore('comments'), id);
+  await tx.objectStore('comments').put({ ...comment, content: { ...comment.content, text } });
+  if (images) {
+    const media = tx.objectStore('media');
+    for (const m of await media.index('comment_id').getAll(id))
+      if (m.type === MEDIA_TYPE.image) await media.delete(m.id);
+    for (const [i, file] of images.entries())
+      await media.add({
+        id: `${id}-image-${String(i).padStart(3, '0')}`,
+        comment_id: id,
+        file,
+        type: MEDIA_TYPE.image,
+      });
+  }
+  await tx.done;
+  changed();
+}
+
+/**
+ * A rectangle resized: the element and its new screenshot (cut beforehand) in one database step,
+ * so the thumbnail always shows the comment's rectangle. The screenshot is uploaded again at the
+ * next send.
+ */
+export async function resizeComment(id: string, element: Comment['element'], shot?: Blob) {
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  const comment = await editable(tx.objectStore('comments'), id);
+  await tx.objectStore('comments').put({ ...comment, element });
+  const media = tx.objectStore('media');
+  const old = (await media.index('comment_id').getAll(id)).find(
+    (m) => m.type === MEDIA_TYPE.element_screenshot,
+  );
+  if (shot && old) await media.put({ ...old, file: shot, url: undefined });
+  await tx.done;
+  changed();
+}
+
 /** A comment's pasted images, in the order they were added. */
 export async function listCommentImages(commentId: string) {
   const all = await (await db()).getAllFromIndex('media', 'comment_id', commentId);

@@ -75,7 +75,14 @@ test('a comment is a draft, then not confirmed once its issue is requested, then
   await assert.rejects(db.deleteComment(other.id), /being sent/);
   await assert.rejects(db.updateComment(other.id, { content: { text: 'y' } }), /being sent/);
   await assert.rejects(db.setCommentImages(other.id, []), /being sent/);
+  // An edit or a resize is all or nothing: refused whole, the text stays as it was.
+  await assert.rejects(db.editComment(other.id, 'y', [new Blob(['i'])]), /being sent/);
+  await assert.rejects(db.resizeComment(other.id, undefined, new Blob(['s'])), /being sent/);
+  assert.equal((await db.getComment(other.id))?.content.text, 'Refused');
   await db.dropIssue(other.id);
+  await db.editComment(other.id, 'Edited', [new Blob(['i'])]);
+  assert.equal((await db.getComment(other.id))?.content.text, 'Edited');
+  assert.equal((await db.listCommentImages(other.id)).length, 1);
   await db.deleteComment(other.id);
   assert.equal(await (await db.db()).get('issues', other.id), undefined, 'no orphan issue');
 });
