@@ -1,4 +1,5 @@
 import { Header } from '@/components/Header';
+import { Show, Variant } from '@/components/Show';
 import { ago } from '@/lib/time';
 import { Button } from '@heroui/react';
 import { useEffect, useState } from 'react';
@@ -62,24 +63,16 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   }, [ended, id]);
 
   if (!s)
-    return session.error ? <p className="text-sm text-danger">{session.error.message}</p> : null;
+    return (
+      <Show when={session.error} as="p" className="text-sm text-danger">
+        {(e) => e.message}
+      </Show>
+    );
 
   const change = (status: (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]) =>
     void setSessionStatus(id, status).then(
       () => setError(undefined),
       (e: Error) => setError(`Could not save: ${e.message}`),
-    );
-
-  if (sending && items.value)
-    return (
-      <SendScreen
-        session={s}
-        items={items.value}
-        ids={sending}
-        onBack={() => setSending(undefined)}
-        // What was left unchecked stays so: the sent ones leave the drafts by themselves.
-        onDone={() => setSending(undefined)}
-      />
     );
 
   // Only unsent comments can be checked: a sent one leaves the checks.
@@ -89,68 +82,96 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const setChecked = (next: Set<string>) =>
     setUnchecked(new Set([...drafts].filter((c) => !next.has(c))));
 
+  // The session, or the screen that sends it: one fades into the other.
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <Header
-        title={
-          s.name || (
-            <span className="font-normal">{suggestedName(s, firstPage(items.value ?? []))}</span>
-          )
-        }
-        subtitle={ended && s.ended_at && `Ended ${ago(s.ended_at)}`}
-        onBack={back}
-        action={
-          ended ? (
-            // MAS-253: back in progress; another session in progress is paused.
-            <Button size="sm" variant="outline" onPress={() => change(SESSION_STATUS.in_progress)}>
-              Continue review
-            </Button>
-          ) : (
-            <div ref={setActions} className="flex items-center gap-1" />
-          )
-        }
-      />
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {!ended && (
-        <SiteAccess>
-          {(allowed) => (
-            <Capture
-              sessionId={id}
-              allowed={allowed}
-              paused={s.status !== SESSION_STATUS.in_progress}
-              actions={actions}
-              addSlot={addSlot}
+    <Variant
+      value={sending && items.value ? 'send' : 'session'}
+      className="flex flex-1 flex-col"
+      views={{
+        send: () =>
+          sending &&
+          items.value && (
+            <SendScreen
+              session={s}
+              items={items.value}
+              ids={sending}
+              onBack={() => setSending(undefined)}
+              // What was left unchecked stays so: the sent ones leave the drafts by themselves.
+              onDone={() => setSending(undefined)}
             />
-          )}
-        </SiteAccess>
-      )}
-      {items.value && (
-        <FeedbackList
-          items={items.value}
-          onActions={setAddSlot}
-          pins={
-            s.status === SESSION_STATUS.in_progress
-              ? 'toolkit'
-              : anyInProgress === false
-                ? 'draw'
-                : 'none'
-          }
-          select={ended ? { checked, onChange: setChecked } : undefined}
-        />
-      )}
-      {items.value && (
-        <SessionFooter
-          session={s}
-          items={items.value}
-          checked={toSend.length}
-          onReviewDone={() => change(SESSION_STATUS.ended)}
-          onSend={() => setSending(toSend)}
-        />
-      )}
-    </div>
+          ),
+        session: () => (
+          <div className="flex flex-1 flex-col gap-4">
+            <Header
+              title={
+                s.name || (
+                  <span className="font-normal">
+                    {suggestedName(s, firstPage(items.value ?? []))}
+                  </span>
+                )
+              }
+              subtitle={ended && s.ended_at && `Ended ${ago(s.ended_at)}`}
+              onBack={back}
+              action={
+                <Show
+                  when={ended}
+                  fallback={<div ref={setActions} className="flex items-center gap-1" />}
+                >
+                  {/* MAS-253: back in progress; another session in progress is paused. */}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onPress={() => change(SESSION_STATUS.in_progress)}
+                  >
+                    Continue review
+                  </Button>
+                </Show>
+              }
+            />
+            <Show when={error} as="p" role="alert" className="text-sm text-danger">
+              {error}
+            </Show>
+            <Show when={!ended} className="flex flex-col gap-4">
+              <SiteAccess>
+                {(allowed) => (
+                  <Capture
+                    sessionId={id}
+                    allowed={allowed}
+                    paused={s.status !== SESSION_STATUS.in_progress}
+                    actions={actions}
+                    addSlot={addSlot}
+                  />
+                )}
+              </SiteAccess>
+            </Show>
+            <Show when={items.value} className="flex flex-1 flex-col gap-4">
+              {(items) => (
+                <>
+                  <FeedbackList
+                    items={items}
+                    onActions={setAddSlot}
+                    pins={
+                      s.status === SESSION_STATUS.in_progress
+                        ? 'toolkit'
+                        : anyInProgress === false
+                          ? 'draw'
+                          : 'none'
+                    }
+                    select={ended ? { checked, onChange: setChecked } : undefined}
+                  />
+                  <SessionFooter
+                    session={s}
+                    items={items}
+                    checked={toSend.length}
+                    onReviewDone={() => change(SESSION_STATUS.ended)}
+                    onSend={() => setSending(toSend)}
+                  />
+                </>
+              )}
+            </Show>
+          </div>
+        ),
+      }}
+    />
   );
 }

@@ -1,5 +1,6 @@
 import { LogOut, Ellipsis } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
+import { Match, Show, Switch, Variant } from '@/components/Show';
 import { Button, Card, Description, Dropdown, Input, Label, TextField } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
@@ -64,50 +65,56 @@ export function LinearSettings({
   if (!board || !config) return null;
   // Mounted whatever the connection: Export needs none, and a request from the menu runs at once,
   // while Chrome still counts the click for the file picker.
-  const settingsFile = <ConfigurationFile config={config} teams={teams} request={file} />;
-  if (!board.connected || error?.kind === 'auth')
-    return (
-      <>
-        {settingsFile}
-        <ConnectForm error={error} />
-      </>
-    );
+  const connected = board.connected && error?.kind !== 'auth';
 
   return (
     // The settings menu of the footer opens one screen or the other: no tabs (MAS-228).
     <div className="flex flex-col gap-4">
-      {settingsFile}
-      {tab === 'issues' && (
-        <>
-          {error && <p className="text-sm text-danger">{error.message}</p>}
-          {viewer ? (
-            <IssuesTab config={config} teams={teams} />
-          ) : (
-            !error && <p className="text-sm">Connecting to Linear…</p>
-          )}
-        </>
-      )}
-      {tab === 'account' && (
-        <>
-          <section className="flex items-center justify-between gap-2">
-            <p className="text-sm">
-              {viewer ? (
-                <>
-                  Connected to Linear as <strong>{viewer.name}</strong>.
-                </>
-              ) : error ? (
-                <span className="text-danger">{error.message}</span>
-              ) : (
-                'Connecting to Linear…'
-              )}
-            </p>
-            <IconButton label="Disconnect Linear" onPress={() => void disconnectLinear()}>
-              <LogOut size={16} />
-            </IconButton>
-          </section>
-          <AllowedSites />
-        </>
-      )}
+      <ConfigurationFile config={config} teams={teams} request={file} />
+      <Variant
+        value={connected ? tab : 'connect'}
+        className="flex flex-col gap-4"
+        views={{
+          connect: () => <ConnectForm error={error} />,
+          issues: () => (
+            <>
+              <Show when={error} as="p" className="text-sm text-danger">
+                {(e) => e.message}
+              </Show>
+              <Switch className="flex flex-col gap-4">
+                <Match when={viewer}>
+                  <IssuesTab config={config} teams={teams} />
+                </Match>
+                <Match when={!error}>
+                  <p className="text-sm">Connecting to Linear…</p>
+                </Match>
+              </Switch>
+            </>
+          ),
+          account: () => (
+            <>
+              <section className="flex items-center justify-between gap-2">
+                <Switch as="p" className="text-sm" fallback="Connecting to Linear…">
+                  <Match when={viewer}>
+                    {(v) => (
+                      <>
+                        Connected to Linear as <strong>{v.name}</strong>.
+                      </>
+                    )}
+                  </Match>
+                  <Match when={error}>
+                    {(e) => <span className="text-danger">{e.message}</span>}
+                  </Match>
+                </Switch>
+                <IconButton label="Disconnect Linear" onPress={() => void disconnectLinear()}>
+                  <LogOut size={16} />
+                </IconButton>
+              </section>
+              <AllowedSites />
+            </>
+          ),
+        }}
+      />
     </div>
   );
 }
@@ -134,11 +141,9 @@ function ConnectForm({ error }: { error?: LinearError }) {
       <p className="text-sm">
         Sign in to Linear and approve Pinpoint. The issues are created under your name.
       </p>
-      {message && (
-        <p role="alert" className="text-sm text-danger">
-          {message}
-        </p>
-      )}
+      <Show when={message} as="p" role="alert" className="text-sm text-danger">
+        {message}
+      </Show>
       <Button isPending={busy} onPress={() => void connect()}>
         Connect Linear
       </Button>
@@ -203,25 +208,29 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
           ])
         }
       />
-      {error && <p className="text-sm text-danger">{error}</p>}
-      {teamId && options?.teamId === teamId && (
-        <>
-          <FieldValues
-            heading="Every new issue gets"
-            empty="Nothing yet. Add a field to give every issue the same value, such as a label."
-            add="Add field"
-            {...list(SETTING.issue_value)}
-            options={options}
-          />
-          <FieldValues
-            heading="Issues list shows"
-            empty="All the issues of the team. Add a filter to show only some, such as a project."
-            add="Add filter"
-            {...list(SETTING.issue_filter)}
-            options={options}
-          />
-        </>
-      )}
+      <Show when={error} as="p" className="text-sm text-danger">
+        {error}
+      </Show>
+      <Show when={teamId && options?.teamId === teamId && options} className="flex flex-col gap-4">
+        {(options) => (
+          <>
+            <FieldValues
+              heading="Every new issue gets"
+              empty="Nothing yet. Add a field to give every issue the same value, such as a label."
+              add="Add field"
+              {...list(SETTING.issue_value)}
+              options={options}
+            />
+            <FieldValues
+              heading="Issues list shows"
+              empty="All the issues of the team. Add a filter to show only some, such as a project."
+              add="Add filter"
+              {...list(SETTING.issue_filter)}
+              options={options}
+            />
+          </>
+        )}
+      </Show>
       <TitleTemplate configurationId={config.id} template={config.titleTemplate} />
     </>
   );
@@ -311,44 +320,42 @@ function ConfigurationFile({
           if (file) void read(file);
         }}
       />
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {incoming && (
-        <Card
-          role="alertdialog"
-          aria-labelledby="import-title"
-          className="gap-2 rounded-lg p-3 text-sm"
-        >
-          <p id="import-title" className="font-semibold">
-            Replace your settings with this file?
-          </p>
-          {incoming.rejected.length > 0 && (
-            <p className="text-warning">
+      <Show when={error} as="p" role="alert" className="text-sm text-danger">
+        {error}
+      </Show>
+      <Show when={incoming}>
+        {(incoming) => (
+          <Card
+            role="alertdialog"
+            aria-labelledby="import-title"
+            className="gap-2 rounded-lg p-3 text-sm"
+          >
+            <p id="import-title" className="font-semibold">
+              Replace your settings with this file?
+            </p>
+            <Show when={incoming.rejected.length > 0} as="p" className="text-warning">
               Not on your board, so left out: {incoming.rejected.join(', ')}. Pick a replacement
               below once it is imported.
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" onPress={() => setIncoming(undefined)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onPress={() =>
-                void updateConfigurationSettings(config.id, () => incoming.settings).then(
-                  () => setIncoming(undefined),
-                  (e: Error) => setError(`Could not save: ${e.message}`),
-                )
-              }
-            >
-              Replace
-            </Button>
-          </div>
-        </Card>
-      )}
+            </Show>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onPress={() => setIncoming(undefined)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onPress={() =>
+                  void updateConfigurationSettings(config.id, () => incoming.settings).then(
+                    () => setIncoming(undefined),
+                    (e: Error) => setError(`Could not save: ${e.message}`),
+                  )
+                }
+              >
+                Replace
+              </Button>
+            </div>
+          </Card>
+        )}
+      </Show>
     </>
   );
 }
@@ -434,7 +441,9 @@ export function FieldValues({
   return (
     <section className="flex flex-col gap-2">
       {heading && <h2 className="text-sm font-semibold">{heading}</h2>}
-      {empty && rows.length === 0 && !form && <p className="text-sm text-muted">{empty}</p>}
+      <Show when={empty && rows.length === 0 && !form} as="p" className="text-sm text-muted">
+        {empty}
+      </Show>
       <ul className="flex flex-col gap-1">
         {rows.map((r) => (
           <li key={r.field + r.value} className="flex items-center justify-between text-sm">
@@ -465,44 +474,53 @@ export function FieldValues({
           </li>
         ))}
       </ul>
-      {error && <p className="text-sm text-danger">{error}</p>}
-      {form ? (
-        <Card className="gap-2 rounded-lg p-2">
-          {form.editing ? (
-            <p className="text-sm">{FIELD_NAMES[form.editing.field as Field]}</p>
-          ) : (
-            <SearchSelect
-              label="Field"
-              placeholder="Pick a field"
-              items={addable.map((f) => ({ id: f, name: FIELD_NAMES[f] }))}
-              selected={form.field}
-              onChange={(id) => setForm({ field: id as Field })}
-            />
-          )}
-          {form.field && (
-            <SearchSelect
-              key={form.field}
-              label="Value"
-              placeholder="Pick a value"
-              items={choices(form.field, form.editing?.value)}
-              selected={form.value}
-              onChange={(id) => setForm({ ...form, value: id })}
-            />
-          )}
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="secondary" onPress={() => setForm(undefined)}>
-              Cancel
-            </Button>
-            <Button size="sm" isDisabled={!form.value} onPress={save}>
-              {form.editing ? 'Save value' : add}
-            </Button>
-          </div>
-        </Card>
-      ) : (
-        <Button size="sm" variant="secondary" className="self-start" onPress={() => setForm({})}>
-          {add}
-        </Button>
-      )}
+      <Show when={error} as="p" className="text-sm text-danger">
+        {error}
+      </Show>
+      <Show
+        when={form}
+        fallback={
+          <Button size="sm" variant="secondary" onPress={() => setForm({})}>
+            {add}
+          </Button>
+        }
+      >
+        {(form) => (
+          <Card className="gap-2 rounded-lg p-2">
+            {form.editing ? (
+              <p className="text-sm">{FIELD_NAMES[form.editing.field as Field]}</p>
+            ) : (
+              <SearchSelect
+                label="Field"
+                placeholder="Pick a field"
+                items={addable.map((f) => ({ id: f, name: FIELD_NAMES[f] }))}
+                selected={form.field}
+                onChange={(id) => setForm({ field: id as Field })}
+              />
+            )}
+            <Show when={form.field}>
+              {(field) => (
+                <SearchSelect
+                  key={field}
+                  label="Value"
+                  placeholder="Pick a value"
+                  items={choices(field, form.editing?.value)}
+                  selected={form.value}
+                  onChange={(id) => setForm({ ...form, value: id })}
+                />
+              )}
+            </Show>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="secondary" onPress={() => setForm(undefined)}>
+                Cancel
+              </Button>
+              <Button size="sm" isDisabled={!form.value} onPress={save}>
+                {form.editing ? 'Save value' : add}
+              </Button>
+            </div>
+          </Card>
+        )}
+      </Show>
     </section>
   );
 }
@@ -518,48 +536,55 @@ function TitleTemplate({
   const [draft, setDraft] = useState<string>();
   const example = generatedTitle('Price is wrong', 'Checkout', template);
 
-  if (draft === undefined)
-    return (
-      <section className="flex flex-col items-start gap-1 text-sm">
-        <h2 className="font-semibold">Issue title</h2>
-        <p>{template}</p>
-        <p className="text-muted">Example: {example}</p>
-        <Button size="sm" variant="secondary" onPress={() => setDraft(template)}>
-          Edit title
-        </Button>
-      </section>
-    );
-
+  // Read, or being edited: one fades into the other.
   return (
-    <form
-      className="flex flex-col gap-2 text-sm"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const t = draft.trim();
-        // Back to the default: stored as unset, so a later default change applies.
-        void updateConfigurationSettings(configurationId, (rows) => [
-          ...rows.filter((r) => r.type !== SETTING.title_template),
-          ...(t && t !== DEFAULT_TITLE_TEMPLATE
-            ? [{ type: SETTING.title_template, value: t }]
-            : []),
-        ]).then(() => setDraft(undefined));
+    <Variant
+      value={draft === undefined ? 'read' : 'edit'}
+      views={{
+        read: () => (
+          <section className="flex flex-col items-start gap-1 text-sm">
+            <h2 className="font-semibold">Issue title</h2>
+            <p>{template}</p>
+            <p className="text-muted">Example: {example}</p>
+            <Button size="sm" variant="secondary" onPress={() => setDraft(template)}>
+              Edit title
+            </Button>
+          </section>
+        ),
+        edit: () => (
+          <form
+            className="flex flex-col gap-2 text-sm"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const t = (draft ?? '').trim();
+              // Back to the default: stored as unset, so a later default change applies.
+              void updateConfigurationSettings(configurationId, (rows) => [
+                ...rows.filter((r) => r.type !== SETTING.title_template),
+                ...(t && t !== DEFAULT_TITLE_TEMPLATE
+                  ? [{ type: SETTING.title_template, value: t }]
+                  : []),
+              ]).then(() => setDraft(undefined));
+            }}
+          >
+            <TextField value={draft ?? ''} onChange={setDraft} autoFocus>
+              <Label>Issue title</Label>
+              <Input />
+              <Description>
+                [page title] is the page&apos;s name. [first line] is the first line of your
+                comment.
+              </Description>
+            </TextField>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="secondary" onPress={() => setDraft(undefined)}>
+                Cancel
+              </Button>
+              <Button size="sm" type="submit">
+                Save title
+              </Button>
+            </div>
+          </form>
+        ),
       }}
-    >
-      <TextField value={draft} onChange={setDraft} autoFocus>
-        <Label>Issue title</Label>
-        <Input />
-        <Description>
-          [page title] is the page&apos;s name. [first line] is the first line of your comment.
-        </Description>
-      </TextField>
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="secondary" onPress={() => setDraft(undefined)}>
-          Cancel
-        </Button>
-        <Button size="sm" type="submit">
-          Save title
-        </Button>
-      </div>
-    </form>
+    />
   );
 }

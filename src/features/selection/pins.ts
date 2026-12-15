@@ -77,6 +77,12 @@ export function createPins() {
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .who span { flex: none; color: #64748b; }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* Dark mode, as the browser is set: the colors of the extension's dark cards. */
+      @media (prefers-color-scheme: dark) {
+        .pill { background: #18181b; color: #fafafa; box-shadow: 0 6px 20px rgb(0 0 0 / 0.5); }
+        .face { background: #3f3f46; color: #d4d4d8; }
+        .who span { color: #a1a1aa; }
+      }
       /* The open comment's rectangle; the rest of the page dims, as when writing. */
       .area { position: fixed; border: 2px solid rgb(37 99 235 / 0.8); border-radius: 5px;
               box-sizing: border-box; pointer-events: none;
@@ -84,7 +90,7 @@ export function createPins() {
       ${handleCss('.area')}
       .area.fixed i { display: none; } /* a recorded box keeps its size */
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
-               padding: 0; background: transparent; color-scheme: light; }
+               padding: 0; background: transparent; color-scheme: light dark; }
     `;
   root.append(style);
 

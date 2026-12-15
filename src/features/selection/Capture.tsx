@@ -1,4 +1,5 @@
 import { Crop, Plus, SquareDashedMousePointer, Video } from 'lucide-react';
+import { Show } from '@/components/Show';
 import { IconButton } from '@/components/IconButton';
 import { Dropdown, Label } from '@heroui/react';
 import { useState } from 'react';
@@ -77,11 +78,9 @@ export function Capture({
           <RecordButton recording={recording} isDisabled={!allowed || paused} />,
           actions,
         )}
-      {(recording.error || error) && (
-        <p role="alert" className="text-sm text-danger">
-          {recording.error ?? error}
-        </p>
-      )}
+      <Show when={recording.error ?? error} as="p" role="alert" className="text-sm text-danger">
+        {(message) => message}
+      </Show>
     </>
   );
 }

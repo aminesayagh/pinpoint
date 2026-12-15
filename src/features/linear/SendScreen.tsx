@@ -1,6 +1,7 @@
 import { Button } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
+import { Show, Variant } from '@/components/Show';
 import {
   defaultConfigurationId,
   getSession,
@@ -173,13 +174,11 @@ export function SendScreen({
   return (
     <div className="flex flex-col gap-4 text-sm">
       <Header title={title} onBack={step.name === 'sending' ? undefined : onBack} />
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
+      <Show when={error} as="p" role="alert" className="text-danger">
+        {error}
+      </Show>
 
-      {askTeam && (
+      <Show when={askTeam}>
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
@@ -201,38 +200,58 @@ export function SendScreen({
             Send {plural(batch.length, 'issue')}
           </Button>
         </form>
-      )}
+      </Show>
 
-      {step.name === 'sending' && (
-        <p role="status">
-          Sending {Math.min(step.done + 1, step.total)} of {step.total}…
-        </p>
-      )}
-
-      {step.name === 'disconnected' && (
-        <section className="flex flex-col gap-2">
-          <p className="font-medium">Linear ended the connection.</p>
-          <p className="text-muted">Your {plural(batch.length, 'unsent comment')} are kept.</p>
-          <Button onPress={() => void reconnect()}>Connect again</Button>
-        </section>
-      )}
-
-      {step.name === 'resend' && batch.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <p className="font-medium">
-            {batch.length === 1
-              ? "1 comment wasn't sent."
-              : `${batch.length} comments weren't sent.`}
-          </p>
-          {step.error && <p className="text-muted">{step.error}</p>}
-          <Button onPress={() => void send()}>
-            {batch.length === 1 ? 'Send the other' : `Send the ${batch.length} others`}
-          </Button>
-        </section>
-      )}
+      {/* One step at a time: each fades into the next. */}
+      <Variant
+        value={step.name}
+        views={{
+          sending: () =>
+            step.name === 'sending' && (
+              <p role="status">
+                Sending {Math.min(step.done + 1, step.total)} of {step.total}…
+              </p>
+            ),
+          disconnected: () => (
+            <section className="flex flex-col gap-2">
+              <p className="font-medium">Linear ended the connection.</p>
+              <p className="text-muted">Your {plural(batch.length, 'unsent comment')} are kept.</p>
+              <Button onPress={() => void reconnect()}>Connect again</Button>
+            </section>
+          ),
+          resend: () =>
+            step.name === 'resend' &&
+            batch.length > 0 && (
+              <section className="flex flex-col gap-2">
+                <p className="font-medium">
+                  {batch.length === 1
+                    ? "1 comment wasn't sent."
+                    : `${batch.length} comments weren't sent.`}
+                </p>
+                <Show when={step.error} as="p" className="text-muted">
+                  {step.error}
+                </Show>
+                <Button onPress={() => void send()}>
+                  {batch.length === 1 ? 'Send the other' : `Send the ${batch.length} others`}
+                </Button>
+              </section>
+            ),
+          result: () =>
+            step.name === 'result' && (
+              <Result
+                rows={listed(shown)}
+                parent={parentLine || session.parent?.title}
+                result={step.result}
+                titleTemplate={config?.titleTemplate}
+                onDone={onDone}
+                onChecked={finish}
+              />
+            ),
+        }}
+      />
 
       {/* The not confirmed ones are named here too, not only once the others are sent. */}
-      {stopped && unsureIds.length > 0 && (
+      <Show when={stopped && unsureIds.length > 0}>
         <ul className="flex flex-col gap-2">
           {listed(unsureIds).map((r) => (
             <Unconfirmed
@@ -243,18 +262,7 @@ export function SendScreen({
             />
           ))}
         </ul>
-      )}
-
-      {step.name === 'result' && (
-        <Result
-          rows={listed(shown)}
-          parent={parentLine || session.parent?.title}
-          result={step.result}
-          titleTemplate={config?.titleTemplate}
-          onDone={onDone}
-          onChecked={finish}
-        />
-      )}
+      </Show>
     </div>
   );
 }
@@ -277,16 +285,14 @@ function Result({
   const sent = rows.filter((r) => r.status === 'sent');
   return (
     <section className="flex flex-col gap-3">
-      {result && (
-        <div>
-          <p className="font-medium">
-            {sent.length
-              ? `${plural(sent.length, 'issue')} created`
-              : 'Linear gave no clear answer.'}
-          </p>
-          {parent && sent.length > 0 && <p className="text-muted">in {parent}</p>}
-        </div>
-      )}
+      <Show when={result}>
+        <p className="font-medium">
+          {sent.length ? `${plural(sent.length, 'issue')} created` : 'Linear gave no clear answer.'}
+        </p>
+        <Show when={parent && sent.length > 0} as="p" className="text-muted">
+          in {parent}
+        </Show>
+      </Show>
       <ul className="flex flex-col gap-2">
         {rows.map((r) =>
           r.status === 'sent' && r.issue?.url ? (
@@ -301,13 +307,13 @@ function Result({
           ),
         )}
       </ul>
-      {!!result?.mediaFailed && (
-        <p className="text-warning">
-          {result.mediaFailed > 1
-            ? `${result.mediaFailed} images couldn't be sent. Their issues were created without them.`
-            : "1 image couldn't be sent. The issue was created without it."}
-        </p>
-      )}
+      <Show when={result?.mediaFailed} as="p" className="text-warning">
+        {(failed) =>
+          failed > 1
+            ? `${failed} images couldn't be sent. Their issues were created without them.`
+            : "1 image couldn't be sent. The issue was created without it."
+        }
+      </Show>
       <Button variant="secondary" onPress={onDone}>
         Back to the session
       </Button>

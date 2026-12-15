@@ -1,6 +1,7 @@
 import { allowedSites } from '@/lib/store';
 import { CircleX } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
+import { Match, Show, Switch } from '@/components/Show';
 import { Button, Card } from '@heroui/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -61,18 +62,20 @@ export function SiteAccess({ children }: { children: (allowed: boolean) => React
   const message = blockedByChrome(tab?.url) || !site || allowed === false || error;
   return (
     <>
-      {message && (
+      <Show when={message}>
         <Card className="rounded-lg p-3">
           {/* Only while there is something to do: once a site is allowed, nothing is said
               about it again (removing it is in Settings › Manage account). */}
-          {blockedByChrome(tab?.url) ? (
-            <p className="text-sm text-muted">
-              Chrome doesn't let extensions work on this page. Open the site you're reviewing.
-            </p>
-          ) : !site ? (
-            <p className="text-sm text-muted">Open a website (http or https) to review it.</p>
-          ) : (
-            allowed === false && (
+          <Switch>
+            <Match when={blockedByChrome(tab?.url)}>
+              <p className="text-sm text-muted">
+                Chrome doesn't let extensions work on this page. Open the site you're reviewing.
+              </p>
+            </Match>
+            <Match when={!site}>
+              <p className="text-sm text-muted">Open a website (http or https) to review it.</p>
+            </Match>
+            <Match when={allowed === false}>
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm">
                   Allow <strong>{host}</strong> to review it in this tab.
@@ -81,11 +84,13 @@ export function SiteAccess({ children }: { children: (allowed: boolean) => React
                   Allow
                 </Button>
               </div>
-            )
-          )}
-          {error && <p className="text-sm text-danger">{error}</p>}
+            </Match>
+          </Switch>
+          <Show when={error} as="p" className="text-sm text-danger">
+            {error}
+          </Show>
         </Card>
-      )}
+      </Show>
       {children(usable)}
     </>
   );
@@ -108,9 +113,12 @@ export function AllowedSites() {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold">Allowed sites</h2>
-      {sites.length === 0 ? (
-        <p className="text-sm text-muted">None yet. Pinpoint asks on a site the first time.</p>
-      ) : (
+      <Show
+        when={sites.length > 0}
+        fallback={
+          <p className="text-sm text-muted">None yet. Pinpoint asks on a site the first time.</p>
+        }
+      >
         <ul className="flex flex-col gap-1">
           {sites.map((site) => {
             const host = site.replace(/^https?:\/\//, '').replace(/\/\*$/, '');
@@ -127,7 +135,7 @@ export function AllowedSites() {
             );
           })}
         </ul>
-      )}
+      </Show>
     </section>
   );
 }

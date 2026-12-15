@@ -1,7 +1,13 @@
 import { Circle, Pause } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { Button } from '@heroui/react';
+import { Button, tv } from '@heroui/react';
 import type { useRecording } from './useRecording';
+
+/** The time: gray while it doesn't record. */
+const timerClass = tv({
+  base: 'tabular-nums',
+  variants: { paused: { true: 'text-muted', false: '' } },
+});
 
 /**
  * UC-51, in the session header: one button records the tab, pauses and resumes. While it runs, it
@@ -29,7 +35,7 @@ export function RecordButton({
     >
       {r.held ? <Circle size={16} fill="currentColor" /> : <Pause size={16} />}
       {/* Gray while it doesn't record: paused, or on a site that isn't allowed. */}
-      <span role="timer" className={`tabular-nums ${r.paused ? 'text-muted' : ''}`}>
+      <span role="timer" className={timerClass({ paused: r.paused })}>
         {r.time}
       </span>
     </Button>

@@ -20,6 +20,7 @@ export function createComposer() {
   // ponytail: best effort; a site listening on window in the capture phase before us still hears.
   const hush = (e: Event) => e.stopImmediatePropagation();
   const FOCUS_EVENTS = ['blur', 'focusout'] as const;
+  let onEscape: (e: KeyboardEvent) => void = () => {};
 
   /**
    * The box opens beside the element, never over it (placeBeside). `resize`: the ring's corners
@@ -47,7 +48,7 @@ export function createComposer() {
                    box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
         ${handleCss('.outline')}
         iframe { position: fixed; width: ${WIDTH + 2 * PAD}px; height: ${44 + 2 * PAD}px;
-                 border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light; }
+                 border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light dark; }
         /* Entrance: the box rises toward the element, the ring fades in (the pin pops, in the frame). */
         iframe { animation: pp-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
                  transform-origin: top left; --from: 6px; }
@@ -61,29 +62,50 @@ export function createComposer() {
       <iframe title="Pinpoint comment" allowtransparency="true"></iframe>`;
     const outline = root.querySelector<HTMLElement>('.outline')!;
     const box = root.querySelector('iframe')!;
-    if (resize) addHandles(outline, target, resize.move, resize.end);
+    // Once the area is resized, the box finds its side again.
+    if (resize)
+      addHandles(outline, target, resize.move, (r) => {
+        resize.end(r);
+        anchor = undefined;
+        placing = false;
+      });
     // From the frame: its height, and "close" after it sent or cancelled the comment.
-    const toFrame = connectFrame(box, browser.runtime.getURL('/composer.html'), (data) => {
-      if (host !== layer) return; // a box closed since
-      const m = data as { size: number } | 'close' | 'full' | 'fit';
-      if (m === 'close') return close();
-      // The image viewer: the frame takes the whole window while it shows, then goes back.
-      if (m === 'full' || m === 'fit') {
-        // Where the box stood, for it to stay there inside the full-window frame.
-        const r = box.getBoundingClientRect();
-        const at =
-          m === 'full' && !full
-            ? { x: r.left, y: r.top, width: r.width }
-            : { x: 0, y: 0, width: 0 };
-        toFrame({ pinpointOffset: at });
-        full = m === 'full';
-      } else if (m?.size && !full) size = m.size; // measured while full, it counts the offset
-      box.style.height = full ? '100vh' : `${size}px`;
-    });
+    const toFrame = connectFrame(
+      box,
+      browser.runtime.getURL(`/composer.html${resize ? '' : '?recorded'}`),
+      (data) => {
+        if (host !== layer) return; // a box closed since
+        const m = data as { size: number } | 'close' | 'full' | 'fit';
+        if (m === 'close') return close();
+        // The image viewer: the frame takes the whole window while it shows, then goes back.
+        if (m === 'full' || m === 'fit') {
+          // Where the box stood, for it to stay there inside the full-window frame.
+          const r = box.getBoundingClientRect();
+          const at =
+            m === 'full' && !full
+              ? { x: r.left, y: r.top, width: r.width }
+              : { x: 0, y: 0, width: 0 };
+          toFrame({ pinpointOffset: at });
+          full = m === 'full';
+        } else if (m?.size && !full) size = m.size; // measured while full, it counts the offset
+        box.style.height = full ? '100vh' : `${size}px`;
+      },
+    );
     for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
+    // Escape pressed on the page, the focus outside the box: the box hears it all the same (it
+    // closes, or asks first once something is written), and the site doesn't.
+    onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      toFrame('escape');
+    };
+    window.addEventListener('keydown', onEscape, true);
 
     let full = false;
     let size = 44 + 2 * PAD;
+    let anchor: { x: number; y: number; above: boolean } | undefined; // the box's corner from the element's
+    let placing = false;
     const place = () => {
       if (full) {
         Object.assign(box.style, { top: '0px', left: '0px', width: '100vw' });
@@ -99,9 +121,31 @@ export function createComposer() {
         width: `${r.width + 6}px`,
         height: `${r.height + 6}px`,
       });
-      void placeBeside(r, box, { gap: GAP, pad: PAD }).then((at) => {
-        if (!full) box.classList.toggle('above', at.startsWith('top'));
-      });
+      // Placed once, when the box opens; then it only follows the element (scrolling), its
+      // top-left corner fixed: placing it again as it grows into the card on the first letter
+      // would move it (another side, or another shift inside the window).
+      // Opened above the element, its bottom stays: it grows upward, never over the element.
+      if (anchor) {
+        const h = box.offsetHeight;
+        const top = anchor.above
+          ? Math.max(r.top + anchor.y - h, -PAD)
+          : Math.min(r.top + anchor.y, innerHeight - h + PAD);
+        Object.assign(box.style, { left: `${r.left + anchor.x}px`, top: `${top}px` });
+      } else if (!placing) {
+        placing = true;
+        void placeBeside(r, box, { gap: GAP, pad: PAD }).then((at) => {
+          // Went full window meanwhile (the image viewer): placed again once it's back.
+          if (full) return void (placing = false);
+          const above = at.startsWith('top');
+          const top = parseFloat(box.style.top);
+          anchor = {
+            x: parseFloat(box.style.left) - r.left,
+            y: (above ? top + box.offsetHeight : top) - r.top,
+            above,
+          };
+          box.classList.toggle('above', above);
+        });
+      }
       frame = requestAnimationFrame(place); // follows scrolling and layout changes
     };
 
@@ -114,6 +158,7 @@ export function createComposer() {
 
   function close() {
     cancelAnimationFrame(frame);
+    window.removeEventListener('keydown', onEscape, true);
     for (const type of FOCUS_EVENTS) window.removeEventListener(type, hush, true);
     host?.remove();
     host = undefined;

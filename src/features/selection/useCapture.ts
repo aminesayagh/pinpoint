@@ -65,6 +65,8 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
   const [written, setWritten] = useState(false);
   const [recorded, setRecorded] = useState(false); // a video waits in the box
   const mode = useRef<CaptureMode>('area');
+  // The same, for the toolkit to show its tool chosen until the capture ends.
+  const [tool, setTool] = useState<CaptureMode>('area');
   // The cropped screenshot is made after the box is shown; saving waits for it.
   const shotPromise = useRef<Promise<Shot | undefined>>(Promise.resolve(undefined));
   // The raw screenshot, to cut again if the reviewer resizes the rectangle while writing.
@@ -107,6 +109,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       try {
         await toPage({ type: 'pinpoint:select-start', mode: m });
         mode.current = m;
+        setTool(m);
         go('selecting');
       } catch (e) {
         setError(`Could not start selecting: ${(e as Error).message}`);
@@ -359,6 +362,8 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
 
   return {
     step,
+    /** The tool of the capture in progress; meaningless while `step` is idle. */
+    tool,
     error,
     clearError: () => setError(undefined),
     start,

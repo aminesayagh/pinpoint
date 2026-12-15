@@ -22,7 +22,7 @@ export function Avatar({ name, url, size = 28 }: { name?: string; url?: string; 
     <span
       aria-hidden
       style={style}
-      className="grid flex-none place-items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-600"
+      className="grid flex-none place-items-center rounded-full bg-default text-[11px] font-semibold text-default-foreground"
     >
       {initials || '?'}
     </span>

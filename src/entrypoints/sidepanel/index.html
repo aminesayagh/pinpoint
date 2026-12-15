@@ -4,8 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pinpoint</title>
+    <style>
+      /* Dark mode: Chrome's own side panel gray (a page can't let it show through), and HeroUI's
+         cards, fields and buttons a step lighter so they still stand out on it. */
+      html.dark {
+        --background: #3c3c3c;
+        --surface: #474747;
+        --overlay: #474747;
+        --field-background: #474747;
+        --default: #525252;
+      }
+    </style>
   </head>
-  <body>
+  <body class="bg-background text-foreground">
     <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
   </body>

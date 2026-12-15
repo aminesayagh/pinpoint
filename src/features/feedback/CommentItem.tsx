@@ -7,7 +7,6 @@ import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Check, ChevronUp, Ellipsis, ExternalLink, Split } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import { Dropdown, Label } from '@heroui/react';
 import { useState, type ReactNode } from 'react';
 import {
@@ -22,7 +21,7 @@ import {
 } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
-import { appear } from './CommentField';
+import { For, Keep, Show, Variant } from '@/components/Show';
 import { Editor, Reply, SavedImages } from './CommentParts';
 
 /**
@@ -146,8 +145,16 @@ export function CommentItem({
     />
   );
 
+  // Something under the comment: its answers, a status, an error, the reply row or its issue.
+  const hasBelow =
+    c.answers.length > 0 ||
+    c.status === 'unconfirmed' ||
+    !!error ||
+    (draft && !editing) ||
+    !!c.issue?.url;
+
   return (
-    <motion.div layout="position" className="flex flex-col gap-0.5" {...appear}>
+    <Keep className="flex flex-col gap-0.5">
       {/* The header: its number (or ✓), the picture that closes it, the name, the time, ⋯. */}
       <div className="flex items-center gap-2">
         <span className="grid w-8 flex-none place-items-center">
@@ -179,117 +186,102 @@ export function CommentItem({
       </div>
       {/* Its text and media under its name, as an answer's (pl-[72px]: the number's column,
           the picture and their gaps). */}
-      <AnimatePresence initial={false} mode="popLayout">
-        {editing === c.id ? (
-          <motion.div key="editing" layout="position" className="pl-[72px]" {...appear}>
-            {editor(c)}
-          </motion.div>
-        ) : (
-          <motion.p
-            key="text"
-            layout="position"
-            className="pl-[72px] break-words whitespace-pre-wrap"
-            {...appear}
-          >
-            {c.content.text}
-          </motion.p>
-        )}
-      </AnimatePresence>
+      <Variant
+        value={editing === c.id ? 'edit' : 'read'}
+        layout="position"
+        pop
+        className="pl-[72px]"
+        views={{
+          edit: () => editor(c),
+          read: () => <p className="break-words whitespace-pre-wrap">{c.content.text}</p>,
+        }}
+      />
       {/* After the text (MAS-240): small squares, the screenshot first, as in the card. */}
       <SavedImages commentId={c.id} screenshot className="pt-1 pl-[72px]" />
       {/* Its answers and the reply row, their pictures under the comment's (pl-10). Left out
           when empty: no gap under the comment. */}
-      {(c.answers.length > 0 ||
-        c.status === 'unconfirmed' ||
-        error ||
-        (draft && !editing) ||
-        c.issue?.url) && (
-        <div className="mt-2 flex flex-col gap-2.5 pl-10">
-          {/* Its answers: picture, name, time and tools, then the text, as in the card. */}
-          <AnimatePresence initial={false} mode="popLayout">
-            {c.answers.map((a) =>
-              editing === a.id ? (
-                <motion.div
-                  key={a.id}
-                  layout="position"
-                  className="flex items-start gap-2"
-                  {...appear}
-                >
-                  <span className="mt-1">
-                    <Avatar name={user?.name} url={user?.avatar_url} size={24} />
-                  </span>
-                  {editor(a)}
-                </motion.div>
-              ) : (
-                <motion.div
-                  key={a.id}
-                  layout="position"
-                  className="flex flex-col gap-0.5"
-                  {...appear}
-                >
-                  <div className="flex items-center gap-2">
-                    <Avatar name={user?.name} url={user?.avatar_url} size={24} />
-                    <div className="min-w-0 flex-1">
-                      {who(
-                        ago(a.created_at),
-                        <>
-                          <IconButton
-                            label="Make it its own issue"
-                            onPress={() => run(() => splitAnswer(a.id))}
-                          >
-                            <Split size={16} />
-                          </IconButton>
-                          <CommentMenu
-                            id={a.id}
-                            onEdit={() => setEditing(a.id)}
-                            onError={setError}
-                          />
-                        </>,
-                      )}
-                    </div>
+      <Show when={hasBelow} className="mt-2 flex flex-col gap-2.5 pl-10">
+        {/* Its answers: picture, name, time and tools, then the text, as in the card. Each comes
+            and goes on its own; reading and editing fade into each other. */}
+        <For each={c.answers} by={(a) => a.id} layout="position">
+          {(a) => (
+            <Variant
+              value={editing === a.id ? 'edit' : 'read'}
+              views={{
+                edit: () => (
+                  <div className="flex items-start gap-2">
+                    <span className="mt-1">
+                      <Avatar name={user?.name} url={user?.avatar_url} size={24} />
+                    </span>
+                    {editor(a)}
                   </div>
-                  <p className="pl-8 break-words whitespace-pre-wrap">{a.content.text}</p>
-                  <SavedImages commentId={a.id} className="pt-1 pl-8" />
-                </motion.div>
-              ),
-            )}
-          </AnimatePresence>
-          {c.status === 'unconfirmed' && (
-            <p className="text-xs text-muted">Not confirmed: the issue may exist in Linear.</p>
-          )}
-          {error && (
-            <p role="alert" className="text-xs text-danger">
-              {error}
-            </p>
-          )}
-          {/* UC-15: an answer completes the comment, in the same issue. */}
-          {draft && !editing && (
-            <Reply
-              user={user}
-              text={replyText}
-              onChange={setReplyText}
-              onSave={(text, images) =>
-                run(
-                  () =>
-                    addComment(
-                      {
-                        session_id: c.session_id,
-                        parent_comment_id: c.id,
-                        content: { text },
-                        metadata: c.metadata,
-                      },
-                      undefined,
-                      undefined,
-                      images,
-                    ),
-                  () => setReplyText(''),
-                )
-              }
+                ),
+                read: () => (
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center gap-2">
+                      <Avatar name={user?.name} url={user?.avatar_url} size={24} />
+                      <div className="min-w-0 flex-1">
+                        {who(
+                          ago(a.created_at),
+                          <>
+                            <IconButton
+                              label="Make it its own issue"
+                              onPress={() => run(() => splitAnswer(a.id))}
+                            >
+                              <Split size={16} />
+                            </IconButton>
+                            <CommentMenu
+                              id={a.id}
+                              onEdit={() => setEditing(a.id)}
+                              onError={setError}
+                            />
+                          </>,
+                        )}
+                      </div>
+                    </div>
+                    <p className="pl-8 break-words whitespace-pre-wrap">{a.content.text}</p>
+                    <SavedImages commentId={a.id} className="pt-1 pl-8" />
+                  </div>
+                ),
+              }}
             />
           )}
-          {c.issue?.url && (
+        </For>
+        <Show when={c.status === 'unconfirmed'} as="p" className="text-xs text-muted">
+          Not confirmed: the issue may exist in Linear.
+        </Show>
+        <Show when={error} as="p" role="alert" className="text-xs text-danger">
+          {error}
+        </Show>
+        {/* UC-15: an answer completes the comment, in the same issue. */}
+        <Show when={draft && !editing}>
+          <Reply
+            user={user}
+            text={replyText}
+            onChange={setReplyText}
+            onSave={(text, images) =>
+              run(
+                () =>
+                  addComment(
+                    {
+                      session_id: c.session_id,
+                      parent_comment_id: c.id,
+                      content: { text },
+                      metadata: c.metadata,
+                    },
+                    undefined,
+                    undefined,
+                    images,
+                  ),
+                () => setReplyText(''),
+              )
+            }
+          />
+        </Show>
+        <Show when={c.issue?.url}>
+          {(url) => (
             <a
-              href={c.issue.url}
+              href={url}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-1.5 text-xs hover:underline"
@@ -298,8 +290,8 @@ export function CommentItem({
               Open the issue
             </a>
           )}
-        </div>
-      )}
-    </motion.div>
+        </Show>
+      </Show>
+    </Keep>
   );
 }

@@ -1,8 +1,9 @@
 // The comment box itself, in an extension frame on the reviewed page (MAS-75). Keys typed here
+import { Show } from '@/components/Show';
 // never reach the page, so no site can take the focus or react to them. It sends the text to the
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
-import { toPage } from '@/lib/framePort';
+import { fromPage, toPage } from '@/lib/framePort';
 import { Button } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FromPage } from '@/lib/messages';
@@ -16,6 +17,7 @@ import { toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
 
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
+const RECORDED = new URLSearchParams(location.search).has('recorded');
 /**
  * Images travel to the side panel inside one message, which Chrome caps: past this together, the
  * comment would be dropped without a word.
@@ -33,7 +35,9 @@ export function Composer() {
   const [error, setError] = useState<string>();
   const sending = useRef(false); // a second Enter while the images are read saves nothing twice
   // The side panel keeps the session open only while something is written (MAS-259).
-  const written = !!text.trim() || imgs.images.length > 0;
+  // A recorded box (opened without handles: composer.ts) counts as written: its video is lost
+  // if the box closes.
+  const written = RECORDED || !!text.trim() || imgs.images.length > 0;
   useEffect(() => {
     void browser.runtime
       .sendMessage({ type: 'pinpoint:compose-written', written } satisfies FromPage)
@@ -74,6 +78,28 @@ export function Composer() {
   /** UC-78: cancelling asks first once something is written; nothing to lose, nothing to ask. */
   const cancel = () =>
     written ? setConfirming(true) : void send({ type: 'pinpoint:compose-cancel' });
+  // Escape pressed on the page (composer.ts passes it on): as inside the box; on the question,
+  // it goes back to writing. An empty box also closes once the focus leaves it (a click on the
+  // page, the side panel, the toolkit): nothing is lost. A written one stays.
+  const latest = useRef({ cancel, written, confirming });
+  useLayoutEffect(() => {
+    latest.current = { cancel, written, confirming };
+  });
+  useEffect(() => {
+    const stop = fromPage((m) => {
+      if (m !== 'escape') return;
+      if (latest.current.confirming) setConfirming(false);
+      else latest.current.cancel();
+    });
+    const leave = () => {
+      if (!latest.current.written) void send({ type: 'pinpoint:compose-cancel' });
+    };
+    window.addEventListener('blur', leave);
+    return () => {
+      stop();
+      window.removeEventListener('blur', leave);
+    };
+  }, []);
 
   if (confirming)
     return (
@@ -114,11 +140,9 @@ export function Composer() {
           onViewer={viewerFrame}
         />
       </div>
-      {error && (
-        <p role="alert" className="ml-8 text-xs text-danger">
-          {error}
-        </p>
-      )}
+      <Show when={error} as="p" role="alert" className="ml-8 text-xs text-danger">
+        {error}
+      </Show>
     </div>
   );
 }

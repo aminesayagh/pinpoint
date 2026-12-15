@@ -27,6 +27,8 @@ export function addHandles(
   for (const corner of CORNERS) {
     const handle = document.createElement('i');
     handle.dataset.c = corner;
+    // The focus stays in the comment box: leaving it would close an empty one.
+    handle.addEventListener('mousedown', (e) => e.preventDefault());
     handle.addEventListener('pointerdown', (e) => {
       const b = start();
       if (!b) return;

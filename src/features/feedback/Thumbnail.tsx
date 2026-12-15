@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Show } from '@/components/Show';
 import { MediaViewer } from '@/components/MediaViewer';
 import { getMedia, MEDIA_TYPE } from '@/lib/db';
 
@@ -38,9 +39,14 @@ export function SavedThumbnail({ commentId, alt }: { commentId: string; alt: str
     );
     return () => void (live = false);
   }, [commentId]);
-  return image ? (
-    <Thumbnail image={image} alt={alt} />
-  ) : (
-    <span className="size-12 shrink-0 rounded-lg bg-default/30" />
+  // A gray square while it loads, then the screenshot fades in.
+  return (
+    <Show
+      when={image}
+      className="shrink-0"
+      fallback={<span className="block size-12 rounded-lg bg-default/30" />}
+    >
+      {(image) => <Thumbnail image={image} alt={alt} />}
+    </Show>
   );
 }

@@ -98,3 +98,42 @@ export function useRecording(sessionId: string, paused: boolean) {
       ),
   };
 }
+
+/**
+ * The session recording as the toolkit shows it (MAS-289): its time, and the reviewer's pause and
+ * resume. Starting stays in the side panel and the right-click menu: Chrome lets a recording start
+ * only from them. Read from the recorder each second, which also ticks the time; it may be paused
+ * from the panel or the background.
+ * ponytail: polling, as the recorder tells nobody of its changes; a broadcast if it ever matters.
+ */
+export function useSessionRecording(sessionId: string | undefined, enabled: boolean) {
+  const [rec, setRec] = useState<RecorderState>();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!enabled || !sessionId) return;
+    const read = () =>
+      void recordingState().then((r) => {
+        setRec(r?.sessionId === sessionId ? r : undefined);
+        setNow(Date.now());
+      });
+    read();
+    const t = setInterval(read, 1000);
+    return () => {
+      clearInterval(t);
+      setRec(undefined);
+    };
+  }, [sessionId, enabled]);
+  if (!rec) return undefined;
+  const set = (r: unknown) => setRec(r as RecorderState | undefined);
+  return {
+    paused: rec.paused,
+    held: rec.held,
+    time: minutes(rec.elapsed + (rec.paused ? 0 : Math.max(0, now - rec.at))),
+    pause: () => void toRecorder({ type: 'pinpoint:rec-pause', byReviewer: true }).then(set),
+    // On a site that isn't allowed, it lets go of the pause without recording that site.
+    resume: () =>
+      void mustHold(rec.tabId, false).then((keepPaused) =>
+        toRecorder({ type: 'pinpoint:rec-resume', byReviewer: true, keepPaused }).then(set),
+      ),
+  };
+}
