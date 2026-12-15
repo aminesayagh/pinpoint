@@ -513,11 +513,16 @@ export async function sendBatch(
     // Created on the board: a failed local write must not turn it back into a draft.
     result.created++;
     await confirmIssue(issue.id, created.identifier, created.url).catch(() => {});
-    for (const id of [c.id, ...c.answers.map((a) => a.id)])
-      await deleteCommentMedia(id).catch(() => {});
+    await forgetMedia(c);
   }
   onProgress?.(comments.length, comments.length);
   return result;
+}
+
+/** Sent: the media of the comment and of its answers are in Linear, forgotten here. */
+async function forgetMedia(c: { id: string; answers?: { id: string }[] }) {
+  for (const id of [c.id, ...(c.answers ?? []).map((a) => a.id)])
+    await deleteCommentMedia(id).catch(() => {});
 }
 
 /**
@@ -527,7 +532,7 @@ export async function sendBatch(
  */
 export async function reconcile(
   token: string,
-  c: Pick<CommentView, 'id' | 'issue_id'>,
+  c: Pick<CommentView, 'id' | 'issue_id'> & { answers?: { id: string }[] },
   fetchImpl: typeof fetch = fetch,
 ) {
   if (!c.issue_id) return 'missing' as const;
@@ -543,7 +548,7 @@ export async function reconcile(
     );
     if (!d.issue) throw new LinearError('Entity not found', 'rejected');
     await confirmIssue(c.issue_id, d.issue.identifier, d.issue.url);
-    await deleteCommentMedia(c.id).catch(() => {});
+    await forgetMedia(c);
     return 'created' as const;
   } catch (e) {
     const err = e as LinearError;

@@ -22,7 +22,7 @@ interface ToBackground {
    */
   startPending(): void;
   /** Marks the sender's tab busy or not (captureBusy): the background writes it, one at a time. */
-  setBusy(busy: boolean): void;
+  setBusy(busy: boolean): Promise<void>;
 }
 
 export const { sendMessage: toBackground, onMessage: inBackground } =

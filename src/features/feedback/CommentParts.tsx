@@ -1,3 +1,4 @@
+import type { Member } from '@/features/linear/mentions';
 // The pieces of an open comment, shared by the comment card on the page (an extension frame) and
 // the comment opened in place in the side panel (comment-item, MAS-255): the editor, the reply
 // row, and the media saved with a comment. In a frame, `onViewer` lets the frame take the whole
@@ -21,9 +22,11 @@ export function Editor({
   onSave,
   onCancel,
   onViewer,
+  members,
 }: {
   value: string;
   commentId: string;
+  members?: Member[];
   onViewer?: (open: boolean) => void;
   /** `images` unset: they couldn't be read, leave the stored ones as they are. */
   onSave: (text: string, images?: Blob[]) => Promise<unknown>;
@@ -64,6 +67,7 @@ export function Editor({
       onSubmit={save}
       onEscape={onCancel}
       onCancel={onCancel}
+      members={members}
     />
   );
 }
@@ -76,8 +80,10 @@ export function Reply({
   onSave,
   onEscape,
   onViewer,
+  members,
 }: {
   user?: User;
+  members?: Member[];
   text: string;
   onChange: (text: string) => void;
   onSave: (text: string, images: Blob[]) => Promise<unknown>;
@@ -108,6 +114,7 @@ export function Reply({
         setText={onChange}
         images={imgs}
         onViewer={onViewer}
+        members={members}
         onSubmit={save}
         // Esc empties the reply first; on an empty one, what holds it decides.
         onEscape={() => (text ? onChange('') : onEscape?.())}
@@ -144,8 +151,12 @@ export function SavedImages({
     `${commentId}${screenshot ? '+shot' : ''}`,
   ).value;
   // Every reload brings new copies of the same files: keep the first while the media are the
-  // same, or each thumbnail would load again and flash.
-  const ids = [media?.video, media?.shot, ...(media?.images ?? [])].map((m) => m?.id).join();
+  // same, or each thumbnail would load again and flash. An image replaced, or a screenshot cut
+  // again, keeps its id: its size tells it apart.
+  // ponytail: a new file of the exact same size shows the old one until the panel reopens.
+  const ids = [media?.video, media?.shot, ...(media?.images ?? [])]
+    .map((m) => m && `${m.id}:${m.file.size}`)
+    .join();
   /* eslint-disable react-hooks/exhaustive-deps -- the same media, the same files; a new copy of
      the recording would start the playing video again */
   const [video, shot, images] = useMemo(

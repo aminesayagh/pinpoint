@@ -47,7 +47,8 @@ const toolClass = tv({
   variants: { active: { true: 'bg-default', false: '' } },
 });
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { highlightMentions, useMentions, useTeamMembers } from '@/features/linear/useMentions';
+import { highlightMentions, useMentions } from '@/features/linear/useMentions';
+import type { Member } from '@/features/linear/mentions';
 import { emoticonAt } from './emoticons';
 import { DropArea, IMAGE_TYPES, PastedImages, useImageInput } from './PastedImages';
 
@@ -117,9 +118,12 @@ export function CommentField({
   onEscape,
   onCancel,
   onViewer,
+  members = [],
 }: {
   text: string;
   setText: (t: string) => void;
+  /** Who "@" offers: the team of the comment's own session (UC-80). */
+  members?: Member[];
   /** new: one line until something is written, then send. edit: the card from the start, × ✓. */
   variant: 'new' | 'edit';
   /** Pasted, dropped and picked images (new comments and replies). */
@@ -137,7 +141,6 @@ export function CommentField({
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
-  const members = useTeamMembers();
   const mentions = useMentions(members, text, setText, box);
   // Open while an image is dragged over it too: the drop area shows inside, on the bar.
   const open = variant === 'edit' || !!text || !!images?.images.length || !!images?.dragging;
@@ -374,13 +377,15 @@ export function CommentField({
 }
 
 /**
- * Every emoji, with a search (Frimousse). Its emoji list comes from a public CDN the first time it
- * opens; until then it says so.
+ * Every emoji, with a search (Frimousse). Its emoji list ships with the extension
+ * (/emojibase, see wxt.config.ts), so no download from a public CDN.
  */
 function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
   return (
     <EmojiPicker.Root
       columns={8}
+      // The frame is an extension page: its origin is the extension's.
+      emojibaseUrl={`${location.origin}/emojibase`}
       onEmojiSelect={({ emoji }) => onPick(emoji)}
       // Keep the caret in the text: the picker's own search takes the focus only when clicked.
       className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-lg"

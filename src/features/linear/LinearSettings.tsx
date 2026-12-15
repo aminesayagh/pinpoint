@@ -12,7 +12,7 @@ import {
   type SettingInput,
   type SettingType,
 } from '@/lib/db';
-import { useBoard, useConfiguration } from '@/lib/useConfiguration';
+import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
 import {
   getTeamOptions,
   getTeams,
@@ -23,7 +23,7 @@ import {
   type Team,
 } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
-import { AllowedSites } from './SiteAccess';
+import { AllowedSites } from '@/features/sessions/SiteAccess';
 import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
 
@@ -169,10 +169,11 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
         if (!live) return;
         setOptions({ teamId, ...o });
         setError(undefined);
-        // Forget values no longer offered: an archived project, a label group chosen earlier.
+        // Forget values no longer offered: an archived project, a label group chosen earlier. Only
+        // from a full list: one past Linear's first page isn't gone.
         const stale = (r: ConfigurationSetting) =>
           r.type !== SETTING.title_template && r.field !== 'team' && !isKnown(toValue(r), o);
-        if (config.rows.some(stale))
+        if (o.complete && config.rows.some(stale))
           await updateConfigurationSettings(config.id, (rows) => rows.filter((r) => !stale(r)));
       })
       .catch((e: Error) => live && setError(e.message));
@@ -296,7 +297,8 @@ function ConfigurationFile({
         const o = await getTeamOptions(await linearToken(), team);
         keep = settings.filter((s) => {
           if (s.type === SETTING.title_template || s.field === 'team') return true;
-          if (isKnown({ field: s.field!, value: String(s.value) }, o)) return true;
+          // Unknown in a partial list: kept, it may be past Linear's first page.
+          if (!o.complete || isKnown({ field: s.field!, value: String(s.value) }, o)) return true;
           rejected.push(`a ${FIELD_NAMES[s.field as Field].toLowerCase()}`);
           return false;
         });

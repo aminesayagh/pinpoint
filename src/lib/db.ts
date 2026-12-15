@@ -340,17 +340,25 @@ async function activate(session: Session) {
   changed();
 }
 
-export async function setSessionStatus(id: string, status: SessionStatus) {
-  const session = await (await db()).get('sessions', id);
-  if (!session) return;
-  // MAS-253: ending isn't final; Continue review brings an ended session back in progress.
-  const next: Session = {
+/**
+ * One database step, so a rename meanwhile isn't overwritten. `from`: only a session in that
+ * status changes (Back pauses a session in progress, never an ended one). In progress pauses the
+ * one that was. MAS-253: ending isn't final; Continue review brings an ended session back.
+ */
+export async function setSessionStatus(id: string, status: SessionStatus, from?: SessionStatus) {
+  const tx = (await db()).transaction('sessions', 'readwrite');
+  const session = await tx.store.get(id);
+  if (!session || (from !== undefined && session.status !== from)) return tx.done;
+  if (status === SESSION_STATUS.in_progress)
+    for (const other of await tx.store.getAll())
+      if (other.status === SESSION_STATUS.in_progress && other.id !== id)
+        await tx.store.put({ ...other, status: SESSION_STATUS.paused });
+  await tx.store.put({
     ...session,
     status,
     ended_at: status === SESSION_STATUS.ended ? now() : undefined,
-  };
-  if (status === SESSION_STATUS.in_progress) return activate(next);
-  await (await db()).put('sessions', next);
+  });
+  await tx.done;
   changed();
 }
 
@@ -422,12 +430,14 @@ export async function deleteSession(id: string) {
     for (const key of await tx.objectStore(store).index('session_id').getAllKeys(id))
       await tx.objectStore(store).delete(key);
   const session = await tx.objectStore('sessions').get(id);
-  // A board issue picked for several sessions is shared: it stays while another one uses it.
+  // A board issue picked for several sessions is shared: it stays while another one uses it,
+  // or while it is a comment's own issue (a sent comment picked as a parent).
   const parentId = session?.parent_issue_id;
   if (parentId) {
-    const shared = (await tx.objectStore('sessions').getAll()).some(
-      (o) => o.id !== id && o.parent_issue_id === parentId,
-    );
+    const shared =
+      (await tx.objectStore('sessions').getAll()).some(
+        (o) => o.id !== id && o.parent_issue_id === parentId,
+      ) || (await tx.objectStore('comments').getAll()).some((c) => c.issue_id === parentId);
     if (!shared) await issues.delete(parentId);
   }
   await tx.objectStore('sessions').delete(id);
@@ -487,11 +497,12 @@ export async function addComment(
   /** MAS-239: the recorded box. */
   video?: Blob,
 ) {
-  const session = await (await db()).get('sessions', data.session_id);
+  const tx = (await db()).transaction(['sessions', 'comments', 'media'], 'readwrite');
+  const session = await tx.objectStore('sessions').get(data.session_id);
+  if (!session) throw new Error('This session no longer exists.');
   // An ended session takes answers still (a last review), not new comments (MAS-255).
-  if (session?.status === SESSION_STATUS.ended && !data.parent_comment_id)
+  if (session.status === SESSION_STATUS.ended && !data.parent_comment_id)
     throw new Error('This session is ended: it takes no new comments.');
-  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
   const existing = await tx.objectStore('comments').index('session_id').getAll(data.session_id);
   if (data.parent_comment_id) {
     const parent = existing.find((c) => c.id === data.parent_comment_id);
@@ -610,16 +621,6 @@ export async function resizeComment(id: string, element: Comment['element'], sho
 export async function listCommentImages(commentId: string) {
   const all = await (await db()).getAllFromIndex('media', 'comment_id', commentId);
   return all.filter((m) => m.type === MEDIA_TYPE.image);
-}
-
-export async function updateComment(id: string, patch: Partial<Omit<Comment, 'id'>>) {
-  const tx = (await db()).transaction('comments', 'readwrite');
-  const comment = await editable(tx.store, id);
-  const next = { ...comment, ...patch, id };
-  await tx.store.put(next);
-  await tx.done;
-  changed();
-  return next;
 }
 
 /** One comment with its issue, for its card on the page. */
@@ -1148,17 +1149,4 @@ async function deleteConfiguration(id: string) {
     await settings.delete(key);
   await tx.objectStore('configurations').delete(id);
   await tx.done;
-}
-
-/** A configuration's settings, read as what the code uses. */
-export function readConfiguration(rows: ConfigurationSetting[] = []) {
-  const values = rows.filter((r) => r.type === SETTING.issue_value);
-  const one = (f: string) => values.find((r) => r.field === f)?.value;
-  return {
-    teamId: one('team') as string | undefined,
-    projectId: one('project') as string | undefined,
-    priority: one('priority') as number | undefined,
-    labelIds: values.filter((r) => r.field === 'label').map((r) => r.value as string),
-    titleTemplate: rows.find((r) => r.type === SETTING.title_template)?.value as string | undefined,
-  };
 }

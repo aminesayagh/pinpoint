@@ -23,12 +23,13 @@ export function createComposer() {
   let onEscape: (e: KeyboardEvent) => void = () => {};
 
   /**
-   * The box opens beside the element, never over it (placeBeside). `resize`: the ring's corners
-   * resize the captured rectangle (`move` while dragging, `end` once released).
+   * The box opens beside the element, never over it (placeBeside). `ring`: its corners resize the
+   * captured rectangle (`move` while dragging, `end` once released). Not named `resize`: WXT would
+   * auto-import Show.tsx's `resize`, and Motion with it, into the page script (150 KB).
    */
   function open(
     target: () => DOMRect,
-    resize?: { move: (r: DOMRect) => void; end: (r: DOMRect) => void },
+    ring?: { move: (r: DOMRect) => void; end: (r: DOMRect) => void },
   ) {
     close();
     const layer = document.createElement('pinpoint-composer');
@@ -63,16 +64,16 @@ export function createComposer() {
     const outline = root.querySelector<HTMLElement>('.outline')!;
     const box = root.querySelector('iframe')!;
     // Once the area is resized, the box finds its side again.
-    if (resize)
-      addHandles(outline, target, resize.move, (r) => {
-        resize.end(r);
+    if (ring)
+      addHandles(outline, target, ring.move, (r) => {
+        ring.end(r);
         anchor = undefined;
         placing = false;
       });
     // From the frame: its height, and "close" after it sent or cancelled the comment.
     const toFrame = connectFrame(
       box,
-      browser.runtime.getURL(`/composer.html${resize ? '' : '?recorded'}`),
+      browser.runtime.getURL(`/composer.html${ring ? '' : '?recorded'}`),
       (data) => {
         if (host !== layer) return; // a box closed since
         const m = data as { size: number } | 'close' | 'full' | 'fit';

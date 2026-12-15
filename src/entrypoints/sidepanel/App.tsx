@@ -6,11 +6,17 @@ import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { LinearSettings, type FileRequest } from '@/features/linear/LinearSettings';
 import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
-import { createSession, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
+import {
+  createSession,
+  getSession,
+  listSessions,
+  SESSION_STATUS,
+  setSessionStatus,
+} from '@/lib/db';
 import { environment } from '@/lib/environment';
 import { holdRecording } from '@/features/selection/useRecording';
 import { useLive } from '@/lib/useLive';
-import { openSession } from '@/lib/store';
+import { busyReason, openSession, takeRequest } from '@/lib/store';
 
 type SettingsTab = 'issues' | 'account';
 type View =
@@ -18,9 +24,26 @@ type View =
   | { name: 'settings'; tab: SettingsTab; file?: FileRequest }
   | { name: 'session'; id: string };
 
-/** Leaves a session: paused, its recording held (Back, or the popup's other screens). */
+/**
+ * Leaves a session: paused, its recording held (Back, or the popup's other screens). Only one in
+ * progress: an ended or paused one stays as it is.
+ */
+/**
+ * Whether going from the session shown (`from`) to another screen (`to`, a session) changes the
+ * session in progress: leaving the one in progress pauses it, opening a paused one makes it the
+ * one in progress. Only then would a comment being written be lost (busyReason). An ended
+ * session, or the list, changes nothing.
+ */
+async function changesActive(from?: string, to?: string) {
+  const [left, opened] = await Promise.all([
+    from && from !== to ? getSession(from) : undefined,
+    to ? getSession(to) : undefined,
+  ]);
+  return left?.status === SESSION_STATUS.in_progress || opened?.status === SESSION_STATUS.paused;
+}
+
 function leave(id: string) {
-  void setSessionStatus(id, SESSION_STATUS.paused).catch(() => {});
+  void setSessionStatus(id, SESSION_STATUS.paused, SESSION_STATUS.in_progress).catch(() => {});
   void holdRecording(id).catch(() => {});
 }
 
@@ -51,16 +74,23 @@ export default function App() {
   // popup asks for a session, the list or the settings (MAS-289). Asked from this window only,
   // 15 s at most (the panel may only be opening).
   useEffect(() => {
-    const take = async () => {
-      const request = await openSession.getValue();
+    let off: (() => void) | undefined;
+    let live = true;
+    const take = async (item: ReturnType<typeof openSession>, windowId: number) => {
+      const request = await takeRequest(item);
       if (!request) return;
-      if (request.windowId && request.windowId !== (await browser.windows.getCurrent()).id) return;
-      await openSession.removeValue();
-      if (Date.now() - request.at > 15_000) return;
       const shown = viewRef.current;
+      const from = shown?.name === 'session' ? shown.id : undefined;
+      // Not while a comment is open, if it changes the session in progress: said here, as the
+      // popup that asked has closed.
+      if (await changesActive(from, request.id)) {
+        const why = await busyReason(windowId);
+        if (why) return setError(why);
+      }
+      setError(undefined);
       // Leaving the session shown for the list or the settings: as Back, it no longer takes the
       // comments nor records.
-      if (shown?.name === 'session' && shown.id !== request.id) leave(shown.id);
+      if (from && from !== request.id) leave(from);
       setView(
         request.settings
           ? { name: 'settings', tab: 'issues' }
@@ -69,8 +99,17 @@ export default function App() {
             : { name: 'sessions' },
       );
     };
-    void take();
-    return openSession.watch(() => void take());
+    void browser.windows.getCurrent().then((w) => {
+      const id = w.id;
+      if (!live || id === undefined) return;
+      const item = openSession(id);
+      void take(item, id);
+      off = item.watch(() => void take(item, id));
+    });
+    return () => {
+      live = false;
+      off?.();
+    };
   }, []);
 
   // A session started elsewhere (the right-click menu, another window) opens here when the panel
@@ -91,11 +130,24 @@ export default function App() {
     leave(id);
   };
 
+  // Opening another session makes it the one in progress: not while a comment is open.
+  async function open(id: string) {
+    const why =
+      (await changesActive(undefined, id)) &&
+      (await busyReason((await browser.windows.getCurrent()).id));
+    if (why) return setError(why);
+    setError(undefined);
+    setView({ name: 'session', id });
+  }
+
   // UC-05: one click starts it, with no name and no issue; both come later, from its footer.
   async function start() {
     if (starting) return;
     setStarting(true);
     try {
+      // A new session pauses the one in progress, and with it a comment being written.
+      const why = await busyReason((await browser.windows.getCurrent()).id);
+      if (why) return setError(why);
       const s = await createSession({ metadata: environment() });
       setError(undefined);
       setView({ name: 'session', id: s.id });
@@ -153,13 +205,21 @@ export default function App() {
             ),
           sessions: () => (
             <>
-              <SessionList onOpen={(id) => setView({ name: 'session', id })} />
+              <SessionList onOpen={(id) => void open(id)} />
               {footer}
             </>
           ),
           // Added only for a session: it would replace the screen above otherwise.
           ...(view?.name === 'session' && {
-            [screen]: () => <SessionView id={view.id} onBack={() => backFrom(view.id)} />,
+            [screen]: () => (
+              <>
+                {/* A request from the popup refused here (a comment is open). */}
+                <Show when={error} as="p" role="alert" className="text-sm text-danger">
+                  {error}
+                </Show>
+                <SessionView id={view.id} onBack={() => backFrom(view.id)} />
+              </>
+            ),
           }),
         }}
       />

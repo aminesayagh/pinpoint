@@ -34,7 +34,7 @@ test('session lifecycle, comment order, media and cascade delete', async () => {
   assert.equal(shot?.comment_id, a.id);
   assert.equal(await db.getMedia(b.id, db.MEDIA_TYPE.element_screenshot), undefined);
 
-  await db.updateComment(a.id, text('edited'));
+  await db.editComment(a.id, 'edited');
   assert.equal((await db.listComments(s1.id))[0]?.content.text, 'edited');
 
   await db.deleteComment(b.id);
@@ -73,7 +73,6 @@ test('a comment is a draft, then not confirmed once its issue is requested, then
   );
   // Claimed: it can no longer be edited, split or deleted here.
   await assert.rejects(db.deleteComment(other.id), /being sent/);
-  await assert.rejects(db.updateComment(other.id, { content: { text: 'y' } }), /being sent/);
   await assert.rejects(db.setCommentImages(other.id, []), /being sent/);
   // An edit or a resize is all or nothing: refused whole, the text stays as it was.
   await assert.rejects(db.editComment(other.id, 'y', [new Blob(['i'])]), /being sent/);
@@ -101,6 +100,23 @@ test('a send cut off mid-upload is released; one already asked of the board stay
   assert.equal(await status(asked.id), 'unconfirmed', 'may exist on the board: kept');
   assert.equal((await db.getSession(s.id))?.name, 'Has a parent issue', 'the parent issue stays');
   assert.equal(await db.requestedIssue(uploading.id), false, 'a released send asks nothing');
+});
+
+test("a comment needs its session; a parent issue that is also a comment's issue survives", async () => {
+  await assert.rejects(
+    db.addComment({ ...page, ...text('Lost'), session_id: 'gone' }),
+    /no longer exists/,
+  );
+  const a = await db.createSession({});
+  const c = await db.addComment({ ...page, ...text('Sent'), session_id: a.id });
+  await db.claimComment(c.id, () => 'Sent');
+  await db.requestedIssue(c.id);
+  await db.confirmIssue(c.id, 'WEB-9', 'u9');
+  // That sent comment's issue is picked as another session's parent, then that session goes.
+  const b = await db.createSession({});
+  await db.setSessionParent(b.id, { id: c.id, external_id: 'WEB-9', title: 'Sent', url: 'u9' });
+  await db.deleteSession(b.id);
+  assert.equal((await db.getComment(c.id))?.status, 'sent', 'still sent');
 });
 
 test("a session's name is its parent issue's title", async () => {
@@ -246,6 +262,11 @@ test('all sent once every comment is in Linear; an ended session can continue', 
   assert.equal((await db.getSession(s.id))?.status, db.SESSION_STATUS.in_progress);
   assert.equal((await db.getSession(s.id))?.ended_at, undefined);
   assert.equal((await db.getSession(other.id))?.status, db.SESSION_STATUS.paused);
+  // Back pauses only a session in progress: an ended one stays ended, with its end time.
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.ended);
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.paused, db.SESSION_STATUS.in_progress);
+  assert.equal((await db.getSession(s.id))?.status, db.SESSION_STATUS.ended);
+  assert.ok((await db.getSession(s.id))?.ended_at);
 });
 
 test('the connected person is kept once per board, and forgotten on disconnect', async () => {

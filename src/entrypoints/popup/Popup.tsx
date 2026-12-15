@@ -63,13 +63,15 @@ export function Popup() {
    * written first: the panel taking the focus may close the popup before anything after. The panel
    * is opened in the same click, which Chrome requires.
    */
-  function panel(request: Omit<OpenSessionRequest, 'at' | 'windowId'>) {
+  function panel(request: Omit<OpenSessionRequest, 'at'>) {
     if (!tab) return;
-    void openSession.setValue(stamped({ ...request, windowId: tab.windowId }));
+    // A comment open on a page: the side panel checks whether this would lose it, and says so.
+    const item = openSession(tab.windowId);
+    void item.setValue(stamped(request));
     void browser.sidePanel.open({ windowId: tab.windowId }).then(
       () => window.close(),
       (e: Error) => {
-        void openSession.removeValue();
+        void item.removeValue();
         setError(`Could not open the side panel: ${e.message}`);
       },
     );

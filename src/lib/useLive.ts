@@ -1,21 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import { onChange } from './db';
 
-/** Runs `load` now and again after every local data change. `key` restarts it (e.g. a session id). */
+/**
+ * Runs `load` now and again after every local data change. `key` restarts it (e.g. a session id).
+ * Only the latest load counts: an earlier one finishing late never overwrites it. `loading`: no
+ * load has finished yet for this key, so an undefined `value` doesn't mean "missing" yet.
+ */
 export function useLive<T>(load: () => Promise<T>, key = '') {
-  const [value, setValue] = useState<T>();
-  const [error, setError] = useState<Error>();
+  const [state, setState] = useState<{ key: string; value?: T; error?: Error }>();
   const loadRef = useRef(load);
   useEffect(() => {
     loadRef.current = load;
   });
   useEffect(() => {
+    let latest = 0;
     let live = true;
-    const run = () =>
+    const run = () => {
+      const n = ++latest;
       void loadRef.current().then(
-        (v) => live && (setValue(v), setError(undefined)),
-        (e: Error) => live && setError(e),
+        (value) => live && n === latest && setState({ key, value }),
+        (error: Error) =>
+          live &&
+          n === latest &&
+          setState((s) => ({ key, value: s?.key === key ? s.value : undefined, error })),
       );
+    };
     run();
     const off = onChange(run);
     return () => {
@@ -23,5 +32,6 @@ export function useLive<T>(load: () => Promise<T>, key = '') {
       off();
     };
   }, [key]);
-  return { value, error };
+  const current = state?.key === key ? state : undefined;
+  return { value: current?.value, error: current?.error, loading: !current };
 }

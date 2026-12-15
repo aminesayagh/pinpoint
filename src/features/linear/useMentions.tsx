@@ -2,8 +2,9 @@ import { Avatar } from '@/components/Avatar';
 import { tv } from '@heroui/react';
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
-import { useBoard, useConfiguration } from '@/lib/useConfiguration';
+import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
 import { useLive } from '@/lib/useLive';
+import { teamMembers } from '@/lib/store';
 import { getMembers } from './api';
 import { validToken } from './oauth';
 import { insertMention, matching, mentionAt, type Member } from './mentions';
@@ -39,25 +40,39 @@ export function highlightMentions(text: string, members: Member[]) {
   });
 }
 
-/** The members of the team that the session in progress sends to (UC-80). Empty until known. */
-export function useTeamMembers() {
+/** After this, the kept members are shown, then asked again from Linear. */
+const MEMBERS_FRESH = 10 * 60_000;
+
+/**
+ * The members of the team that a session sends to (UC-80): `sessionId`'s, or the session in
+ * progress (a comment being written). Empty until known.
+ */
+export function useTeamMembers(sessionId?: string) {
   const connected = !!useBoard()?.connected;
-  const session = useLive(listSessions).value?.find((s) => s.status === SESSION_STATUS.in_progress);
+  const session = useLive(listSessions).value?.find((s) =>
+    sessionId ? s.id === sessionId : s.status === SESSION_STATUS.in_progress,
+  );
   const teamId = useConfiguration(session?.configuration_id)?.teamId;
   const [loaded, setLoaded] = useState<{ teamId: string; members: Member[] }>();
   useEffect(() => {
     if (!connected || !teamId) return;
     let live = true;
-    // Never a refresh from here: the comment box can close before it is saved. The side panel
-    // refreshes; until then, no list ("@username" typed by hand still works).
-    validToken()
-      .then((t) => (t ? getMembers(t, teamId) : undefined))
-      .then(
-        (members) => {
-          if (live && members) setLoaded({ teamId, members });
-        },
-        () => {},
-      );
+    const show = (members: Member[]) => {
+      if (live) setLoaded({ teamId, members });
+    };
+    void (async () => {
+      const kept = (await teamMembers.getValue())[teamId];
+      if (kept) show(kept.members);
+      if (kept && Date.now() - kept.at < MEMBERS_FRESH) return;
+      // Never a refresh from here: the comment box can close before it is saved. The side panel
+      // refreshes; until then, no new list ("@username" typed by hand still works).
+      const token = await validToken();
+      const members = token ? await getMembers(token, teamId) : undefined;
+      if (!members) return;
+      show(members);
+      const all = await teamMembers.getValue();
+      await teamMembers.setValue({ ...all, [teamId]: { at: Date.now(), members } });
+    })().catch(() => {});
     return () => void (live = false);
   }, [connected, teamId]);
   // Another team's list, or one kept after a disconnect, is no list.

@@ -1,3 +1,4 @@
+import { useTeamMembers } from '@/features/linear/useMentions';
 // The comment card, opened from a pin on the reviewed page (MAS-202: UC-75 open, UC-81 time,
 // UC-32 edit, UC-33 delete; MAS-203: UC-15 answer, UC-76 make an answer its own issue), drawn as
 // comment-card on the board (MAS-222): a header, then each comment and answer with the person's
@@ -45,6 +46,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   const comment = useLive(() => getComment(id), id);
   // MAS-221: comments have no author of their own; the connected person wrote them.
   const user = useLive(getUser).value;
+  // "@" offers the team of this comment's own session (UC-80).
+  const members = useTeamMembers(comment.value?.session_id);
   const [state, setState] = useState<State>(edit ? { kind: 'editing', of: id } : { kind: 'view' });
   const [error, setError] = useState('');
   // Kept here, not in the reply box: the box is hidden while editing.
@@ -89,7 +92,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
     return () => document.removeEventListener('keydown', esc);
   }, [viewing]);
   // The frame may get focus before the comment is read: hand it on once the card is drawn.
-  const loaded = comment.value !== undefined || !!comment.error;
+  const loaded = !comment.loading;
   useEffect(() => {
     if (loaded && document.hasFocus()) focusFirst();
   }, [loaded]);
@@ -177,6 +180,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             <Editor
               value={x.content.text}
               commentId={x.id}
+              members={members}
               onSave={(text, images) => run(() => editComment(x.id, text, images))}
               onCancel={() => go({ kind: 'view' })}
               onViewer={onViewer}
@@ -237,6 +241,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
       <Show when={draft && state.kind === 'view'}>
         <Reply
           user={user}
+          members={members}
           text={replyText}
           onChange={setReplyText}
           onEscape={() => toPage('close')}

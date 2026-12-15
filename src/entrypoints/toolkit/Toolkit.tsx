@@ -44,6 +44,7 @@ import {
   SHORTCUTS,
   toTab,
   type CaptureMode,
+  type OpenSessionRequest,
   type Screen,
   type View,
   type ViewChange,
@@ -60,6 +61,7 @@ import {
   openSession,
   recBox,
   revealComment,
+  takeRequest,
   toolkitUi,
   useStored,
   views,
@@ -71,6 +73,7 @@ import { usePins, type PageTab } from '@/features/feedback/usePins';
 import { useCapture } from '@/features/selection/useCapture';
 import { useSessionRecording } from '@/features/selection/useRecording';
 import { RECORDING_ENABLED } from '@/lib/recorder';
+import { MSG } from '@/lib/messageNames';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
 // places it). Pinned at first, it stays open; unpinned, it collapses to the grip, the pin and the
@@ -206,8 +209,7 @@ export function Toolkit() {
   const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
   // MAS-239: a box being recorded on this tab (the side panel records it): the bar shows its
   // time, Pause and Save, and stays open.
-  const recording = useStored(recBox);
-  const rec = tab && recording?.tabId === tab.id ? recording : undefined;
+  const rec = useStored(tab ? recBox(tab.id) : undefined) ?? undefined;
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
     if (!rec || rec.paused) return;
@@ -326,14 +328,11 @@ export function Toolkit() {
     void toolkitUi.setValue(next);
   }
 
-  function panel<T extends { at: number; windowId?: number }>(
-    item: WxtStorageItem<T | null, Record<string, unknown>>,
-    request: Omit<T, 'at' | 'windowId'>,
-  ) {
+  function panel(request: Omit<OpenSessionRequest, 'at'>) {
     if (!tab) return Promise.resolve(false); // the buttons wait for it
     setError(undefined);
-    // With its window: only that window's side panel takes it (MAS-249). True once it took it.
-    return toPanel(item, { ...request, windowId: tab.windowId } as Omit<T, 'at'>).then(
+    // To its window: only that window's side panel takes it (MAS-249). True once it took it.
+    return toPanel(openSession(tab.windowId), request).then(
       () => true,
       (e: Error) => (setError(`Could not open the side panel: ${e.message}`), false),
     );
@@ -355,7 +354,7 @@ export function Toolkit() {
     if (marked) return setError(busyMessage);
     setListOpen(false);
     // Ended once the panel shows it (MAS-259): a panel that can't open leaves it in progress.
-    void panel(openSession, { id: s.id }).then((opened) => {
+    void panel({ id: s.id }).then((opened) => {
       if (opened)
         void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
           setError(`Could not end the session: ${e.message}`),
@@ -395,12 +394,12 @@ export function Toolkit() {
     const c = comments.find((x) => x.id === id);
     if (!tab || !c) return;
     if (page && pageOf(c) === page) {
-      void toTab(tab.id, { type: 'pinpoint:reveal', id });
+      void toTab(tab.id, { type: MSG.reveal, id });
       return;
     }
     if (!c.page_url) return;
-    void revealComment
-      .setValue({ at: Date.now(), tabId: tab.id, id })
+    void revealComment(tab.id)
+      .setValue({ at: Date.now(), id })
       .then(() => browser.tabs.update(tab.id, { url: c.page_url }))
       .catch((e: Error) => setError(`Could not open the page: ${e.message}`));
   }
@@ -410,13 +409,11 @@ export function Toolkit() {
   useEffect(() => {
     if (!ready || !tab) return;
     let t: ReturnType<typeof setInterval> | undefined;
-    void revealComment.getValue().then(async (request) => {
-      if (!request || request.tabId !== tab.id) return;
-      await revealComment.removeValue();
-      if (Date.now() - request.at > 15_000) return;
+    void takeRequest(revealComment(tab.id)).then((request) => {
+      if (!request) return;
       let tries = 0;
       t = setInterval(() => {
-        void toTab(tab.id, { type: 'pinpoint:reveal', id: request.id }).then(
+        void toTab(tab.id, { type: MSG.reveal, id: request.id }).then(
           (found) => (found === true || ++tries >= 12) && clearInterval(t),
         );
       }, 800);

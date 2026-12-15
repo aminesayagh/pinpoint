@@ -1,10 +1,6 @@
-import {
-  defaultConfigurationId,
-  getBoard,
-  listConfigurationSettings,
-  readConfiguration,
-} from './db';
-import { useLive } from './useLive';
+import { defaultConfigurationId, getBoard, listConfigurationSettings } from '@/lib/db';
+import { useLive } from '@/lib/useLive';
+import { readConfiguration } from './configuration';
 
 /** The board and whether the reviewer is connected to it. Undefined while loading. */
 export function useBoard() {

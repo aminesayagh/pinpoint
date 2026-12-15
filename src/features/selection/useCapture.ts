@@ -16,10 +16,11 @@ import {
   type ToPage,
   type View,
 } from '@/lib/messages';
-import { CAPTURE_PORT, contextComment, recBox, views } from '@/lib/store';
+import { CAPTURE_PORT, contextComment, recBox, takeRequest, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
 import { cropScreenshot, type ViewportRect } from './crop';
+import { MSG } from '@/lib/messageNames';
 
 type RecCmd = 'pause' | 'resume' | 'save' | 'discard';
 type Step = 'idle' | 'selecting' | 'recording' | 'commenting';
@@ -41,8 +42,11 @@ async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: numb
 function useBusyMark(tab: Tab | undefined, busy: boolean) {
   useEffect(() => {
     if (!tab || !busy) return;
-    void toBackground('setBusy', true).catch(() => {});
-    const close = stayConnected(CAPTURE_PORT);
+    // Marked again at each reconnect: the background clears the mark when the old port goes.
+    const close = stayConnected(
+      CAPTURE_PORT,
+      () => void toBackground('setBusy', true).catch(() => {}),
+    );
     return () => {
       close();
       void toBackground('setBusy', false).catch(() => {});
@@ -103,7 +107,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       if (!tabRef.current || stepRef.current !== 'idle') return;
       setError(undefined);
       try {
-        await toPage({ type: 'pinpoint:select-start', mode: m });
+        await toPage({ type: MSG.selectStart, mode: m });
         mode.current = m;
         setTool(m);
         go('selecting');
@@ -115,40 +119,35 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
   );
 
   // A box recording left by this tab's previous page (the frame went with it, mid-recording): the
-  // bar would show it running forever. It ends, thrown away. Same for a tab that no longer exists.
+  // bar would show it running forever. It ends, thrown away.
   useEffect(() => {
     if (!tab) return;
-    void recBox.getValue().then(async (stale) => {
-      if (!stale || rec.current) return;
-      const alive = await browser.tabs.get(stale.tabId).then(
-        () => true,
-        () => false,
-      );
-      if (alive && stale.tabId !== tab.id) return; // another tab's, still recording
-      void recBox.removeValue();
-      if (!alive) return;
-      void toTab(stale.tabId, { type: 'pinpoint:rec-box-end' });
-      void endScreencast(stale.tabId);
-    });
+    void recBox(tab.id)
+      .getValue()
+      .then((stale) => {
+        if (!stale || rec.current) return;
+        void recBox(tab.id).removeValue();
+        void toTab(tab.id, { type: MSG.recBoxEnd });
+        void endScreencast(tab.id);
+      });
   }, [tab]);
 
   // A capture asked from elsewhere (the shortcuts, the right-click menu, the side panel's +) for
   // this tab. Not while one is being selected, recorded or written: dropped, not kept for later.
   useEffect(() => {
     if (!tab || !sessionId) return;
+    const item = contextComment(tab.id);
     const take = async () => {
-      const request = await contextComment.getValue();
-      if (!request || request.tabId !== tab.id) return;
-      await contextComment.removeValue();
-      if (stepRef.current !== 'idle' || Date.now() - request.at > 15_000) return;
-      void start(request.mode);
+      const request = await takeRequest(item);
+      if (request && stepRef.current === 'idle') void start(request.mode);
     };
     void take();
-    return contextComment.watch(() => void take());
+    return item.watch(() => void take());
   }, [tab, sessionId, start]);
 
   useEffect(() => {
     if (!tab) return;
+    const tabId = tab.id; // for the functions below, where `tab` isn't narrowed
     const idle = () => {
       context.current = undefined;
       video.current = undefined; // never another comment's
@@ -160,7 +159,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     async function save(text: string, images: Blob[]) {
       const c = context.current;
       const session = sessionRef.current;
-      if (!c || !session) return;
+      if (!c || !session) throw new Error('the review was ended or changed meanwhile');
       const shot = await shotPromise.current;
       const { element, page_url, page_title, viewport_width, viewport_height } = c;
       await saveNewComment(
@@ -189,10 +188,10 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       failed: (e: unknown) => undefined = () => undefined,
     ) {
       // Right away, the comment box: it can no longer end up in the screenshot.
-      await toPage({ type: 'pinpoint:select-stop' }).catch(() => {});
+      await toPage({ type: MSG.selectStop }).catch(() => {});
       // A recorded box keeps the size it was recorded at: no handles.
       const fixed = !!video.current;
-      if ((await toPage({ type: 'pinpoint:compose', fixed }).catch(() => false)) !== true) {
+      if ((await toPage({ type: MSG.compose, fixed }).catch(() => false)) !== true) {
         setError('Could not open the comment box on the page. Reload the page and try again.');
         return idle();
       }
@@ -205,17 +204,21 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       go('commenting');
     }
 
-    const onMessage = (m: FromPage, sender: Browser.runtime.MessageSender) => {
+    const onMessage = (
+      m: FromPage,
+      sender: Browser.runtime.MessageSender,
+      reply: (answer: unknown) => void,
+    ) => {
       // MAS-239: the toolkit's Pause, Resume and Save, and Esc on the page, for this recording.
-      if (m.type === 'pinpoint:rec-box-cmd') return recCommand(m.cmd);
+      if (m.type === MSG.recBoxCmd) return recCommand(m.cmd);
       // Text or images written, or all removed: whether ending would lose something.
-      if (m.type === 'pinpoint:compose-written') {
+      if (m.type === MSG.composeWritten) {
         if (stepRef.current === 'commenting') setWritten(m.written);
         return;
       }
       // Resized while writing: saved with this rectangle, and its screenshot cut again from the
       // one taken at capture (where the element stood then, plus the new offsets).
-      if (m.type === 'pinpoint:compose-area') {
+      if (m.type === MSG.composeArea) {
         const c = context.current;
         const el = c?.element;
         if (stepRef.current !== 'commenting' || !c || !el) return;
@@ -233,26 +236,31 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         }
         return;
       }
-      if (m.type === 'pinpoint:compose-cancel') {
+      if (m.type === MSG.composeCancel) {
         if (stepRef.current !== 'commenting') return;
         setError(undefined);
         return idle();
       }
-      if (m.type === 'pinpoint:compose-save') {
-        if (stepRef.current !== 'commenting') return;
+      // The comment box waits for this answer before closing: true once the comment is stored,
+      // else why not. On a failure the capture goes on, so the box can try again with its text.
+      if (m.type === MSG.composeSave) {
+        if (stepRef.current !== 'commenting') {
+          reply('the comment box is no longer part of a capture');
+          return;
+        }
         void Promise.all((m.images ?? []).map(fromDataUrl))
           .then((images) => save(m.text, images))
-          .catch((e: Error) => {
-            setError(`Could not save the comment: ${e.message}`);
-            idle();
-          });
-        return;
+          .then(
+            () => reply(true),
+            (e: Error) => reply(e.message),
+          );
+        return true; // answers later
       }
-      if (m.type === 'pinpoint:select-cancelled') {
+      if (m.type === MSG.selectCancelled) {
         if (stepRef.current === 'selecting') go('idle');
         return;
       }
-      if (m.type !== 'pinpoint:selected' || stepRef.current !== 'selecting' || !sender.tab) return;
+      if (m.type !== MSG.selected || stepRef.current !== 'selecting' || !sender.tab) return;
       const { windowId } = sender.tab;
       // The size the toolkit emulates on the tab, saved with the comment.
       void views
@@ -270,19 +278,17 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         // 1. The raw screenshot, while nothing of Pinpoint is on the page. A tab shown at another
         // screen size (MAS-237) is taken as Chrome draws it for the page.
         const emulated = await toBackground('viewShot', tab.id).catch(() => undefined);
-        const dataUrl =
-          emulated ??
-          (await browser.tabs.captureVisibleTab(windowId, { format: 'png' }).catch(failed));
+        const dataUrl = emulated ?? (await shootReviewedTab(tab.id, windowId).catch(failed));
         // MAS-239: the box is recorded first; Save opens the comment box (the screenshot, taken
         // before, is the comment's thumbnail).
         if (mode.current === 'record') {
-          await toPage({ type: 'pinpoint:select-stop' }).catch(() => {});
+          await toPage({ type: MSG.selectStop }).catch(() => {});
           try {
             const recording = await recordBox(tab.id, m.rect);
-            const state: RecBoxState = { tabId: tab.id, paused: false, elapsed: 0, at: Date.now() };
+            const state: RecBoxState = { paused: false, elapsed: 0, at: Date.now() };
             rec.current = { recording, rect: m.rect, context: m.context, dataUrl, state };
-            await recBox.setValue(state);
-            void toPage({ type: 'pinpoint:rec-box', rect: m.rect }).catch(() => {});
+            await recBox(tab.id).setValue(state);
+            void toPage({ type: MSG.recBox, rect: m.rect }).catch(() => {});
             go('recording');
           } catch (e) {
             setError(`Could not record: ${(e as Error).message}`);
@@ -294,13 +300,27 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       })();
     };
 
+    /**
+     * Chrome only captures the tab shown in the window: if the reviewer switched tabs since the
+     * click, that is another page. Checked before and after, as the switch can come during.
+     */
+    async function shootReviewedTab(tabId: number, windowId: number) {
+      const shown = async () =>
+        (await browser.tabs.query({ active: true, windowId }))[0]?.id === tabId;
+      const wrong = new Error('another tab was shown');
+      if (!(await shown())) throw wrong;
+      const shot = await browser.tabs.captureVisibleTab(windowId, { format: 'png' });
+      if (!(await shown())) throw wrong;
+      return shot;
+    }
+
     function recCommand(cmd: RecCmd) {
       const r = rec.current;
       if (!r) return;
       if (cmd === 'save' || cmd === 'discard') {
         rec.current = undefined;
-        void recBox.removeValue();
-        void toPage({ type: 'pinpoint:rec-box-end' }).catch(() => {});
+        void recBox(tabId).removeValue();
+        void toPage({ type: MSG.recBoxEnd }).catch(() => {});
         if (cmd === 'discard') {
           r.recording.discard();
           return idle();
@@ -324,7 +344,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         r.recording.resume();
         r.state = { ...s, paused: false, at: Date.now() };
       }
-      void recBox.setValue(r.state);
+      void recBox(tabId).setValue(r.state);
     }
 
     recCmd.current = recCommand;
@@ -337,22 +357,20 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
   useEffect(() => {
     if (prevSession.current === sessionId) return;
     prevSession.current = sessionId;
-    if (stepRef.current === 'commenting')
-      void toPage({ type: 'pinpoint:compose-close' }).catch(() => {});
-    if (stepRef.current === 'selecting')
-      void toPage({ type: 'pinpoint:select-stop' }).catch(() => {});
+    if (stepRef.current === 'commenting') void toPage({ type: MSG.composeClose }).catch(() => {});
+    if (stepRef.current === 'selecting') void toPage({ type: MSG.selectStop }).catch(() => {});
     if (rec.current) {
       rec.current.recording.discard();
       rec.current = undefined;
-      void recBox.removeValue();
-      void toPage({ type: 'pinpoint:rec-box-end' }).catch(() => {});
+      if (tab) void recBox(tab.id).removeValue();
+      void toPage({ type: MSG.recBoxEnd }).catch(() => {});
     }
     context.current = undefined;
     video.current = undefined;
     setWritten(false);
     setRecorded(false);
     go('idle');
-  }, [sessionId, toPage]);
+  }, [sessionId, toPage, tab]);
 
   return {
     step,

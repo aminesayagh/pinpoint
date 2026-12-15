@@ -40,6 +40,7 @@ import {
 import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 import { updateBadge, updateBadges } from '@/lib/badge';
+import { MSG } from '@/lib/messageNames';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) =>
@@ -84,7 +85,7 @@ function commentOrStart(tab: TabLike, mode?: CaptureMode) {
           // As Start session: Linear is needed only to send.
           if (!yes) await createSession({ metadata: environment() });
           // The right-click menu on a new session only starts it; a shortcut asks for its tool.
-          if (yes || mode) await contextComment.setValue({ at: Date.now(), tabId: site.id!, mode });
+          if (yes || mode) await contextComment(site.id!).setValue({ at: Date.now(), mode });
         });
     })
     .catch(() => {});
@@ -117,9 +118,9 @@ export default defineBackground(() => {
 
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   listen<FromPage>((m) => {
-    if (m.type === 'pinpoint:step') void addInteraction(m.page, m.step).catch(() => {});
+    if (m.type === MSG.step) void addInteraction(m.page, m.step).catch(() => {});
     // UC-50: the reviewed page's console, kept for the session in progress only.
-    if (m.type === 'pinpoint:log')
+    if (m.type === MSG.log)
       void addSessionLog({
         level: LOG_LEVEL[m.entry.level],
         message: m.entry.message,
@@ -134,14 +135,14 @@ export default defineBackground(() => {
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (!change.url) return;
     void (async () => {
-      const rec = (await toExtension({ type: 'pinpoint:rec-state' })) as RecorderState | undefined;
+      const rec = (await toExtension({ type: MSG.recState })) as RecorderState | undefined;
       if (rec?.tabId !== tabId) return;
       const session = await getSession(rec.sessionId);
       const hold =
         session?.status !== SESSION_STATUS.in_progress || !(await hasSiteAccess(change.url));
       // A pause of the reviewer's own stays: only they resume it.
       if (!rec.held && hold !== rec.paused)
-        await toExtension({ type: hold ? 'pinpoint:rec-pause' : 'pinpoint:rec-resume' });
+        await toExtension({ type: hold ? MSG.recPause : MSG.recResume });
     })();
   });
 
@@ -150,18 +151,19 @@ export default defineBackground(() => {
   let marks = Promise.resolve();
   const mark = (...args: Parameters<typeof setCaptureBusy>) =>
     (marks = marks.then(() => setCaptureBusy(...args)).catch(() => {}));
-  const unmarkTab = (tabId: number) => void mark((t) => t !== String(tabId));
-  inBackground('setBusy', ({ sender, data: busy }) => {
+  const unmarkTab = (tabId: number) => mark((t) => t !== String(tabId));
+  // Answered once written: the capture knows its mark is there.
+  inBackground('setBusy', async ({ sender, data: busy }) => {
     const tab = sender.tab;
     if (!tab?.id) return;
-    if (busy) void mark(() => true, { tabId: tab.id, windowId: tab.windowId });
-    else unmarkTab(tab.id);
+    if (busy) await mark(() => true, { tabId: tab.id, windowId: tab.windowId });
+    else await unmarkTab(tab.id);
   });
   // A page closed or reloaded while a comment was open on it: its window's mark goes.
   browser.runtime.onConnect.addListener((port) => {
     if (!port.name.startsWith(CAPTURE_PORT)) return;
     const tabId = port.sender?.tab?.id;
-    if (tabId) port.onDisconnect.addListener(() => unmarkTab(tabId));
+    if (tabId) port.onDisconnect.addListener(() => void unmarkTab(tabId));
   });
   // Sends running: once the last one's panel is gone, what it left mid-upload is a draft again.
   let sending = 0;
@@ -177,7 +179,7 @@ export default defineBackground(() => {
   // A window closed while the background slept (its page's goodbye unheard): its mark goes too,
   // or it would block ending the session from every other window.
   browser.windows.onRemoved.addListener((windowId) => void mark((_t, w) => w !== windowId));
-  browser.tabs.onRemoved.addListener(unmarkTab);
+  browser.tabs.onRemoved.addListener((tabId) => void unmarkTab(tabId));
 
   // Clicking the toolbar icon opens the popup (MAS-289), no longer the side panel. Chrome keeps
   // this setting from earlier versions: it is turned off, not just left out.
@@ -248,11 +250,11 @@ export default defineBackground(() => {
         if (!session) return;
         try {
           await startRecording(session.id, id);
-          await toExtension({ type: 'pinpoint:recording-started' });
+          await toExtension({ type: MSG.recordingStarted });
         } catch (e) {
           // The panel shows it, as for a recording that ended on an error.
           const ended: FromRecorder = {
-            type: 'pinpoint:recording-ended',
+            type: MSG.recordingEnded,
             sessionId: session.id,
             error: `Could not record: ${(e as Error).message}`,
           };
@@ -272,6 +274,6 @@ export default defineBackground(() => {
     if (mode && tab?.windowId) commentOrStart(tab, mode);
   });
   listen<FromPage>((m, sender) => {
-    if (m.type === 'pinpoint:shortcut' && sender.tab?.windowId) commentOrStart(sender.tab, m.mode);
+    if (m.type === MSG.shortcut && sender.tab?.windowId) commentOrStart(sender.tab, m.mode);
   });
 });

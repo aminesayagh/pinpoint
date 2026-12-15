@@ -3,6 +3,7 @@
 // are the ones used before, so what is stored keeps working.
 import { useEffect, useState } from 'react';
 import { storage, type WxtStorageItem } from 'wxt/utils/storage';
+import type { Member } from '@/features/linear/mentions';
 import type {
   ContextCommentRequest,
   OpenSessionRequest,
@@ -19,25 +20,46 @@ export const views = storage.defineItem<Record<string, View>>('session:pinpoint_
 export const viewsLost = storage.defineItem<Record<string, string>>('session:pinpoint_view_lost', {
   fallback: {},
 });
-/** MAS-239: the box recording in progress, kept by the toolkit's capture (useCapture). */
-export const recBox = storage.defineItem<RecBoxState>('session:pinpoint_rec_box');
-/** A capture asked from outside the toolkit (shortcuts, right-click menu, side panel): its tab's toolkit takes it. */
-export const contextComment = storage.defineItem<ContextCommentRequest>(
-  'session:pinpoint_context_comment',
-);
 /**
- * By tab id: the comments whose element the page no longer has (UC-26), as the toolkit found them
+ * One storage key per tab (or window): two tabs never write the same key, so neither overwrites
+ * the other's recording, request or pins. The same id gives the same item (stable for useStored).
+ */
+function perId<T>(name: string) {
+  const items = new Map<number, WxtStorageItem<T | null, Record<string, unknown>>>();
+  return (id: number) => {
+    let item = items.get(id);
+    if (!item) items.set(id, (item = storage.defineItem<T>(`session:${name}:${id}`)));
+    return item;
+  };
+}
+/** By tab, MAS-239: the box recording in progress, kept by the toolkit's capture (useCapture). */
+export const recBox = perId<RecBoxState>('pinpoint_rec_box');
+/** By tab: a capture asked from outside the toolkit (shortcuts, right-click menu, side panel). */
+export const contextComment = perId<ContextCommentRequest>('pinpoint_context_comment');
+/**
+ * By tab: the comments whose element the page no longer has (UC-26), as the toolkit found them
  * drawing its pins. The side panel shows the same comments without drawing them (usePins).
  */
-export const pinsGone = storage.defineItem<Record<string, string[]>>('session:pinpoint_pins_gone', {
-  fallback: {},
-});
-/** A comment to show once its page opened, asked from the toolkit's list: that page's toolkit takes it. */
-export const revealComment = storage.defineItem<RevealCommentRequest>(
-  'session:pinpoint_reveal_comment',
-);
-/** A session to show, asked from the toolkit's Done: the panel takes it. */
-export const openSession = storage.defineItem<OpenSessionRequest>('session:pinpoint_open_session');
+export const pinsGone = perId<string[]>('pinpoint_pins_gone');
+/** By tab: a comment to show once its page opened, asked from the toolkit's list. */
+export const revealComment = perId<RevealCommentRequest>('pinpoint_reveal_comment');
+/** By window: a session to show, asked from the toolkit's Done or the popup: its panel takes it. */
+export const openSession = perId<OpenSessionRequest>('pinpoint_open_session');
+
+/**
+ * A one-off request, taken by the one context it is meant for: removed at once, too old (15 s)
+ * dropped.
+ * ponytail: read then remove, no compare-and-swap; a second request for the same tab in that
+ * instant is lost (the reviewer asks again).
+ */
+export async function takeRequest<T extends { at: number }>(
+  item: WxtStorageItem<T | null, Record<string, unknown>>,
+) {
+  const request = await item.getValue();
+  if (!request) return;
+  await item.removeValue();
+  return Date.now() - request.at > 15_000 ? undefined : request;
+}
 /**
  * By tab id, its window id: a comment being written or a box recorded on that tab (the toolkit's
  * capture, useCapture). Per tab, since each tab's toolkit captures on its own: one finishing
@@ -70,6 +92,17 @@ export const anyBusy = (all: Record<string, number> | undefined) =>
 /** Whether one is, in a tab of this window. */
 export const busyIn = (all: Record<string, number> | undefined, windowId: number) =>
   Object.values(all ?? {}).includes(windowId);
+
+/**
+ * The one rule for every change of the session in progress (start, open another, Back, end): not
+ * while a comment is being written or a box recorded in any tab, which would lose it. Its message
+ * (`windowId`: the asking window, to say where), or undefined when nothing is open.
+ */
+export async function busyReason(windowId?: number) {
+  const all = await captureBusy.getValue();
+  if (!anyBusy(all)) return;
+  return windowId !== undefined && busyIn(all, windowId) ? BUSY_MESSAGE : BUSY_ELSEWHERE;
+}
 
 /**
  * The write itself: in the background only, through its queue (see `captureBusy`). Keeps the marks
@@ -119,16 +152,27 @@ export const toolkitUi = storage.defineItem<{ pinned?: boolean }>('local:pinpoin
 });
 
 /** A storage item's value in a component, kept up to date. Undefined until read. */
-export function useStored<T>(item: WxtStorageItem<T, Record<string, unknown>>) {
-  const [value, setValue] = useState<T>();
+export function useStored<T>(item?: WxtStorageItem<T, Record<string, unknown>>) {
+  // Kept with the item it was read from: another tab's item shows nothing until read.
+  const [state, setState] = useState<{ item: typeof item; value?: T }>();
   useEffect(() => {
+    if (!item) return;
     let live = true;
-    void item.getValue().then((v) => live && setValue(v));
-    const unwatch = item.watch((v) => setValue(v));
+    void item.getValue().then((value) => live && setState({ item, value }));
+    const unwatch = item.watch((value) => setState({ item, value }));
     return () => {
       live = false;
       unwatch();
     };
   }, [item]);
-  return value;
+  return state?.item === item ? state?.value : undefined;
 }
+
+/**
+ * The Linear team members offered by "@", per team, kept for the browser session (in memory): the
+ * comment box shows them at once instead of asking Linear each time it opens (MAS-226).
+ */
+export const teamMembers = storage.defineItem<Record<string, { at: number; members: Member[] }>>(
+  'session:pinpoint_team_members',
+  { fallback: {} },
+);

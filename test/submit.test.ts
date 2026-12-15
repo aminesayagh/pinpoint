@@ -178,6 +178,14 @@ test('unclear outcomes are checked in Linear, never resent blindly', async () =>
   assert.equal(after[0]!.issue?.external_id, 'MAS-9');
 });
 
+test('an unreadable answer to the issue request leaves it not confirmed, never a draft', async () => {
+  const { s, items } = await session(1);
+  const linear = fakeLinear(() => new Response('<html>oops</html>', { status: 200 }));
+  const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, linear.fetchImpl);
+  assert.equal(r.unknown, 1, 'it may exist in Linear');
+  assert.equal((await saved(s.id))[0]!.status, 'unconfirmed');
+});
+
 test('a comment still uploading is never released by a check in Linear', async () => {
   const { items } = await session(1);
   const c = items[0]!;
@@ -521,12 +529,11 @@ test('while a comment is sent, its answers can no longer be split, edited or add
   const linear = fakeLinear(ok, {
     onUpload: async () => {
       tried.push(
-        ...[db.splitAnswer(answer.id), db.updateComment(answer.id, { content: { text: 'x' } })].map(
-          (p) =>
-            p.then(
-              () => 'saved',
-              (e: Error) => e.message,
-            ),
+        ...[db.splitAnswer(answer.id), db.editComment(answer.id, 'x')].map((p) =>
+          p.then(
+            () => 'saved',
+            (e: Error) => e.message,
+          ),
         ),
       );
     },
