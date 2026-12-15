@@ -4,7 +4,6 @@
 // for their own field (ChatGPT does) cannot take it. This script draws the ring and places the frame.
 
 import { connectFrame } from './connectFrame';
-import type { Placement } from '@floating-ui/dom';
 import { placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
 
@@ -62,7 +61,13 @@ export function createComposer() {
       <iframe title="Pinpoint comment" allowtransparency="true"></iframe>`;
     const outline = root.querySelector<HTMLElement>('.outline')!;
     const box = root.querySelector('iframe')!;
-    if (resize) addHandles(outline, target, resize.move, resize.end);
+    // Once the area is resized, the box finds its side again.
+    if (resize)
+      addHandles(outline, target, resize.move, (r) => {
+        resize.end(r);
+        anchor = undefined;
+        placing = false;
+      });
     // From the frame: its height, and "close" after it sent or cancelled the comment.
     const toFrame = connectFrame(box, browser.runtime.getURL('/composer.html'), (data) => {
       if (host !== layer) return; // a box closed since
@@ -85,7 +90,8 @@ export function createComposer() {
 
     let full = false;
     let size = 44 + 2 * PAD;
-    let side: Placement | undefined;
+    let anchor: { x: number; y: number } | undefined; // the box's corner from the element's
+    let placing = false;
     const place = () => {
       if (full) {
         Object.assign(box.style, { top: '0px', left: '0px', width: '100vw' });
@@ -101,12 +107,19 @@ export function createComposer() {
         width: `${r.width + 6}px`,
         height: `${r.height + 6}px`,
       });
-      // The side is chosen once, when the box opens: growing into the card on the first letter,
-      // it would otherwise jump to whichever side fits the new size best.
-      void placeBeside(r, box, { gap: GAP, pad: PAD, keep: side }).then((at) => {
-        side ??= at;
-        if (!full) box.classList.toggle('above', at.startsWith('top'));
-      });
+      // Placed once, when the box opens; then it only follows the element (scrolling), its
+      // top-left corner fixed: placing it again as it grows into the card on the first letter
+      // would move it (another side, or another shift inside the window).
+      if (anchor) {
+        const top = Math.min(r.top + anchor.y, innerHeight - box.offsetHeight + PAD);
+        Object.assign(box.style, { left: `${r.left + anchor.x}px`, top: `${top}px` });
+      } else if (!placing) {
+        placing = true;
+        void placeBeside(r, box, { gap: GAP, pad: PAD }).then((at) => {
+          anchor = { x: parseFloat(box.style.left) - r.left, y: parseFloat(box.style.top) - r.top };
+          box.classList.toggle('above', at.startsWith('top'));
+        });
+      }
       frame = requestAnimationFrame(place); // follows scrolling and layout changes
     };
 
