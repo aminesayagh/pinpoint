@@ -39,7 +39,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   if (!busy && error === BUSY_MESSAGE) setError(undefined);
 
   // The session was deleted (here or in another window): go back to the list.
-  const gone = !session.error && session.value === undefined && items.value !== undefined;
+  const gone = !session.loading && !session.error && session.value === undefined;
   useEffect(() => {
     if (gone) onBack();
   }, [gone, onBack]);

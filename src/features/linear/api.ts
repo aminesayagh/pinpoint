@@ -56,6 +56,9 @@ export async function gql<T>(
   if (res.status >= 500)
     throw new LinearError(`Linear had a server error (HTTP ${res.status}).`, 'server');
   if (errors.length) throw new LinearError(errors.map((e) => e.message).join('; '), 'rejected');
+  // Accepted but unreadable: the change may have been made, so it is uncertain, never refused.
+  if (res.ok && !body?.data)
+    throw new LinearError(`Linear's answer could not be read (HTTP ${res.status}).`, 'server');
   if (!res.ok || !body?.data) {
     throw new LinearError(`Unexpected answer from Linear (HTTP ${res.status}).`, 'rejected');
   }

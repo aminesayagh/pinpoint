@@ -81,7 +81,7 @@ export function CommentMenu({
 
 /** Its pin's number, or ✓ once sent: the left column of the row and of the open comment. */
 export function Lead({ comment: c }: { comment: CommentView }) {
-  return c.issue_id ? (
+  return c.status === 'sent' ? (
     <Check size={16} aria-label="Sent" className="text-muted" />
   ) : (
     <span className="text-xs font-medium tabular-nums text-muted">#{c.sequence_number}</span>

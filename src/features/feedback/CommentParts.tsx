@@ -144,8 +144,12 @@ export function SavedImages({
     `${commentId}${screenshot ? '+shot' : ''}`,
   ).value;
   // Every reload brings new copies of the same files: keep the first while the media are the
-  // same, or each thumbnail would load again and flash.
-  const ids = [media?.video, media?.shot, ...(media?.images ?? [])].map((m) => m?.id).join();
+  // same, or each thumbnail would load again and flash. An image replaced, or a screenshot cut
+  // again, keeps its id: its size tells it apart.
+  // ponytail: a new file of the exact same size shows the old one until the panel reopens.
+  const ids = [media?.video, media?.shot, ...(media?.images ?? [])]
+    .map((m) => m && `${m.id}:${m.file.size}`)
+    .join();
   /* eslint-disable react-hooks/exhaustive-deps -- the same media, the same files; a new copy of
      the recording would start the playing video again */
   const [video, shot, images] = useMemo(

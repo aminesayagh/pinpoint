@@ -89,7 +89,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
     return () => document.removeEventListener('keydown', esc);
   }, [viewing]);
   // The frame may get focus before the comment is read: hand it on once the card is drawn.
-  const loaded = comment.value !== undefined || !!comment.error;
+  const loaded = !comment.loading;
   useEffect(() => {
     if (loaded && document.hasFocus()) focusFirst();
   }, [loaded]);
