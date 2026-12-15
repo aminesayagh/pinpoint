@@ -18,9 +18,12 @@ type View =
   | { name: 'settings'; tab: SettingsTab; file?: FileRequest }
   | { name: 'session'; id: string };
 
-/** Leaves a session: paused, its recording held (Back, or the popup's other screens). */
+/**
+ * Leaves a session: paused, its recording held (Back, or the popup's other screens). Only one in
+ * progress: an ended or paused one stays as it is.
+ */
 function leave(id: string) {
-  void setSessionStatus(id, SESSION_STATUS.paused).catch(() => {});
+  void setSessionStatus(id, SESSION_STATUS.paused, SESSION_STATUS.in_progress).catch(() => {});
   void holdRecording(id).catch(() => {});
 }
 
