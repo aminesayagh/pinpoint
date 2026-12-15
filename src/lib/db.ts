@@ -338,17 +338,25 @@ async function activate(session: Session) {
   changed();
 }
 
-export async function setSessionStatus(id: string, status: SessionStatus) {
-  const session = await (await db()).get('sessions', id);
-  if (!session) return;
-  // MAS-253: ending isn't final; Continue review brings an ended session back in progress.
-  const next: Session = {
+/**
+ * One database step, so a rename meanwhile isn't overwritten. `from`: only a session in that
+ * status changes (Back pauses a session in progress, never an ended one). In progress pauses the
+ * one that was. MAS-253: ending isn't final; Continue review brings an ended session back.
+ */
+export async function setSessionStatus(id: string, status: SessionStatus, from?: SessionStatus) {
+  const tx = (await db()).transaction('sessions', 'readwrite');
+  const session = await tx.store.get(id);
+  if (!session || (from !== undefined && session.status !== from)) return tx.done;
+  if (status === SESSION_STATUS.in_progress)
+    for (const other of await tx.store.getAll())
+      if (other.status === SESSION_STATUS.in_progress && other.id !== id)
+        await tx.store.put({ ...other, status: SESSION_STATUS.paused });
+  await tx.store.put({
     ...session,
     status,
     ended_at: status === SESSION_STATUS.ended ? now() : undefined,
-  };
-  if (status === SESSION_STATUS.in_progress) return activate(next);
-  await (await db()).put('sessions', next);
+  });
+  await tx.done;
   changed();
 }
 

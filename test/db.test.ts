@@ -214,6 +214,11 @@ test('all sent once every comment is in Linear; an ended session can continue', 
   assert.equal((await db.getSession(s.id))?.status, db.SESSION_STATUS.in_progress);
   assert.equal((await db.getSession(s.id))?.ended_at, undefined);
   assert.equal((await db.getSession(other.id))?.status, db.SESSION_STATUS.paused);
+  // Back pauses only a session in progress: an ended one stays ended, with its end time.
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.ended);
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.paused, db.SESSION_STATUS.in_progress);
+  assert.equal((await db.getSession(s.id))?.status, db.SESSION_STATUS.ended);
+  assert.ok((await db.getSession(s.id))?.ended_at);
 });
 
 test('the connected person is kept once per board, and forgotten on disconnect', async () => {
