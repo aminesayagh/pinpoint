@@ -18,7 +18,7 @@ import {
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 /** How sizes change: the same timing everywhere. */
-export const resize = { duration: 0.18, ease: EASE };
+export const resize = { duration: 0.25, ease: EASE };
 
 /** How things come in and go: a short fade and rise, the same everywhere. */
 export const appear = {
@@ -26,7 +26,7 @@ export const appear = {
   animate: { opacity: 1, y: 0, scale: 1 },
   exit: { opacity: 0, y: -4, scale: 0.98 },
   // Moved by a layout animation (the `layout` prop): with the sizes' timing.
-  transition: { duration: 0.16, ease: EASE, layout: resize },
+  transition: { duration: 0.22, ease: EASE, layout: resize },
 };
 
 /** A panel that unfolds from what opened it (a list under a bar): its height grows from 0. */
