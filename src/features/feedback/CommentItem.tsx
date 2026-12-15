@@ -22,7 +22,7 @@ import {
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 import { For, Keep, Show, Variant } from '@/components/Show';
-import { Editor, Reply, SavedImages } from './CommentParts';
+import { Editor, Reply, SavedImages, Sending } from './CommentParts';
 
 /**
  * The ⋯ menu of a comment or an answer, the same on the row and on the open comment: Show on the
@@ -127,6 +127,7 @@ export function CommentItem({
       <span className="ml-auto flex flex-none gap-0.5">
         {tools}
         {draft && edits}
+        {c.status === 'unconfirmed' && <Sending />}
       </span>
     </div>
   );

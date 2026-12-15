@@ -130,8 +130,8 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
         if (m.type === 'pinpoint:here') return void ask((n) => n + 1);
         if (m.type !== 'pinpoint:area') return;
         const c = items.find((i) => i.id === m.id);
-        // Deleted meanwhile: nothing to save; the pins are drawn again from the list.
-        if (!c?.element) return;
+        // Deleted meanwhile, or being sent (it no longer changes): its pin is drawn again.
+        if (!c?.element || c.status !== 'draft') return void ask((n) => n + 1);
         const element = { ...c.element, area: m.area };
         // Its screenshot is cut again to the new rectangle, from the page's screenshot taken at
         // capture (where the element stood then), as while writing. Saved first: the comment's

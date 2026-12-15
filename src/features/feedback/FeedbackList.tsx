@@ -7,6 +7,7 @@ import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@heroui/
 import { useEffect, useRef, useState } from 'react';
 import { getUser, renumberComments, type CommentView, type User } from '@/lib/db';
 import { toTab } from '@/lib/messages';
+import { Sending } from './CommentParts';
 import { usePins, type PageTab } from './usePins';
 import { useLive } from '@/lib/useLive';
 import { ago } from '@/lib/time';
@@ -378,6 +379,9 @@ function Row({
                         onEdit={() => setOpen('edit')}
                         onError={setError}
                       />
+                    </Show>
+                    <Show when={c.status === 'unconfirmed'}>
+                      <Sending />
                     </Show>
                   </div>
                   <button

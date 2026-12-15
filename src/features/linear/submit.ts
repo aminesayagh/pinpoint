@@ -6,7 +6,6 @@ import {
   deleteCommentMedia,
   deleteInteractions,
   deleteLogs,
-  listCommentImages,
   deleteSessionLogs,
   listSessionLogs,
   LOG_LEVEL,
@@ -16,13 +15,11 @@ import {
   listSessionVideos,
   allSent,
   getSession,
+  claimComment,
   forgetSentInteractions,
   listInteractions,
   dropIssue,
-  getComment,
-  getMedia,
   MEDIA_TYPE,
-  requestIssue,
   saveMedia,
   type CommentView,
   type SessionView,
@@ -401,28 +398,41 @@ export async function sendBatch(
   comments = [...comments].sort(sendOrder); // UC-109: sub-issues come in this order
   // UC-50: read once; each issue takes the errors of its own page.
   const logs = comments[0] ? await listSessionLogs(comments[0].session_id) : [];
-  for (const [n, c] of comments.entries()) {
+  for (const [n, listed] of comments.entries()) {
     onProgress?.(n, comments.length);
+    // Claimed first: from here the comment and its answers no longer change, and what is sent is
+    // what was read now, from the upload to the cleanup.
+    let claim: Awaited<ReturnType<typeof claimComment>>;
+    try {
+      claim = await claimComment(listed.id, (x) => titleOf(x, to.titleTemplate));
+    } catch (e) {
+      result.failed++; // deleted, or already being sent from elsewhere
+      result.error = (e as Error).message;
+      continue;
+    }
+    const { issue, comment: c, media } = claim;
+    /** The connection ended: nothing was requested yet, so it is a draft again. */
+    const stop = async (e: unknown) => {
+      await dropIssue(c.id);
+      result.failed++;
+      return { ...result, stoppedBy: (e as Error).message };
+    };
     const urls: string[] = [];
     for (const [type, name] of [
       [MEDIA_TYPE.element_screenshot, 'element.png'],
       [MEDIA_TYPE.page_screenshot, 'page.png'],
       [MEDIA_TYPE.video, 'recording.webm'], // MAS-239: the recorded box
     ] as const) {
+      const shot = media.find((m) => m.comment_id === c.id && m.type === type);
+      if (!shot) continue;
       try {
-        const shot = await getMedia(c.id, type);
-        if (!shot) continue;
         const url =
           shot.url ??
           (await uploadFile(token, shot.file, `pinpoint-${c.sequence_number}-${name}`, fetchImpl));
         urls[type] = url;
         if (!shot.url) await saveMedia({ ...shot, url }).catch(() => {});
       } catch (e) {
-        // The connection ended: nothing was requested yet, the comment stays a draft.
-        if ((e as LinearError).kind === 'auth') {
-          result.failed++;
-          return { ...result, stoppedBy: (e as Error).message };
-        }
+        if ((e as LinearError).kind === 'auth') return stop(e);
         // UC-87: any other failure costs the screenshot, not the issue.
         result.mediaFailed = (result.mediaFailed ?? 0) + 1;
       }
@@ -430,9 +440,7 @@ export async function sendBatch(
     // UC-49: the pasted images, the same way: kept once uploaded, a failure costs only that one.
     // The comment's first, then its answers', in order: they all go in the one issue.
     const imageUrls: string[] = [];
-    const images = [];
-    for (const id of [c.id, ...c.answers.map((a) => a.id)])
-      images.push(...(await listCommentImages(id)));
+    const images = media.filter((m) => m.type === MEDIA_TYPE.image);
     for (const [i, image] of images.entries()) {
       try {
         const ext = image.file.type.split('/')[1] ?? 'png';
@@ -447,24 +455,17 @@ export async function sendBatch(
         imageUrls.push(url);
         if (!image.url) await saveMedia({ ...image, url }).catch(() => {});
       } catch (e) {
-        if ((e as LinearError).kind === 'auth') {
-          result.failed++;
-          return { ...result, stoppedBy: (e as Error).message };
-        }
+        if ((e as LinearError).kind === 'auth') return stop(e);
         result.mediaFailed = (result.mediaFailed ?? 0) + 1;
       }
     }
-    // Read again: an edit, or an answer added, changed or split since the batch started counts,
-    // in the title and the text alike.
-    const fresh = (await getComment(c.id)) ?? c;
-    const issue = await requestIssue(c.id, titleOf(fresh, to.titleTemplate));
     let created: CreatedIssue;
     try {
       created = await createIssue(
         token,
         issue,
         issueDescription(
-          fresh,
+          c,
           session,
           urls[MEDIA_TYPE.element_screenshot],
           urls[MEDIA_TYPE.page_screenshot],
@@ -472,8 +473,8 @@ export async function sendBatch(
           logs.filter(
             (l) =>
               l.level === LOG_LEVEL.error &&
-              pageKey(l.page_url) === pageKey(fresh.page_url ?? '') &&
-              l.logged_at <= fresh.created_at,
+              pageKey(l.page_url) === pageKey(c.page_url ?? '') &&
+              l.logged_at <= c.created_at,
           ),
           imageUrls,
           urls[MEDIA_TYPE.video],
@@ -486,8 +487,7 @@ export async function sendBatch(
       if (err.kind === 'rejected' && /already exists/i.test(err.message)) {
         // The same id was created before (an earlier attempt): pick up its link. It exists, so
         // it is never dropped: without a clear answer it stays "not confirmed".
-        if ((await reconcile(token, { ...c, issue_id: issue.id }, fetchImpl)) === 'created')
-          result.created++;
+        if ((await reconcile(token, c, fetchImpl)) === 'created') result.created++;
         else result.unknown++;
         continue;
       }

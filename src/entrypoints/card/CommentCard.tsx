@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
 import { For, Keep, Resize, Show, Variant } from '@/components/Show';
-import { Editor, Reply, SavedImages } from '@/features/feedback/CommentParts';
+import { Editor, Reply, SavedImages, Sending } from '@/features/feedback/CommentParts';
 import {
   addComment,
   deleteComment,
@@ -205,6 +205,9 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
                   </IconButton>
                 )}
                 {menu(x.id)}
+              </Show>
+              <Show when={c.status === 'unconfirmed'} as="span" className="ml-auto flex flex-none">
+                <Sending />
               </Show>
             </div>
             <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>

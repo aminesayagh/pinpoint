@@ -546,11 +546,13 @@ export async function addComment(
  * transaction, so a failure leaves the old ones.
  */
 export async function setCommentImages(commentId: string, images: Blob[]) {
-  const tx = (await db()).transaction('media', 'readwrite');
-  for (const m of await tx.store.index('comment_id').getAll(commentId))
-    if (m.type === MEDIA_TYPE.image) await tx.store.delete(m.id);
+  const tx = (await db()).transaction(['comments', 'media'], 'readwrite');
+  await editable(tx.objectStore('comments'), commentId);
+  const media = tx.objectStore('media');
+  for (const m of await media.index('comment_id').getAll(commentId))
+    if (m.type === MEDIA_TYPE.image) await media.delete(m.id);
   for (const [i, file] of images.entries())
-    await tx.store.add({
+    await media.add({
       id: `${commentId}-image-${String(i).padStart(3, '0')}`,
       comment_id: commentId,
       file,
@@ -568,8 +570,7 @@ export async function listCommentImages(commentId: string) {
 
 export async function updateComment(id: string, patch: Partial<Omit<Comment, 'id'>>) {
   const tx = (await db()).transaction('comments', 'readwrite');
-  const comment = await tx.store.get(id);
-  if (!comment) throw new Error(`Comment ${id} no longer exists`);
+  const comment = await editable(tx.store, id);
   const next = { ...comment, ...patch, id };
   await tx.store.put(next);
   await tx.done;
@@ -596,6 +597,7 @@ export async function splitAnswer(id: string) {
   const answer = await comments.get(id);
   const parent = answer?.parent_comment_id && (await comments.get(answer.parent_comment_id));
   if (!answer || !parent) throw new Error('This answer is no longer there.');
+  await editable(comments, id);
   const all = await comments.index('session_id').getAll(answer.session_id);
   const { element, page_url, page_title, metadata } = parent;
   const next: Comment = {
@@ -641,6 +643,7 @@ export async function deleteComment(id: string) {
   const media = tx.objectStore('media');
   const comment = await comments.get(id);
   if (!comment) return void (await tx.done);
+  await editable(comments, id);
   const answers = (await comments.index('session_id').getAll(comment.session_id)).filter(
     (c) => c.parent_comment_id === id,
   );
@@ -877,22 +880,52 @@ export async function commentCounts() {
 
 // Issues
 
+const SENDING = 'This comment is being sent to Linear: it can no longer change here.';
+
+/** Throws unless the comment, or the comment an answer belongs to, is still a draft. */
+async function editable(comments: { get(id: string): Promise<Comment | undefined> }, id: string) {
+  const c = await comments.get(id);
+  if (!c) throw new Error(`Comment ${id} no longer exists`);
+  const parent = c.parent_comment_id ? await comments.get(c.parent_comment_id) : undefined;
+  if (c.issue_id || parent?.issue_id) throw new Error(SENDING);
+  return c;
+}
+
 /**
- * Records the issue before asking the board for it, and links the comment: a closed panel or a
- * crash then leaves it "not confirmed", never lost or sent twice.
+ * Sending claims a draft, in one database step: its issue is recorded (so it is no longer a
+ * draft, and every change to it or its answers is refused from then on), and everything sent is
+ * read at that moment: the comment, its answers, their media. The upload, the issue and the
+ * cleanup all use this one snapshot. A comment already claimed is refused: never sent twice. A
+ * closed panel or a crash leaves it "not confirmed", never lost.
+ * The issue id is the comment's, always: after a drop, the board refuses a twin ("already exists").
  */
-export async function requestIssue(commentId: string, title: string) {
-  const tx = (await db()).transaction(['comments', 'issues'], 'readwrite');
-  const comment = await tx.objectStore('comments').get(commentId);
+export async function claimComment(commentId: string, title: (c: CommentView) => string) {
+  const tx = (await db()).transaction(['comments', 'issues', 'media'], 'readwrite');
+  const comments = tx.objectStore('comments');
+  const comment = await comments.get(commentId);
   if (!comment) throw new Error(`Comment ${commentId} no longer exists`);
-  // The comment's id, always: a retry after any outcome asks for the same issue, and the board
-  // refuses a twin ("already exists"), even after the record was dropped.
-  const issue: Issue = { id: comment.issue_id ?? comment.id, title };
+  if (comment.issue_id) throw new Error(SENDING);
+  const answers = (await comments.index('session_id').getAll(comment.session_id))
+    .filter((a) => a.parent_comment_id === comment.id)
+    .sort(byTime);
+  const draft: CommentView = { ...comment, status: 'draft', answers };
+  const issue: Issue = { id: comment.id, title: title(draft) };
   await tx.objectStore('issues').put(issue);
-  await tx.objectStore('comments').put({ ...comment, issue_id: issue.id });
+  await comments.put({ ...comment, issue_id: issue.id });
+  const media: Media[] = [];
+  for (const c of [comment, ...answers])
+    media.push(
+      ...(await tx.objectStore('media').index('comment_id').getAll(c.id)).sort((a, b) =>
+        a.id.localeCompare(b.id),
+      ),
+    );
   await tx.done;
   changed();
-  return issue;
+  return {
+    issue,
+    comment: { ...draft, issue_id: issue.id, issue, status: 'unconfirmed' } as CommentView,
+    media,
+  };
 }
 
 /** The board confirmed the issue. */
