@@ -187,7 +187,6 @@ export function Toolkit() {
     window.addEventListener('blur', left);
     return () => window.removeEventListener('blur', left);
   }, []);
-  const listButton = useRef<HTMLSpanElement>(null);
   const [dragging, setDragging] = useState(false);
   const [commandError, setError] = useState<string>(); // a size or panel that failed
   // The comment or recording is finished: why Done waited no longer holds.
@@ -509,7 +508,8 @@ export function Toolkit() {
   // What the last measure was taken with: when it changes, everything is shown and measured again.
   const measuredFor = useRef('');
   // The count per size, not only the total: each sets its button's width.
-  const measureKey = `${perScreen('laptop')}:${perScreen('tablet')}:${perScreen('phone')}:${view.screen}:${layout.avail}`;
+  // The grip and the recording's time come and go too, and take room.
+  const measureKey = `${perScreen('laptop')}:${perScreen('tablet')}:${perScreen('phone')}:${view.screen}:${layout.avail}:${gripShown}:${!!sessionRec}`;
   useLayoutEffect(() => {
     if (!open || rec || !bar.current) return;
     const key = measureKey;
@@ -538,7 +538,7 @@ export function Toolkit() {
 
   // The session's comments: after the sizes, or next to the pin while the bar is collapsed.
   const commentsTool = (
-    <span ref={listButton} className="contents">
+    <span data-comments className="contents">
       <Tool
         label="The session's comments"
         tip={tip}
@@ -654,9 +654,13 @@ export function Toolkit() {
         {...frameHover}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
-          if (listOpen) {
+          // A list open: it closes, and the focus goes back to the button that opened it (the
+          // comments are in "…" when they don't fit).
+          if (listOpen || moreOpen) {
+            const back = listOpen && hide < 2 ? '[data-comments] button' : '[data-more] button';
             setListOpen(false);
-            listButton.current?.querySelector('button')?.focus(); // back to the button that opened it
+            setMoreOpen(false);
+            bar.current?.querySelector<HTMLElement>(back)?.focus();
           } else {
             setHover(false);
             (document.activeElement as HTMLElement | null)?.blur();
@@ -797,17 +801,19 @@ export function Toolkit() {
                   className="flex items-center gap-0.5"
                 >
                   <Separator orientation="vertical" className="h-5" />
-                  <Tool
-                    label="More tools"
-                    tip={tip}
-                    isSelected={moreOpen}
-                    onChange={(o) => {
-                      setMoreOpen(o);
-                      if (o) setListOpen(false);
-                    }}
-                  >
-                    <Ellipsis size={16} />
-                  </Tool>
+                  <span data-more className="contents">
+                    <Tool
+                      label="More tools"
+                      tip={tip}
+                      isSelected={moreOpen}
+                      onChange={(o) => {
+                        setMoreOpen(o);
+                        if (o) setListOpen(false);
+                      }}
+                    >
+                      <Ellipsis size={16} />
+                    </Tool>
+                  </span>
                 </Show>
                 <Show when={hide < 1} as="span" layout="position" pop className="flex">
                   <span ref={sizesGroup} className="flex items-center gap-0.5">

@@ -70,23 +70,27 @@ export function createComposer() {
         placing = false;
       });
     // From the frame: its height, and "close" after it sent or cancelled the comment.
-    const toFrame = connectFrame(box, browser.runtime.getURL('/composer.html'), (data) => {
-      if (host !== layer) return; // a box closed since
-      const m = data as { size: number } | 'close' | 'full' | 'fit';
-      if (m === 'close') return close();
-      // The image viewer: the frame takes the whole window while it shows, then goes back.
-      if (m === 'full' || m === 'fit') {
-        // Where the box stood, for it to stay there inside the full-window frame.
-        const r = box.getBoundingClientRect();
-        const at =
-          m === 'full' && !full
-            ? { x: r.left, y: r.top, width: r.width }
-            : { x: 0, y: 0, width: 0 };
-        toFrame({ pinpointOffset: at });
-        full = m === 'full';
-      } else if (m?.size && !full) size = m.size; // measured while full, it counts the offset
-      box.style.height = full ? '100vh' : `${size}px`;
-    });
+    const toFrame = connectFrame(
+      box,
+      browser.runtime.getURL(`/composer.html${resize ? '' : '?recorded'}`),
+      (data) => {
+        if (host !== layer) return; // a box closed since
+        const m = data as { size: number } | 'close' | 'full' | 'fit';
+        if (m === 'close') return close();
+        // The image viewer: the frame takes the whole window while it shows, then goes back.
+        if (m === 'full' || m === 'fit') {
+          // Where the box stood, for it to stay there inside the full-window frame.
+          const r = box.getBoundingClientRect();
+          const at =
+            m === 'full' && !full
+              ? { x: r.left, y: r.top, width: r.width }
+              : { x: 0, y: 0, width: 0 };
+          toFrame({ pinpointOffset: at });
+          full = m === 'full';
+        } else if (m?.size && !full) size = m.size; // measured while full, it counts the offset
+        box.style.height = full ? '100vh' : `${size}px`;
+      },
+    );
     for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
     // Escape pressed on the page, the focus outside the box: the box hears it all the same (it
     // closes, or asks first once something is written), and the site doesn't.
@@ -100,7 +104,7 @@ export function createComposer() {
 
     let full = false;
     let size = 44 + 2 * PAD;
-    let anchor: { x: number; y: number } | undefined; // the box's corner from the element's
+    let anchor: { x: number; y: number; above: boolean } | undefined; // the box's corner from the element's
     let placing = false;
     const place = () => {
       if (full) {
@@ -120,14 +124,26 @@ export function createComposer() {
       // Placed once, when the box opens; then it only follows the element (scrolling), its
       // top-left corner fixed: placing it again as it grows into the card on the first letter
       // would move it (another side, or another shift inside the window).
+      // Opened above the element, its bottom stays: it grows upward, never over the element.
       if (anchor) {
-        const top = Math.min(r.top + anchor.y, innerHeight - box.offsetHeight + PAD);
+        const h = box.offsetHeight;
+        const top = anchor.above
+          ? Math.max(r.top + anchor.y - h, -PAD)
+          : Math.min(r.top + anchor.y, innerHeight - h + PAD);
         Object.assign(box.style, { left: `${r.left + anchor.x}px`, top: `${top}px` });
       } else if (!placing) {
         placing = true;
         void placeBeside(r, box, { gap: GAP, pad: PAD }).then((at) => {
-          anchor = { x: parseFloat(box.style.left) - r.left, y: parseFloat(box.style.top) - r.top };
-          box.classList.toggle('above', at.startsWith('top'));
+          // Went full window meanwhile (the image viewer): placed again once it's back.
+          if (full) return void (placing = false);
+          const above = at.startsWith('top');
+          const top = parseFloat(box.style.top);
+          anchor = {
+            x: parseFloat(box.style.left) - r.left,
+            y: (above ? top + box.offsetHeight : top) - r.top,
+            above,
+          };
+          box.classList.toggle('above', above);
         });
       }
       frame = requestAnimationFrame(place); // follows scrolling and layout changes

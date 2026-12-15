@@ -17,6 +17,7 @@ import { toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
 
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
+const RECORDED = new URLSearchParams(location.search).has('recorded');
 /**
  * Images travel to the side panel inside one message, which Chrome caps: past this together, the
  * comment would be dropped without a word.
@@ -34,7 +35,9 @@ export function Composer() {
   const [error, setError] = useState<string>();
   const sending = useRef(false); // a second Enter while the images are read saves nothing twice
   // The side panel keeps the session open only while something is written (MAS-259).
-  const written = !!text.trim() || imgs.images.length > 0;
+  // A recorded box (opened without handles: composer.ts) counts as written: its video is lost
+  // if the box closes.
+  const written = RECORDED || !!text.trim() || imgs.images.length > 0;
   useEffect(() => {
     void browser.runtime
       .sendMessage({ type: 'pinpoint:compose-written', written } satisfies FromPage)

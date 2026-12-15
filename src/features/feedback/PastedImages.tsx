@@ -80,6 +80,11 @@ export function DropArea() {
   );
 }
 
+/** A stable key per image: the same Blob keeps it while others are pasted or removed. */
+const keys = new WeakMap<Blob, number>();
+let nextKey = 0;
+const keyOf = (b: Blob) => keys.get(b) ?? (keys.set(b, ++nextKey), nextKey);
+
 export function PastedImages({
   images,
   onRemove,
@@ -91,6 +96,7 @@ export function PastedImages({
   /** The viewer opened or closed: a small frame needs the whole window while it shows. */
   onViewer?: (open: boolean) => void;
 }) {
+  // Keyed by the image itself: its URL is made again whenever the list changes.
   const urls = useMemo(() => images.map((i) => URL.createObjectURL(i)), [images]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   const [first, setFirst] = useState(0);
@@ -119,14 +125,15 @@ export function PastedImages({
       <ul className="flex gap-1.5" aria-label="Pasted images">
         {/* Each image comes and goes on its own (pasted, removed, the strip moved). */}
         <For
-          each={urls.slice(start, start + SHOWN)}
-          by={(url) => url}
+          each={images.slice(start, start + SHOWN)}
+          by={keyOf}
           as="li"
           layout="position"
           className="group relative"
         >
-          {(url) => {
-            const i = urls.indexOf(url);
+          {(image) => {
+            const i = images.indexOf(image);
+            const url = urls[i]!;
             return (
               <>
                 <button
