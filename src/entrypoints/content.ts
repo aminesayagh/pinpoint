@@ -31,9 +31,11 @@ export default defineContentScript({
     // to the extension then throws "Extension context invalidated". It stops instead, and takes
     // its pins and boxes off the page; the new copy is injected on the next load.
     let alive = true;
+    let stopListening = () => {}; // set once the listener below is on
     const shutdown = () => {
       if (!alive) return;
       alive = false;
+      stopListening();
       document.removeEventListener(CONSOLE_EVENT, onConsole);
       document.removeEventListener('pointerdown', check, true);
       document.removeEventListener('keydown', onShortcut, true);
@@ -87,7 +89,13 @@ export default defineContentScript({
     }
     document.addEventListener(CONSOLE_EVENT, onConsole);
     document.dispatchEvent(new CustomEvent(CONSOLE_READY));
-    listen<ToPage>((m, _sender, reply) => {
+    stopListening = listen<ToPage>((m, _sender, reply) => {
+      // MAS-300: the site removed: nothing more recorded, and a later allow injects a new copy.
+      if (m.type === MSG.siteRemoved) {
+        shutdown();
+        w.__pinpoint = false;
+        return;
+      }
       // Pins stay out of the screenshot: hidden from the selection until the comment box opens,
       // which is after the screenshot.
       if (m.type === MSG.selectStart) {

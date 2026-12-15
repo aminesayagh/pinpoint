@@ -111,11 +111,14 @@ export function LinearSettings({
                   <LogOut size={16} />
                 </IconButton>
               </section>
-              <AllowedSites />
             </>
           ),
         }}
       />
+      {/* MAS-300: the sites are Pinpoint's, not Linear's: listed connected or not. */}
+      <Show when={tab === 'account'}>
+        <AllowedSites />
+      </Show>
     </div>
   );
 }
