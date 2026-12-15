@@ -283,10 +283,11 @@ test('steps recorded while the trail uploads stay for the next send', async () =
   const linear = fakeLinear(ok, { onUpload: () => db.addInteraction(page, late) });
   await sendTrail('key', s, 'parent-1', linear.fetchImpl);
   assert.deepEqual(
-    (await db.listInteractions(s.id)).map((i) => i.step),
-    [late],
-    'only the step added during the upload is left',
+    (await db.listInteractions(s.id)).map((i) => (i.step as { type: string }).type),
+    ['setViewport', 'navigate', 'change'],
+    'only the step added during the upload is left, still starting where the reviewer was',
   );
+  assert.deepEqual((await db.listInteractions(s.id)).at(-1)?.step, late);
 });
 
 test('a review without a board issue gets its parent created first, once', async () => {

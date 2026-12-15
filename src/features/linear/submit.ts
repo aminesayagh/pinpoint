@@ -16,6 +16,7 @@ import {
   listSessionVideos,
   allSent,
   getSession,
+  forgetSentInteractions,
   listInteractions,
   dropIssue,
   getComment,
@@ -377,10 +378,7 @@ export async function sendTrail(
     fetchImpl,
   );
   // Only those sent: steps recorded during the upload stay for the next try.
-  await deleteInteractions(
-    session.id,
-    kept.map((i) => i.id),
-  );
+  await forgetSentInteractions(session.id, kept);
 }
 
 /**
