@@ -8,6 +8,8 @@
 import { AnimatePresence, motion, useReducedMotion, type MotionStyle } from 'motion/react';
 import {
   Children,
+  createContext,
+  useContext,
   isValidElement,
   type ComponentType,
   type HTMLAttributes,
@@ -19,6 +21,10 @@ import {
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 /** How sizes change: the same timing everywhere. */
 export const resize = { duration: 0.25, ease: EASE };
+/** A large box (the toolkit's bar) takes longer: the same change over a longer way reads calmer. */
+const resizeLarge = { duration: 0.4, ease: EASE };
+/** The sizes' timing of the Resize around: what moves inside it follows the box's pace. */
+const Timing = createContext(resize);
 
 /** How things come in and go: a short fade and rise, the same everywhere. */
 export const appear = {
@@ -91,6 +97,7 @@ const render = <W,>(content: Content<W>, value: W) =>
 /** The Motion props for coming and going; no movement and no delay for reduced motion. */
 function useFade(grow?: boolean) {
   const reduce = useReducedMotion();
+  const timing = useContext(Timing);
   if (reduce)
     return {
       initial: { opacity: 0 },
@@ -98,7 +105,8 @@ function useFade(grow?: boolean) {
       exit: { opacity: 0 },
       transition: { duration: 0 },
     };
-  return grow ? unfold : appear;
+  if (grow) return unfold;
+  return { ...appear, transition: { ...appear.transition, layout: timing } };
 }
 
 function Appear({
@@ -231,23 +239,32 @@ export function Variant<K extends string>({
 }
 
 /**
- * A box whose size changes (a field opening into a card, a row opening, the toolkit's bar): it
- * takes its new size at once and Motion draws the change from the old one, with the sizes'
- * timing. What is inside goes in Keep, or it is stretched along with the box.
+ * A box whose size changes (a row opening, the toolkit's bar): it takes its new size at once and
+ * Motion draws the change from the old one, with the sizes' timing (`large`: a longer one). What
+ * is inside goes in Keep, or it is stretched along with the box.
  */
-export function Resize({ as = 'div', children, ...box }: Box & { children?: ReactNode }) {
+export function Resize({
+  as = 'div',
+  large,
+  children,
+  ...box
+}: Box & { large?: boolean; children?: ReactNode }) {
   const reduce = useReducedMotion();
   const Element = (typeof as === 'string' ? TAGS[as] : as) as typeof motion.div;
+  const timing = large ? resizeLarge : resize;
   return (
-    <Element layout transition={reduce ? { duration: 0 } : resize} {...box}>
-      {children}
-    </Element>
+    <Timing.Provider value={timing}>
+      <Element layout transition={reduce ? { duration: 0 } : timing} {...box}>
+        {children}
+      </Element>
+    </Timing.Provider>
   );
 }
 
 /** Inside a Resize: moved to its new place while the box changes size, never stretched. */
 export function Keep({ as = 'div', children, ...box }: Box & { children?: ReactNode }) {
   const reduce = useReducedMotion();
+  const resize = useContext(Timing);
   const Element = (typeof as === 'string' ? TAGS[as] : as) as typeof motion.div;
   return (
     <Element layout="position" transition={reduce ? { duration: 0 } : resize} {...box}>

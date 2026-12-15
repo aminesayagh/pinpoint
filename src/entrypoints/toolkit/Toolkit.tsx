@@ -670,6 +670,7 @@ export function Toolkit() {
           Motion's layout animation draws the change from the old size. Radius and shadow in
           `style`, where Motion keeps them from stretching. */}
         <Resize
+          large
           ref={bar}
           onLayoutAnimationStart={() => (resizing.current = true)}
           onLayoutAnimationComplete={() => {
