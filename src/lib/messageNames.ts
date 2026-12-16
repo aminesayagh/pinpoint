@@ -12,6 +12,7 @@ export const MSG = {
   ping: 'pinpoint:ping',
   pins: 'pinpoint:pins',
   reveal: 'pinpoint:reveal',
+  siteRemoved: 'pinpoint:site-removed',
   // Page script and frames → extension (FromPage)
   recBoxCmd: 'pinpoint:rec-box-cmd',
   here: 'pinpoint:here',

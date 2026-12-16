@@ -31,6 +31,7 @@ export default defineContentScript({
     // to the extension then throws "Extension context invalidated". It stops instead, and takes
     // its pins and boxes off the page; the new copy is injected on the next load.
     let alive = true;
+    let stopListening = () => {}; // set once the listener below is on
     const shutdown = () => {
       if (!alive) return;
       alive = false;
@@ -42,6 +43,12 @@ export default defineContentScript({
       toolkit.remove();
       recBox.hide();
       pins.set([]);
+      // Last, and guarded: once the extension is reloaded, the runtime itself may be gone.
+      try {
+        stopListening();
+      } catch {
+        /* cut off already */
+      }
     };
     const check = () => {
       if (!browser.runtime?.id) shutdown();
@@ -87,7 +94,13 @@ export default defineContentScript({
     }
     document.addEventListener(CONSOLE_EVENT, onConsole);
     document.dispatchEvent(new CustomEvent(CONSOLE_READY));
-    listen<ToPage>((m, _sender, reply) => {
+    stopListening = listen<ToPage>((m, _sender, reply) => {
+      // MAS-300: the site removed: nothing more recorded, and a later allow injects a new copy.
+      if (m.type === MSG.siteRemoved) {
+        shutdown();
+        w.__pinpoint = false;
+        return;
+      }
       // Pins stay out of the screenshot: hidden from the selection until the comment box opens,
       // which is after the screenshot.
       if (m.type === MSG.selectStart) {

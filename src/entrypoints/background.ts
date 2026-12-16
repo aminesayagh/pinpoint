@@ -11,6 +11,7 @@ import { environment } from '@/lib/environment';
 import {
   allowGranted,
   blockedByChrome,
+  grantedSites,
   hasSiteAccess,
   injectContentScript,
   requestSiteAccess,
@@ -32,6 +33,7 @@ import {
   listen,
   SHORTCUTS,
   toExtension,
+  toTab,
   type CaptureMode,
   type FromPage,
   type FromRecorder,
@@ -117,34 +119,61 @@ export default defineBackground(() => {
   inBackground('viewShot', ({ data }) => viewShot(data).catch(() => undefined));
 
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
-  listen<FromPage>((m) => {
-    if (m.type === MSG.step) void addInteraction(m.page, m.step).catch(() => {});
-    // UC-50: the reviewed page's console, kept for the session in progress only.
-    if (m.type === MSG.log)
-      void addSessionLog({
-        level: LOG_LEVEL[m.entry.level],
-        message: m.entry.message,
-        page_url: m.entry.page_url,
-        logged_at: m.at,
-      }).catch(() => {});
+  // MAS-300: never from a site the reviewer removed, though its page script may still be running.
+  // One after another: the trail keeps the order the steps came in, whatever each check takes.
+  let saving = Promise.resolve();
+  listen<FromPage>((m, sender) => {
+    if (m.type !== MSG.step && m.type !== MSG.log) return;
+    saving = saving.then(async () => {
+      if (!(await hasSiteAccess(sender.tab?.url))) return;
+      if (m.type === MSG.step) await addInteraction(m.page, m.step);
+      // UC-50: the reviewed page's console, kept for the session in progress only.
+      else
+        await addSessionLog({
+          level: LOG_LEVEL[m.entry.level],
+          message: m.entry.message,
+          page_url: m.entry.page_url,
+          logged_at: m.at,
+        });
+    }).catch(() => {});
   });
 
   // UC-51: a recording never covers a site the reviewer hasn't allowed, nor a session that isn't
   // in progress, whether the side panel is open or not. Here, since only the background sees the
   // tab change with the panel closed; the recorder pauses or resumes on its word.
+  const holdRecording = async (tabId: number, url: string | undefined) => {
+    const rec = (await toExtension({ type: MSG.recState })) as RecorderState | undefined;
+    if (rec?.tabId !== tabId) return;
+    const session = await getSession(rec.sessionId);
+    const hold = session?.status !== SESSION_STATUS.in_progress || !(await hasSiteAccess(url));
+    // A pause of the reviewer's own stays: only they resume it.
+    if (!rec.held && hold !== rec.paused)
+      await toExtension({ type: hold ? MSG.recPause : MSG.recResume });
+  };
   browser.tabs.onUpdated.addListener((tabId, change) => {
-    if (!change.url) return;
-    void (async () => {
-      const rec = (await toExtension({ type: MSG.recState })) as RecorderState | undefined;
-      if (rec?.tabId !== tabId) return;
-      const session = await getSession(rec.sessionId);
-      const hold =
-        session?.status !== SESSION_STATUS.in_progress || !(await hasSiteAccess(change.url));
-      // A pause of the reviewer's own stays: only they resume it.
-      if (!rec.held && hold !== rec.paused)
-        await toExtension({ type: hold ? MSG.recPause : MSG.recResume });
-    })();
+    if (change.url) void holdRecording(tabId, change.url).catch(() => {});
   });
+  // MAS-300: the allowed sites changed. Chrome leaves the page script running in pages already
+  // open, so those of a removed site are told to stop; those of an allowed site that have none (a
+  // site allowed again) get it; the recording pauses or resumes. One run at a time, so a quick
+  // remove-then-allow ends with the script on the page.
+  let syncing = Promise.resolve();
+  const syncPages = () =>
+    (syncing = syncing
+      .then(async () => {
+        const granted = await grantedSites();
+        for (const tab of await browser.tabs.query({})) {
+          const site = sitePattern(tab.url);
+          if (!tab.id || !site) continue;
+          if (!granted.includes(site)) await toTab(tab.id, { type: MSG.siteRemoved });
+          else if ((await toTab(tab.id, { type: MSG.ping })) !== true)
+            await injectContentScript(tab.id).catch(() => {});
+        }
+        const rec = (await toExtension({ type: MSG.recState })) as RecorderState | undefined;
+        const tab = rec && (await browser.tabs.get(rec.tabId).catch(() => undefined));
+        if (tab?.id) await holdRecording(tab.id, tab.url);
+      })
+      .catch(() => {}));
 
   // The window marks (captureBusy), written here only, one after another: two writes at once
   // would each keep the other's old value.
@@ -204,8 +233,14 @@ export default defineBackground(() => {
       .catch(() => {}));
   inBackground('startPending', () => void startPending());
   browser.permissions.onAdded.addListener(() => void startPending());
-  browser.permissions.onRemoved.addListener(syncContentScript);
-  allowedSites.watch(() => void syncContentScript());
+  browser.permissions.onRemoved.addListener(() => {
+    void syncContentScript();
+    void syncPages();
+  });
+  allowedSites.watch(() => {
+    void syncContentScript();
+    void syncPages();
+  });
   browser.runtime.onInstalled.addListener(() => {
     void syncContentScript();
     void browser.contextMenus

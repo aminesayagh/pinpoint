@@ -39,7 +39,9 @@ export type ToPage =
       current?: string;
     }
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
-  | { type: typeof MSG.reveal; id: string; edit?: boolean };
+  | { type: typeof MSG.reveal; id: string; edit?: boolean }
+  /** MAS-300: the reviewer removed this site: the page script stops and leaves the page. */
+  | { type: typeof MSG.siteRemoved };
 
 export interface Pin {
   /** The comment's id: its card reads the comment itself. */
