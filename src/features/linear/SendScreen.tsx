@@ -71,7 +71,7 @@ export function SendScreen({
   const [shown, setShown] = useState<string[]>(unsureIds);
   const onBoard = session.parent?.external_id ? session.parent : undefined;
   // No name yet: the suggestion becomes its name (MAS-228); the footer's field changes it.
-  const name = session.name || suggestedName(session, firstPage(items));
+  const name = session.name || suggestedName(session, firstPage(items), true);
   const [teams, setTeams] = useState<Team[]>([]);
   const [error, setError] = useState<string>();
 

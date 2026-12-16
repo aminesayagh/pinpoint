@@ -38,12 +38,15 @@ export function badgeText(state: ReviewState) {
 /**
  * Until it has a name, a session shows a suggestion: the page it was first commented on, or when
  * it started. It isn't saved: sending offers it as the name, to keep or change.
+ * `forLinear`: the name sending gives the parent issue, in English like all Linear content
+ * (MAS-302); the interface shows it in the reviewer's language.
  */
-export function suggestedName(s: SessionView, firstPage?: string) {
-  if (firstPage) return i18n.t('session.nameOfPage', [firstPage]);
+export function suggestedName(s: SessionView, firstPage?: string, forLinear = false) {
   const at = new Date(s.created_at);
-  return i18n.t('session.nameOfTime', [
-    at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
-    at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
-  ]);
+  const lang = forLinear ? 'en' : undefined;
+  const date = at.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+  const time = at.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+  if (forLinear) return firstPage ? `${firstPage} review` : `Review of ${date}, ${time}`;
+  if (firstPage) return i18n.t('session.nameOfPage', [firstPage]);
+  return i18n.t('session.nameOfTime', [date, time]);
 }
