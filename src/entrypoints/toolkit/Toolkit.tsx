@@ -116,6 +116,11 @@ const boxClass = tv({
     { tips: true, up: false, class: 'pb-16' },
   ],
 });
+/**
+ * Tooltips clear the bar, not only their button: HeroUI's 3 px from the button would put them on
+ * the bar's edge (its 4 px padding and its border).
+ */
+const TIP_OFFSET = 9;
 /** The box recording's dot, in its black chip. */
 const recDotClass = tv({
   base: 'size-2 rounded-full bg-current',
@@ -717,7 +722,7 @@ export function Toolkit() {
                   they move the bar. Its leaving steps out of the row at once (pop), so the bar shrinks
                   while it fades. */}
             <Show when={gripShown} as="span" layout="position" pop className="flex pl-1">
-              <Hint label={i18n.t('toolkit.move')} plain placement={tip}>
+              <Hint label={i18n.t('toolkit.move')} plain placement={tip} offset={TIP_OFFSET}>
                 <button
                   type="button"
                   aria-label={i18n.t('toolkit.move')}
@@ -753,6 +758,7 @@ export function Toolkit() {
                     <Hint
                       label={rec.paused ? i18n.t('toolkit.recResume') : i18n.t('toolkit.recPause')}
                       placement={tip}
+                      offset={TIP_OFFSET}
                     >
                       <Button
                         isIconOnly
@@ -767,7 +773,7 @@ export function Toolkit() {
                         {rec.paused ? <Play size={16} /> : <Pause size={16} />}
                       </Button>
                     </Hint>
-                    <Hint label={i18n.t('toolkit.recSave')} placement={tip}>
+                    <Hint label={i18n.t('toolkit.recSave')} placement={tip} offset={TIP_OFFSET}>
                       <Button size="sm" className="rounded-lg" onPress={() => recCmd('save')}>
                         {i18n.t('common.save')}
                       </Button>
@@ -910,6 +916,7 @@ export function Toolkit() {
                             : i18n.t('toolkit.tabRecPause')
                         }
                         placement={tip}
+                        offset={TIP_OFFSET}
                       >
                         <Button
                           size="sm"
@@ -932,7 +939,7 @@ export function Toolkit() {
                   )}
                 </Show>
                 {/* Never disabled: a press while a comment is open says why it waits. */}
-                <Hint label={i18n.t('toolkit.done')} placement={tip}>
+                <Hint label={i18n.t('toolkit.done')} placement={tip} offset={TIP_OFFSET}>
                   <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
                     {i18n.t('toolkit.doneLabel')}
                   </Button>
@@ -1025,7 +1032,7 @@ function Tool({
   onPress?: () => void;
 }) {
   return (
-    <Hint label={label} placement={tip}>
+    <Hint label={label} placement={tip} offset={TIP_OFFSET}>
       <ToggleButton
         id={id}
         isIconOnly={!wide}

@@ -11,11 +11,14 @@ export function Hint({
   label,
   plain,
   placement,
+  offset,
   children,
 }: {
   label: string;
   plain?: boolean;
   placement?: Placement;
+  /** Gap to the trigger, in px (HeroUI's 3 by default). */
+  offset?: number;
   children: ReactElement;
 }) {
   return (
@@ -25,7 +28,9 @@ export function Hint({
       ) : (
         children
       )}
-      <Tooltip.Content placement={placement}>{label}</Tooltip.Content>
+      <Tooltip.Content placement={placement} offset={offset}>
+        {label}
+      </Tooltip.Content>
     </Tooltip>
   );
 }
