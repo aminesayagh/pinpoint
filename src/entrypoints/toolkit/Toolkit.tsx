@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import { useFocusRing, useHover, useMove } from 'react-aria';
+import { useResizeObserver } from '@react-aria/utils';
 import {
   Button,
   ListBox,
@@ -251,7 +252,12 @@ export function Toolkit() {
     onHoverStart: () => clearTimeout(closing.current),
     onHoverEnd: () => {
       clearTimeout(closing.current);
-      closing.current = setTimeout(() => setHover(false), 800);
+      closing.current = setTimeout(() => {
+        setHover(false);
+        // The pointer left the whole toolkit: a focus left inside it (a click, a shortcut) no
+        // longer holds it open, unless it is kept open.
+        if (!pinned) (document.activeElement as HTMLElement | null)?.blur();
+      }, 800);
     },
   });
   // Tooltips toward the middle of the window, where the frame makes room for them.
@@ -321,10 +327,8 @@ export function Toolkit() {
       toPage({ size: { width, height, barTop, barHeight: r.offsetHeight } });
     };
     report.current();
-    const o = new ResizeObserver(() => report.current());
-    o.observe(box.current!);
-    return () => o.disconnect();
   }, []);
+  useResizeObserver({ ref: box, onResize: () => report.current() });
 
   function saveUi(next: { pinned?: boolean }) {
     void toolkitUi.setValue(next);

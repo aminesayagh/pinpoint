@@ -239,13 +239,7 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
  * to a file (UC-135), or replace them with a file's, after a confirmation that names what isn't
  * on the reviewer's board (UC-136).
  */
-function ConfigurationFile({
-  config,
-  request,
-}: {
-  config: Config;
-  request?: FileRequest;
-}) {
+function ConfigurationFile({ config, request }: { config: Config; request?: FileRequest }) {
   const picker = useRef<HTMLInputElement>(null);
   const [incoming, setIncoming] = useState<{ settings: SettingInput[]; rejected: string[] }>();
   const [error, setError] = useState<string>();
