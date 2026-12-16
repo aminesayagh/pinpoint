@@ -1,6 +1,7 @@
 // Local review storage (MAS-72), shaped as the data drawing on the board (MAS-211, MAS-212).
 // Lives in the extension origin: the side panel and the background open it; the content script
 // talks to them through messages.
+import { i18n } from '#i18n';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 export const SESSION_STATUS = { in_progress: 0, paused: 1, ended: 2 } as const;
@@ -499,15 +500,15 @@ export async function addComment(
 ) {
   const tx = (await db()).transaction(['sessions', 'comments', 'media'], 'readwrite');
   const session = await tx.objectStore('sessions').get(data.session_id);
-  if (!session) throw new Error('This session no longer exists.');
+  if (!session) throw new Error(i18n.t('errors.sessionGone'));
   // An ended session takes answers still (a last review), not new comments (MAS-255).
   if (session.status === SESSION_STATUS.ended && !data.parent_comment_id)
-    throw new Error('This session is ended: it takes no new comments.');
+    throw new Error(i18n.t('errors.sessionEnded'));
   const existing = await tx.objectStore('comments').index('session_id').getAll(data.session_id);
   if (data.parent_comment_id) {
     const parent = existing.find((c) => c.id === data.parent_comment_id);
     // Deleted, or sent meanwhile (another panel): the answer would be lost or never sent.
-    if (!parent || parent.issue_id) throw new Error('This comment can no longer take answers.');
+    if (!parent || parent.issue_id) throw new Error(i18n.t('errors.noMoreAnswers'));
   }
   const comment: Comment = {
     ...data,
@@ -641,7 +642,7 @@ export async function splitAnswer(id: string) {
   const media = tx.objectStore('media');
   const answer = await comments.get(id);
   const parent = answer?.parent_comment_id && (await comments.get(answer.parent_comment_id));
-  if (!answer || !parent) throw new Error('This answer is no longer there.');
+  if (!answer || !parent) throw new Error(i18n.t('errors.answerGone'));
   await editable(comments, id);
   const all = await comments.index('session_id').getAll(answer.session_id);
   const { element, page_url, page_title, metadata } = parent;
@@ -930,14 +931,15 @@ export async function commentCounts() {
 
 // Issues
 
-const SENDING = 'This comment is being sent to Linear: it can no longer change here.';
+// Read when thrown, not when loaded: the recorder's document loads this file without i18n.
+const sending = () => i18n.t('errors.commentSending');
 
 /** Throws unless the comment, or the comment an answer belongs to, is still a draft. */
 async function editable(comments: { get(id: string): Promise<Comment | undefined> }, id: string) {
   const c = await comments.get(id);
-  if (!c) throw new Error(`Comment ${id} no longer exists`);
+  if (!c) throw new Error(i18n.t('errors.commentGone'));
   const parent = c.parent_comment_id ? await comments.get(c.parent_comment_id) : undefined;
-  if (c.issue_id || parent?.issue_id) throw new Error(SENDING);
+  if (c.issue_id || parent?.issue_id) throw new Error(sending());
   return c;
 }
 
@@ -953,8 +955,8 @@ export async function claimComment(commentId: string, title: (c: CommentView) =>
   const tx = (await db()).transaction(['comments', 'issues', 'media'], 'readwrite');
   const comments = tx.objectStore('comments');
   const comment = await comments.get(commentId);
-  if (!comment) throw new Error(`Comment ${commentId} no longer exists`);
-  if (comment.issue_id) throw new Error(SENDING);
+  if (!comment) throw new Error(i18n.t('errors.commentGone'));
+  if (comment.issue_id) throw new Error(sending());
   const answers = (await comments.index('session_id').getAll(comment.session_id))
     .filter((a) => a.parent_comment_id === comment.id)
     .sort(byTime);

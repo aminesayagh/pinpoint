@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Button } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
@@ -35,7 +36,6 @@ type Step =
   /** Seen once: leaving the screen forgets it. */
   | { name: 'result'; result?: BatchResult };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /**
  * Sending the comments checked in the ended session (MAS-206, MAS-254): no preview, they go at
  * once; the team is asked first when none is set. Then progress, stopped, result.
@@ -71,7 +71,7 @@ export function SendScreen({
   const [shown, setShown] = useState<string[]>(unsureIds);
   const onBoard = session.parent?.external_id ? session.parent : undefined;
   // No name yet: the suggestion becomes its name (MAS-228); the footer's field changes it.
-  const name = session.name || suggestedName(session, firstPage(items));
+  const name = session.name || suggestedName(session, firstPage(items), true);
   const [teams, setTeams] = useState<Team[]>([]);
   const [error, setError] = useState<string>();
 
@@ -103,7 +103,7 @@ export function SendScreen({
       // Also the reviewer's own team, if they have none yet: asked once.
       if (!own?.teamId) await updateConfigurationSettings(await defaultConfigurationId(), withTeam);
     } catch (e) {
-      setError(`Could not save the team: ${(e as Error).message}`);
+      setError(i18n.t('send.teamFailed', [(e as Error).message]));
     }
   }
 
@@ -172,7 +172,7 @@ export function SendScreen({
     }
   }
 
-  const title = session.name ? `Send ${session.name}` : 'Send this review';
+  const title = session.name ? i18n.t('send.titleNamed', [session.name]) : i18n.t('send.title');
   const parentLine = onBoard && `${onBoard.external_id} · ${onBoard.title}`;
   const listed = (ids: string[]) => items.filter((i) => ids.includes(i.id));
   const stopped = step.name === 'disconnected' || step.name === 'resend';
@@ -193,10 +193,10 @@ export function SendScreen({
           }}
         >
           <div className="flex flex-col gap-1">
-            <p>Pick the team that gets the issues first.</p>
+            <p>{i18n.t('send.pickTeamFirst')}</p>
             <SearchSelect
-              label="Team"
-              placeholder="Pick a team"
+              label={i18n.t('settings.team')}
+              placeholder={i18n.t('settings.pickTeam')}
               items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
               selected={teamId}
               onChange={(id) => void pickTeam(id)}
@@ -204,7 +204,7 @@ export function SendScreen({
             />
           </div>
           <Button type="submit" isDisabled={!teamId}>
-            Send {plural(batch.length, 'issue')}
+            {i18n.t('send.sendIssues', batch.length)}
           </Button>
         </form>
       </Show>
@@ -216,30 +216,26 @@ export function SendScreen({
           sending: () =>
             step.name === 'sending' && (
               <p role="status">
-                Sending {Math.min(step.done + 1, step.total)} of {step.total}…
+                {i18n.t('send.progress', [Math.min(step.done + 1, step.total), step.total])}
               </p>
             ),
           disconnected: () => (
             <section className="flex flex-col gap-2">
-              <p className="font-medium">Linear ended the connection.</p>
-              <p className="text-muted">Your {plural(batch.length, 'unsent comment')} are kept.</p>
-              <Button onPress={() => void reconnect()}>Connect again</Button>
+              <p className="font-medium">{i18n.t('send.ended')}</p>
+              <p className="text-muted">{i18n.t('send.kept', batch.length)}</p>
+              <Button onPress={() => void reconnect()}>{i18n.t('send.connectAgain')}</Button>
             </section>
           ),
           resend: () =>
             step.name === 'resend' &&
             batch.length > 0 && (
               <section className="flex flex-col gap-2">
-                <p className="font-medium">
-                  {batch.length === 1
-                    ? "1 comment wasn't sent."
-                    : `${batch.length} comments weren't sent.`}
-                </p>
+                <p className="font-medium">{i18n.t('send.notSent', batch.length)}</p>
                 <Show when={step.error} as="p" className="text-muted">
                   {step.error}
                 </Show>
                 <Button onPress={() => void send()}>
-                  {batch.length === 1 ? 'Send the other' : `Send the ${batch.length} others`}
+                  {i18n.t('send.sendOthers', batch.length)}
                 </Button>
               </section>
             ),
@@ -294,10 +290,10 @@ function Result({
     <section className="flex flex-col gap-3">
       <Show when={result}>
         <p className="font-medium">
-          {sent.length ? `${plural(sent.length, 'issue')} created` : 'Linear gave no clear answer.'}
+          {sent.length ? i18n.t('send.created', sent.length) : i18n.t('send.noClearAnswer')}
         </p>
         <Show when={parent && sent.length > 0} as="p" className="text-muted">
-          in {parent}
+          {i18n.t('send.inParent', [parent ?? ''])}
         </Show>
       </Show>
       <ul className="flex flex-col gap-2">
@@ -315,14 +311,10 @@ function Result({
         )}
       </ul>
       <Show when={result?.mediaFailed} as="p" className="text-warning">
-        {(failed) =>
-          failed > 1
-            ? `${failed} images couldn't be sent. Their issues were created without them.`
-            : "1 image couldn't be sent. The issue was created without it."
-        }
+        {(failed) => i18n.t('send.mediaFailed', failed)}
       </Show>
       <Button variant="secondary" onPress={onDone}>
-        Back to the session
+        {i18n.t('send.back')}
       </Button>
     </section>
   );
@@ -345,19 +337,19 @@ function Unconfirmed({
     return (
       <li className="flex flex-col">
         <span className="truncate">{label}</span>
-        <span className="text-muted">Not on Linear. It will be sent next time.</span>
+        <span className="text-muted">{i18n.t('send.draftLeft')}</span>
       </li>
     );
   return (
     <li className="flex flex-col gap-1">
       <span className="truncate">{label}</span>
-      <span className="text-warning">Not confirmed</span>
+      <span className="text-warning">{i18n.t('send.unconfirmed')}</span>
       <span className="text-muted">
         {state === 'unclear'
-          ? 'Linear still gives no clear answer. Try again later.'
+          ? i18n.t('send.stillUnclear')
           : state === 'error'
             ? failure
-            : "We don't know if Linear got this one."}
+            : i18n.t('send.unknown')}
       </span>
       <Button
         size="sm"
@@ -374,14 +366,14 @@ function Unconfirmed({
           } catch (e) {
             setFailure(
               (e as LinearError).kind === 'auth'
-                ? 'Linear ended the connection. Connect again in Settings.'
+                ? i18n.t('send.endedSettings')
                 : (e as Error).message,
             );
             setState('error');
           }
         }}
       >
-        Check on Linear
+        {i18n.t('send.check')}
       </Button>
     </li>
   );

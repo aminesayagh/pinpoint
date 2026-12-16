@@ -4,7 +4,7 @@ import { defineConfig } from 'wxt';
 
 export default defineConfig({
   srcDir: 'src',
-  modules: ['@wxt-dev/module-react'],
+  modules: ['@wxt-dev/module-react', '@wxt-dev/i18n/module'],
   vite: (env) => ({
     plugins: [tailwindcss()],
     // React Scan is a development tool (src/lib/scan.ts): the built extension gets a stand-in.
@@ -25,8 +25,10 @@ export default defineConfig({
     },
   },
   manifest: {
-    name: 'Pinpoint',
-    description: 'Review a website visually and send the feedback to Linear as a batch of issues.',
+    // MAS-302: Chrome's language, English for any language without a list (src/locales).
+    default_locale: 'en',
+    name: '__MSG_extName__',
+    description: '__MSG_extDescription__',
     // Public half of the signing key: fixes the extension id (feekbabdgfcjkmpcknlnfdhgncefojdh), so
     // Linear's OAuth callback https://<id>.chromiumapp.org/ stays the same on every machine (MAS-191).
     // The private key lives outside the repository.
@@ -51,7 +53,7 @@ export default defineConfig({
     // Asked once, on the first Allow: screenshots need it. Pinpoint keeps its own list of
     // allowed sites and only works there (lib/sites.ts).
     optional_host_permissions: ['<all_urls>'],
-    action: { default_title: 'Open Pinpoint' },
+    action: { default_title: '__MSG_openPinpoint__' },
     // The comment box, the card and the toolkit are extension frames on the reviewed page.
     web_accessible_resources: [
       {
@@ -67,15 +69,15 @@ export default defineConfig({
     commands: {
       'draw-area': {
         suggested_key: { default: 'Alt+Shift+D' },
-        description: 'Draw over what needs a change',
+        description: '__MSG_toolkit_drawArea__',
       },
       'select-element': {
         suggested_key: { default: 'Alt+Shift+S' },
-        description: 'Select a page element',
+        description: '__MSG_toolkit_selectElement__',
       },
       'record-box': {
         suggested_key: { default: 'Alt+Shift+R' },
-        description: 'Record a box of the page',
+        description: '__MSG_toolkit_recordBox__',
       },
     },
   },

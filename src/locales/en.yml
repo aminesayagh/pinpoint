@@ -1,0 +1,341 @@
+extName: Pinpoint
+extDescription: Review a website visually and send the feedback to Linear as a batch of issues.
+session:
+  nameOfPage: $1 review
+  nameOfTime: Review of $1, $2
+openPinpoint: Open Pinpoint
+errors:
+  sessionGone: This session no longer exists.
+  sessionEnded: 'This session is ended: it takes no new comments.'
+  noMoreAnswers: This comment can no longer take answers.
+  answerGone: This answer is no longer there.
+  commentSending: 'This comment is being sent to Linear: it can no longer change here.'
+  notAConfigFile: This file isn't a Pinpoint configuration.
+  commentGone: This comment no longer exists.
+linear:
+  ended: 'Linear ended the connection. Connect again: your unsent comments are kept.'
+  unreachable: 'Could not reach Linear: $1'
+  serverError: Linear had a server error (HTTP $1).
+  unreadable: Linear's answer could not be read (HTTP $1).
+  unexpected: Unexpected answer from Linear (HTTP $1).
+  noClientId: Pinpoint has no Linear client ID yet.
+  signInClosed: Linear sign-in was closed before it finished.
+  signInInterrupted: Linear sign-in was interrupted. Try again.
+  signInCancelled: Linear sign-in was cancelled.
+  busy: Linear is busy (HTTP $1). Try again.
+  connectFirst: Connect Linear first.
+send:
+  uploadRefused: Linear refused the upload.
+  uploadFailed: 'Could not upload the file: $1'
+  uploadHttp: Upload failed (HTTP $1).
+  notCreated: Linear did not create the issue.
+  nameFirst: Name this review before sending.
+  trailNotAttached: "The interaction trail couldn't be attached: $1"
+  logNotAttached: "The console log couldn't be attached: $1"
+  recordingNotAttached: "The recording couldn't be attached: $1"
+  notAttached: Linear did not attach the file.
+  interrupted: The send was interrupted. Send it again.
+  teamFailed: 'Could not save the team: $1'
+  titleNamed: Send $1
+  title: Send this review
+  pickTeamFirst: Pick the team that gets the issues first.
+  sendIssues:
+    1: Send 1 issue
+    n: Send $1 issues
+  progress: Sending $1 of $2…
+  ended: Linear ended the connection.
+  kept:
+    1: Your unsent comment is kept.
+    n: Your $1 unsent comments are kept.
+  connectAgain: Connect again
+  notSent:
+    1: 1 comment wasn't sent.
+    n: $1 comments weren't sent.
+  sendOthers:
+    1: Send the other
+    n: Send the $1 others
+  created:
+    1: 1 issue created
+    n: $1 issues created
+  noClearAnswer: Linear gave no clear answer.
+  inParent: in $1
+  mediaFailed:
+    1: 1 image couldn't be sent. The issue was created without it.
+    n: $1 images couldn't be sent. Their issues were created without them.
+  back: Back to the session
+  draftLeft: Not on Linear. It will be sent next time.
+  unconfirmed: Not confirmed
+  stillUnclear: Linear still gives no clear answer. Try again later.
+  unknown: We don't know if Linear got this one.
+  endedSettings: Linear ended the connection. Connect again in Settings.
+  check: Check on Linear
+toolkit:
+  doneLabel: Done
+  name: Pinpoint toolkit
+  laptop: Laptop
+  tablet: Tablet
+  phone: Phone
+  laptopSize: Laptop size
+  tabletSize: Tablet size
+  phoneSize: Phone size
+  tabletSizeFull: Tablet size (768 × 1024)
+  phoneSizeFull: Phone size (390 × 844)
+  screenSize: Screen size
+  starting: Pinpoint is still starting on this page. Try again in a moment.
+  panelFailed: 'Could not open the side panel: $1'
+  endFailed: 'Could not end the session: $1'
+  openPageFailed: 'Could not open the page: $1'
+  changePageFailed: 'Could not change the page: $1'
+  comments: The session's comments
+  noComments: No comments yet.
+  more: More tools
+  move: Move the toolkit
+  recTime: Recording time
+  recResume: Resume recording
+  recPause: Pause recording
+  recSave: Save, then write the comment · Esc on the page throws it away
+  pin: Keep the toolkit open
+  unpin: Let the toolkit hide when the pointer leaves
+  tabRecResume: Resume the tab recording
+  tabRecPause: Pause the tab recording
+  done: End the review, then send from the side panel
+  selectElement: Select a page element
+  drawArea: Draw over what needs a change
+  recordBox: Record a box of the page
+  keyOr: $1 or $2
+  commentCount:
+    1: 1 comment
+    n: $1 comments
+common:
+  settings: Settings
+  cancel: Cancel
+  save: Save
+  remove: Remove
+  delete: Delete
+  comments:
+    1: 1 comment
+    n: $1 comments
+  notSentYet:
+    1: 1 comment not sent yet
+    n: $1 comments not sent yet
+  more: More actions
+  deleteFailed: 'Could not delete: $1'
+  sure: Are you sure?
+  justNow: just now
+  back: Back
+popup:
+  allowFirst: Pinpoint can review this site once you allow it.
+  startFailed: 'Could not start the session: $1'
+  chromePage: Chrome doesn't let extensions work on this page.
+  websitesOnly: Pinpoint reviews websites only.
+  openWebsite: Open a website to review it.
+  viewSessions: View sessions
+  viewSessionsHint: List your sessions in the side panel
+  viewComments: View comments
+  viewCommentsHint: Read the comments in the side panel
+  reviewDone: Review done
+  reviewDoneHint: End the review, then send its comments
+  ended: Review done.
+  start: Start session
+  startHint: Start a review of this site
+  startNewHint: Start a new review of this site
+  send: Send comments
+  sendHint: Send them from the side panel
+  reviewSite: Review this site.
+  reviewSiteHint: Start a session, then click what needs a change.
+settings:
+  connecting: Connecting to Linear…
+  connectedAs: Connected to Linear as
+  disconnect: Disconnect Linear
+  connectHint: Sign in to Linear and approve Pinpoint. The issues are created under your name.
+  connect: Connect Linear
+  team: Team
+  pickTeam: Pick a team
+  valuesHeading: Every new issue gets
+  valuesEmpty: Nothing yet. Add a field to give every issue the same value, such as a label.
+  addField: Add field
+  filtersHeading: Issues list shows
+  filtersEmpty: All the issues of the team. Add a filter to show only some, such as a project.
+  addFilter: Add filter
+  rejectedTeam: its team
+  aProject: a project
+  aPriority: a priority
+  aLabel: a label
+  replaceTitle: Replace your settings with this file?
+  leftOut: 'Not on your board, so left out: $1. Pick a replacement below once it is imported.'
+  saveFailed: 'Could not save: $1'
+  replace: Replace
+  project: Project
+  priority: Priority
+  label: Label
+  change: Change $1
+  editValue: Edit value
+  field: Field
+  pickField: Pick a field
+  value: Value
+  pickValue: Pick a value
+  saveValue: Save value
+  exampleComment: Price is wrong
+  examplePage: Checkout
+  issueTitle: Issue title
+  example: 'Example: $1'
+  editTitle: Edit title
+  titleHint: "[page title] is the page's name. [first line] is the first line of your comment."
+  saveTitle: Save title
+destination:
+  nameOrPick: Name, or pick an issue
+  nameOrIssue: Name, or an issue
+  nameIt: Name it “$1”
+  issuesFailed: 'Could not list the issues: $1'
+  fieldsFailed: 'Could not list the fields: $1'
+  settings: This session's settings
+  notAttached: The trail and recordings aren't attached to the parent issue.
+  attach: Attach them
+  attachAgain: Attach them again
+  unknownTeam: Unknown team
+list:
+  groupSort: Group and sort
+  groupSortLong: Group and sort the comments
+  groupBy: Group by
+  sortBy: Sort by
+  page: Page
+  position: Position
+  order: Order
+  check: Check comment $1
+  reorder: Reorder comment $1
+  open: 'Open comment $1: $2'
+  openComment: Open the comment
+  screenshot: Screenshot of comment $1
+  unconfirmed: 'Not confirmed: the issue may exist in Linear.'
+sessions:
+  noMatch: No session matches.
+  readFailed: 'Could not read saved sessions: $1'
+  search: Search the sessions
+  open: Open
+  noneOpen: No open session.
+  ended: Ended
+  endedAgo: Ended $1
+  moreFor: More actions for $1
+  thisSession: this session
+  openFailed: 'Could not open the session: $1'
+  continue: Continue review
+comment:
+  sentAs: Sent · $1
+  show: Show on the page
+  edit: Edit
+  close: Close comment $1
+  closeIt: Close the comment
+  split: Make it its own issue
+  openIssue: Open the issue
+  sent: Sent
+capture:
+  needsAccess: Pinpoint needs access to this site. Open a website and allow it when Chrome asks.
+  add: Add a comment
+  startFailed: 'Could not start selecting: $1'
+  boxFailed: Could not open the comment box on the page. Reload the page and try again.
+  shotFailed: The screenshot failed ($1). You can still save the comment.
+  recordFailed: 'Could not record: $1'
+  recordingNotSaved: 'The recording could not be saved: $1'
+  changed: the review was ended or changed meanwhile
+  otherTab: another tab was shown
+  notVisible: the element is not visible on screen
+menu:
+  issues: Manage issues
+  account: Manage account
+  export: Export settings
+  import: Import settings
+  comment: Comment with Pinpoint
+  start: Start a review session with Pinpoint
+  record: Record this tab with Pinpoint
+  issuesTitle: Issues
+  accountTitle: Account
+size:
+  mobile: Mobile
+  tablet: Tablet
+  desktop: Desktop
+field:
+  edit: Edit the comment
+  saveComment: Save comment
+  emoji: Emoji
+  mention: Mention someone
+  addImage: Add an image
+  searchEmoji: Search emoji
+  loadingEmoji: Loading emoji…
+  noEmoji: No emoji found.
+  reply: Reply
+  play: Play the recording
+  playFull: Play the recording full screen
+  sending: Being sent to Linear
+  members: Team members
+images:
+  refused:
+    1: 'One image was left out: only PNG, JPEG, GIF or WebP, up to 10 MB each.'
+    n: '$1 images were left out: only PNG, JPEG, GIF or WebP, up to 10 MB each.'
+  drop: Drop the image here
+  previous: Previous images
+  next: Next images
+  open: 'Image $1 of $2: open full screen'
+  remove: Remove image
+  removeN: Remove image $1
+  pasted: Pasted images
+card:
+  comment: Comment
+  close: Close
+  readFailed: 'Could not read the comment: $1'
+  sentAs: Sent as
+access:
+  chromePage: Chrome doesn't let extensions work on this page. Open the site you're reviewing.
+  openWebsite: Open a website (http or https) to review it.
+  allowBefore: Allow
+  allowAfter: to review it in this tab.
+  allow: Allow
+  sites: Allowed sites
+  none: None yet. Pinpoint asks on a site the first time.
+  remove: Remove access to $1
+composer:
+  tooLarge: 'These images are too large together: up to 25 MB. Remove one to save.'
+  saveFailed: 'Could not save the comment: $1. Try again.'
+  noAnswer: 'Could not save the comment: Pinpoint did not answer. Try again.'
+  unreadable: An image could not be read. Remove it to save.
+  discardTitle: Discard this comment?
+  discardHint: What you wrote is lost.
+  keep: Keep writing
+  discard: Discard
+recording:
+  noAnswer: The recorder did not answer.
+  openPage: Open the page to record first.
+  tab: Record this tab
+  useMenu: right-click the page › Record this tab with Pinpoint.
+export:
+  failed: 'Could not export: $1'
+  label:
+    1: Export 1 comment as CSV
+    n: Export $1 comments as CSV
+view:
+  lostError: 'Chrome left the $1 view: $2'
+  lost: Chrome left the $1 view ($2).
+busy:
+  here: Finish the comment or recording on the page first.
+  elsewhere: Finish the comment or recording in your other window first.
+badge:
+  idle: 'Pinpoint: review this site'
+  blocked: Pinpoint can't work on this page
+footer:
+  sendN: Send $1
+  check: Check
+  send: Send
+  connect: Connect Linear in Settings to send these comments.
+  goesInto: Goes into $1 · $2
+pins:
+  comment: Comment $1
+  frame: Pinpoint comment $1
+  composer: Pinpoint comment
+picker:
+  pick: Click the element that needs a change, or drag around several
+  record: Drag over what to record
+  area: Drag over what needs a change
+  esc: Esc cancels
+media:
+  previous: Previous image
+  next: Next image
+  openFull: '$1: open full screen'

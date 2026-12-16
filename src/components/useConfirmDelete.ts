@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { useEffect, useRef, useState } from 'react';
 
 /**
@@ -40,7 +41,7 @@ export function useConfirmDelete() {
         onOpenChange?.(o);
       },
     }),
-    label: (id: string) => (asked === id ? 'Are you sure?' : 'Delete'),
+    label: (id: string) => (asked === id ? i18n.t('common.sure') : i18n.t('common.delete')),
     /** The Delete item pressed: the first press asks; the next one closes the menu and deletes. */
     press(id: string, onDelete: () => void) {
       if (asked !== id) return setAsked(id);

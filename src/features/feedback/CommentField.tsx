@@ -5,6 +5,7 @@
 // instead. Emoji open in a picker of their own, under the bar, over what is below. What appears
 // after a change of state comes in smoothly (Motion), unless the reviewer's system asks for less
 // motion (MotionConfig in each frame).
+import { i18n } from '#i18n';
 import { fromPage, toPage } from '@/lib/framePort';
 import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
@@ -113,7 +114,7 @@ export function CommentField({
   variant,
   images,
   inCard = false,
-  placeholder = 'Add a comment',
+  placeholder = i18n.t('capture.add'),
   onSubmit,
   onEscape,
   onCancel,
@@ -208,7 +209,7 @@ export function CommentField({
         {...mentions.textarea}
         ref={box}
         rows={1}
-        aria-label={variant === 'edit' ? 'Edit the comment' : placeholder}
+        aria-label={variant === 'edit' ? i18n.t('field.edit') : placeholder}
         placeholder={placeholder}
         value={text}
         onChange={(e) => {
@@ -243,10 +244,10 @@ export function CommentField({
   );
   const sendButton = (
     // Left of the button: the one-line box's frame has no room above or below it.
-    <Hint plain label="Save comment" placement="left">
+    <Hint plain label={i18n.t('field.saveComment')} placement="left">
       <button
         type="button"
-        aria-label="Save comment"
+        aria-label={i18n.t('field.saveComment')}
         disabled={!text.trim()}
         onClick={onSubmit}
         className={sendClass({ open })}
@@ -276,36 +277,36 @@ export function CommentField({
               <DropArea />
             </Show>
             <div className="flex items-center gap-1 border-t border-default px-2 py-1.5">
-              <Tool label="Emoji" active={emoji} onPress={() => setEmoji(!emoji)}>
+              <Tool label={i18n.t('field.emoji')} active={emoji} onPress={() => setEmoji(!emoji)}>
                 <Smile size={16} />
               </Tool>
               <Tool
-                label="Mention someone"
+                label={i18n.t('field.mention')}
                 onPress={() => insert(text && !/\s$/.test(text) ? ' @' : '@')}
               >
                 <AtSign size={16} />
               </Tool>
               {images && (
-                <Tool label="Add an image" onPress={() => picker.current?.click()}>
+                <Tool label={i18n.t('field.addImage')} onPress={() => picker.current?.click()}>
                   <ImagePlus size={16} />
                 </Tool>
               )}
               {variant === 'edit' ? (
                 <span className="ml-auto flex gap-1.5">
-                  <Hint plain label="Cancel">
+                  <Hint plain label={i18n.t('common.cancel')}>
                     <button
                       type="button"
-                      aria-label="Cancel"
+                      aria-label={i18n.t('common.cancel')}
                       onClick={onCancel}
                       className="grid size-[26px] place-items-center rounded-md border border-default text-foreground hover:bg-default"
                     >
                       <X size={14} />
                     </button>
                   </Hint>
-                  <Hint plain label="Save">
+                  <Hint plain label={i18n.t('common.save')}>
                     <button
                       type="button"
-                      aria-label="Save"
+                      aria-label={i18n.t('common.save')}
                       disabled={!text.trim()}
                       onClick={onSubmit}
                       className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-default disabled:text-muted"
@@ -391,15 +392,15 @@ function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
       className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-lg"
     >
       <EmojiPicker.Search
-        placeholder="Search emoji"
+        placeholder={i18n.t('field.searchEmoji')}
         className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-default px-2.5 py-1.5 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-[#2563eb]/40"
       />
       <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
         <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-xs text-muted">
-          Loading emoji…
+          {i18n.t('field.loadingEmoji')}
         </EmojiPicker.Loading>
         <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-xs text-muted">
-          No emoji found.
+          {i18n.t('field.noEmoji')}
         </EmojiPicker.Empty>
         <EmojiPicker.List
           className="pb-1.5 select-none"

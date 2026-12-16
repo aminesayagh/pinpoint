@@ -1,6 +1,7 @@
 // Recording the session's tab (MAS-76, UC-51), shared by the side panel and the background: the
 // recorder itself is the offscreen document (entrypoints/offscreen), the only one that holds the
 // tab's stream.
+import { i18n } from '#i18n';
 import { toExtension, type RecorderState, type ToRecorder } from './messages';
 import { MSG } from './messageNames.ts';
 
@@ -20,7 +21,7 @@ export const recordingState = async () =>
 export async function stopRecording(sessionId: string) {
   if ((await recordingState())?.sessionId !== sessionId) return;
   const r = (await toRecorder({ type: MSG.recStop })) as { error: string } | undefined;
-  if (r?.error) throw new Error(r.error);
+  if (r?.error) throw new Error(i18n.t('capture.recordingNotSaved', [r.error]));
 }
 
 /**
@@ -41,9 +42,7 @@ export async function startRecording(sessionId: string, tabId: number) {
   const streamId = await browser.tabCapture
     .getMediaStreamId({ targetTabId: tabId })
     .catch((e: Error) => {
-      throw /invoked/i.test(e.message)
-        ? new Error('right-click the page › Record this tab with Pinpoint.')
-        : e;
+      throw /invoked/i.test(e.message) ? new Error(i18n.t('recording.useMenu')) : e;
     });
   // One tab at a time: another session's recording stops and keeps its video for that session.
   const other = await recordingState();
@@ -61,6 +60,6 @@ export async function startRecording(sessionId: string, tabId: number) {
     sessionId,
     tabId,
   })) as RecorderState | { error: string } | undefined;
-  if (!r || 'error' in r) throw new Error(r?.error ?? 'The recorder did not answer.');
+  if (!r || 'error' in r) throw new Error(r?.error ?? i18n.t('recording.noAnswer'));
   return r;
 }

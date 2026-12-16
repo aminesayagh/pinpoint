@@ -3,6 +3,7 @@
 // this script only places the frame. At first it sits at the bottom center of the window; its grip
 // moves it, and it stays where it was dropped, inside the window, on every page.
 
+import { i18n } from '#i18n';
 import { toolkitPlace } from '@/lib/store';
 import { connectFrame } from './connectFrame';
 
@@ -34,7 +35,7 @@ export function createToolkit() {
     'background:transparent;overflow:visible;z-index:2147483645;';
   const root = layer.attachShadow({ mode: 'closed' });
   const frame = document.createElement('iframe');
-  frame.title = 'Pinpoint toolkit';
+  frame.title = i18n.t('toolkit.name');
   frame.setAttribute('allowtransparency', 'true');
   frame.style.cssText =
     'position:fixed;width:0;height:0;border:0;margin:0;padding:0;background:transparent;' +

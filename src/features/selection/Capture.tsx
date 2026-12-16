@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Crop, Plus, SquareDashedMousePointer, Video } from 'lucide-react';
 import { Show } from '@/components/Show';
 import { IconButton } from '@/components/IconButton';
@@ -38,9 +39,7 @@ export function Capture({
     setError(undefined);
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id || !(await reachPage(tab).catch(() => false)))
-      return setError(
-        'Pinpoint needs access to this site. Open a website and allow it when Chrome asks.',
-      );
+      return setError(i18n.t('capture.needsAccess'));
     await contextComment(tab.id).setValue({ at: Date.now(), mode });
   }
 
@@ -50,22 +49,22 @@ export function Capture({
         createPortal(
           // The three ways to start a comment, as in the toolkit.
           <Dropdown>
-            <IconButton label="Add a comment" isDisabled={!allowed || paused}>
+            <IconButton label={i18n.t('capture.add')} isDisabled={!allowed || paused}>
               <Plus size={16} />
             </IconButton>
             <Dropdown.Popover placement="bottom end">
               <Dropdown.Menu onAction={(k) => void addComment(k as CaptureMode)}>
-                <Dropdown.Item id="area" textValue="Draw over what needs a change">
+                <Dropdown.Item id="area" textValue={i18n.t('toolkit.drawArea')}>
                   <Crop size={16} />
-                  <Label>Draw over what needs a change</Label>
+                  <Label>{i18n.t('toolkit.drawArea')}</Label>
                 </Dropdown.Item>
-                <Dropdown.Item id="element" textValue="Select a page element">
+                <Dropdown.Item id="element" textValue={i18n.t('toolkit.selectElement')}>
                   <SquareDashedMousePointer size={16} />
-                  <Label>Select a page element</Label>
+                  <Label>{i18n.t('toolkit.selectElement')}</Label>
                 </Dropdown.Item>
-                <Dropdown.Item id="record" textValue="Record a box of the page">
+                <Dropdown.Item id="record" textValue={i18n.t('toolkit.recordBox')}>
                   <Video size={16} />
-                  <Label>Record a box of the page</Label>
+                  <Label>{i18n.t('toolkit.recordBox')}</Label>
                 </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown.Popover>

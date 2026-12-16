@@ -1,6 +1,7 @@
 // Sign in to Linear with OAuth 2 and PKCE (MAS-191, UC-01, UC-133, UC-04).
 // PKCE needs no client secret: an extension can't hide one. Tokens stay on the board record
 // of the local database (MAS-211).
+import { i18n } from '#i18n';
 import { deleteUsers, getBoard, saveBoard, saveUser } from '../../lib/db.ts';
 import { ENDED, getViewer, LinearError } from './api.ts';
 
@@ -66,7 +67,7 @@ export const pkceChallenge = async (verifier: string) =>
 
 /** Opens Linear's consent page; on approval, stores the tokens. */
 export async function connectLinear() {
-  if (!LINEAR_CLIENT_ID) throw new Error('Pinpoint has no Linear client ID yet.');
+  if (!LINEAR_CLIENT_ID) throw new Error(i18n.t('linear.noClientId'));
   const verifier = random(48);
   const state = random(16);
   const challenge = await pkceChallenge(verifier);
@@ -87,12 +88,12 @@ export async function connectLinear() {
   try {
     back = await browser.identity.launchWebAuthFlow({ url: url.href, interactive: true });
   } catch {
-    throw new Error('Linear sign-in was closed before it finished.');
+    throw new Error(i18n.t('linear.signInClosed'));
   }
   const q = new URL(back ?? redirect).searchParams;
-  if (q.get('state') !== state) throw new Error('Linear sign-in was interrupted. Try again.');
+  if (q.get('state') !== state) throw new Error(i18n.t('linear.signInInterrupted'));
   const code = q.get('code');
-  if (!code) throw new Error(q.get('error_description') ?? 'Linear sign-in was cancelled.');
+  if (!code) throw new Error(q.get('error_description') ?? i18n.t('linear.signInCancelled'));
   const auth = await requestToken({
     grant_type: 'authorization_code',
     code,
@@ -118,13 +119,13 @@ async function requestToken(form: Record<string, string>): Promise<LinearAuth> {
       signal: AbortSignal.timeout(30_000),
     });
   } catch (e) {
-    throw new LinearError(`Could not reach Linear: ${(e as Error).message}`, 'network');
+    throw new LinearError(i18n.t('linear.unreachable', [(e as Error).message]), 'network');
   }
   if (res.status >= 500)
-    throw new LinearError(`Linear had a server error (HTTP ${res.status}).`, 'server');
+    throw new LinearError(i18n.t('linear.serverError', [res.status]), 'server');
   // 400/401: the grant expired or was revoked. Anything else (429…) is worth retrying later.
   if (res.status === 400 || res.status === 401) throw new LinearError(ENDED, 'auth');
-  if (!res.ok) throw new LinearError(`Linear is busy (HTTP ${res.status}). Try again.`, 'server');
+  if (!res.ok) throw new LinearError(i18n.t('linear.busy', [res.status]), 'server');
   const t = (await res.json()) as {
     access_token: string;
     refresh_token: string;
@@ -149,13 +150,13 @@ export async function validToken() {
 /** A valid access token, refreshed when it is about to expire. Throws `auth` when disconnected. */
 export async function linearToken(): Promise<string> {
   const auth = await readAuth();
-  if (!auth) throw new LinearError('Connect Linear first.', 'auth');
+  if (!auth) throw new LinearError(i18n.t('linear.connectFirst'), 'auth');
   if (auth.expires_at - 60_000 > Date.now()) return auth.access_token;
   // One attempt per page, shared by its callers; one refresh at a time across panels: a refresh
   // token is single-use.
   refreshing ??= withAuthLock(async () => {
     const now = await readAuth();
-    if (!now) throw new LinearError('Connect Linear first.', 'auth');
+    if (!now) throw new LinearError(i18n.t('linear.connectFirst'), 'auth');
     // Another panel refreshed while this one waited: use its token.
     if (now.expires_at - 60_000 > Date.now()) return now.access_token;
     return refresh(now.refresh_token);

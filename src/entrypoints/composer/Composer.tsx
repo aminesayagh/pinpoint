@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { useTeamMembers } from '@/features/linear/useMentions';
 // The comment box itself, in an extension frame on the reviewed page (MAS-75). Keys typed here
 import { Show } from '@/components/Show';
@@ -66,7 +67,7 @@ export function Composer() {
   const submit = () => {
     if (!text.trim() || sending.current) return;
     if (imgs.images.reduce((n, b) => n + b.size, 0) > MAX_IMAGES_BYTES)
-      return setError('These images are too large together: up to 25 MB. Remove one to save.');
+      return setError(i18n.t('composer.tooLarge'));
     sending.current = true;
     void Promise.all(imgs.images.map(toDataUrl)).then(
       async (images) => {
@@ -77,13 +78,13 @@ export function Composer() {
         sending.current = false;
         setError(
           typeof saved === 'string'
-            ? `Could not save the comment: ${saved}. Try again.`
-            : 'Could not save the comment: Pinpoint did not answer. Try again.',
+            ? i18n.t('composer.saveFailed', [saved])
+            : i18n.t('composer.noAnswer'),
         );
       },
       () => {
         sending.current = false;
-        setError('An image could not be read. Remove it to save.');
+        setError(i18n.t('composer.unreadable'));
       },
     );
   };
@@ -122,16 +123,16 @@ export function Composer() {
       >
         <p className="text-muted">
           <strong id="discard-title" className="mb-1 block text-[15px] text-foreground">
-            Discard this comment?
+            {i18n.t('composer.discardTitle')}
           </strong>
-          What you wrote is lost.
+          {i18n.t('composer.discardHint')}
         </p>
         <div className="flex gap-1.5">
           <Button size="sm" variant="secondary" autoFocus onPress={() => setConfirming(false)}>
-            Keep writing
+            {i18n.t('composer.keep')}
           </Button>
           <Button size="sm" onPress={() => void send({ type: MSG.composeCancel })}>
-            Discard
+            {i18n.t('composer.discard')}
           </Button>
         </div>
       </div>

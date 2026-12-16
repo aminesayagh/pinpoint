@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { useEffect, useState } from 'react';
 import { useBoard } from '@/features/linear/useConfiguration';
 import { getTeamOptions, getTeams } from './api';
@@ -13,7 +14,7 @@ export function useDestination(teamId?: string, projectId?: string) {
     linearToken()
       .then((t) => Promise.all([getTeams(t), projectId ? getTeamOptions(t, teamId) : undefined]))
       .then(([teams, options]) => {
-        const team = teams.find((t) => t.id === teamId)?.name ?? 'Unknown team';
+        const team = teams.find((t) => t.id === teamId)?.name ?? i18n.t('destination.unknownTeam');
         const project = options?.projects.find((p) => p.id === projectId)?.name;
         if (live) setLabel(project ? `${team} › ${project}` : team);
       })

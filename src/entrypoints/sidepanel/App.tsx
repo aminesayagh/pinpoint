@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Button, ButtonGroup } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
@@ -47,7 +48,10 @@ function leave(id: string) {
   void holdRecording(id).catch(() => {});
 }
 
-const SETTINGS_TITLE: Record<SettingsTab, string> = { issues: 'Issues', account: 'Account' };
+const SETTINGS_TITLE: Record<SettingsTab, string> = {
+  issues: i18n.t('menu.issuesTitle'),
+  account: i18n.t('menu.accountTitle'),
+};
 
 export default function App() {
   const [view, setView] = useState<View>();
@@ -152,7 +156,7 @@ export default function App() {
       setError(undefined);
       setView({ name: 'session', id: s.id });
     } catch (e) {
-      setError(`Could not start the session: ${(e as Error).message}`);
+      setError(i18n.t('popup.startFailed', [(e as Error).message]));
     } finally {
       setStarting(false);
     }
@@ -173,7 +177,7 @@ export default function App() {
       </Show>
       <ButtonGroup className="self-start">
         <Button isDisabled={starting} onPress={() => void start()}>
-          Start session
+          {i18n.t('popup.start')}
         </Button>
         <SettingsMenu onAction={(k) => openSettings(k)} />
       </ButtonGroup>

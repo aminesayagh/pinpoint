@@ -1,0 +1,341 @@
+extName: Pinpoint
+extDescription: Relisez un site visuellement et envoyez vos retours à Linear, en un lot de tickets.
+session:
+  nameOfPage: Revue de $1
+  nameOfTime: Revue du $1, $2
+openPinpoint: Ouvrir Pinpoint
+errors:
+  sessionGone: Cette revue n'existe plus.
+  sessionEnded: "Cette revue est terminée : elle n'accepte plus de commentaires."
+  noMoreAnswers: Ce commentaire ne peut plus recevoir de réponses.
+  answerGone: Cette réponse n'existe plus.
+  commentSending: "Ce commentaire est en cours d'envoi vers Linear : il ne peut plus être modifié ici."
+  notAConfigFile: Ce fichier n'est pas une configuration Pinpoint.
+  commentGone: Ce commentaire n'existe plus.
+linear:
+  ended: 'Linear a mis fin à la connexion. Reconnectez-vous : vos commentaires non envoyés sont conservés.'
+  unreachable: 'Impossible de joindre Linear : $1'
+  serverError: Linear a rencontré une erreur serveur (HTTP $1).
+  unreadable: La réponse de Linear est illisible (HTTP $1).
+  unexpected: Réponse inattendue de Linear (HTTP $1).
+  noClientId: Pinpoint n'a pas encore d'identifiant client Linear.
+  signInClosed: La connexion à Linear a été fermée avant la fin.
+  signInInterrupted: La connexion à Linear a été interrompue. Réessayez.
+  signInCancelled: La connexion à Linear a été annulée.
+  busy: Linear est occupé (HTTP $1). Réessayez.
+  connectFirst: Connectez d'abord Linear.
+send:
+  uploadRefused: Linear a refusé l'envoi du fichier.
+  uploadFailed: "Impossible d'envoyer le fichier : $1"
+  uploadHttp: L'envoi du fichier a échoué (HTTP $1).
+  notCreated: Linear n'a pas créé le ticket.
+  nameFirst: Nommez cette revue avant de l'envoyer.
+  trailNotAttached: "Le parcours n'a pas pu être joint : $1"
+  logNotAttached: "Le journal de la console n'a pas pu être joint : $1"
+  recordingNotAttached: "L'enregistrement n'a pas pu être joint : $1"
+  notAttached: Linear n'a pas joint le fichier.
+  interrupted: L'envoi a été interrompu. Relancez-le.
+  teamFailed: "Impossible d'enregistrer l'équipe : $1"
+  titleNamed: Envoyer $1
+  title: Envoyer cette revue
+  pickTeamFirst: Choisissez d'abord l'équipe qui reçoit les tickets.
+  sendIssues:
+    1: Envoyer 1 ticket
+    n: Envoyer $1 tickets
+  progress: Envoi $1 sur $2…
+  ended: Linear a mis fin à la connexion.
+  kept:
+    1: Votre commentaire non envoyé est conservé.
+    n: Vos $1 commentaires non envoyés sont conservés.
+  connectAgain: Se reconnecter
+  notSent:
+    1: 1 commentaire n'a pas été envoyé.
+    n: $1 commentaires n'ont pas été envoyés.
+  sendOthers:
+    1: Envoyer l'autre
+    n: Envoyer les $1 autres
+  created:
+    1: 1 ticket créé
+    n: $1 tickets créés
+  noClearAnswer: Linear n'a pas donné de réponse claire.
+  inParent: dans $1
+  mediaFailed:
+    1: 1 image n'a pas pu être envoyée. Le ticket a été créé sans elle.
+    n: $1 images n'ont pas pu être envoyées. Leurs tickets ont été créés sans elles.
+  back: Retour à la revue
+  draftLeft: Pas sur Linear. Il sera envoyé la prochaine fois.
+  unconfirmed: Non confirmé
+  stillUnclear: Linear ne donne toujours pas de réponse claire. Réessayez plus tard.
+  unknown: Nous ne savons pas si Linear a reçu celui-ci.
+  endedSettings: Linear a mis fin à la connexion. Reconnectez-vous dans les Paramètres.
+  check: Vérifier sur Linear
+toolkit:
+  doneLabel: Terminé
+  name: Boîte à outils Pinpoint
+  laptop: Ordinateur
+  tablet: Tablette
+  phone: Téléphone
+  laptopSize: Taille ordinateur
+  tabletSize: Taille tablette
+  phoneSize: Taille téléphone
+  tabletSizeFull: Taille tablette (768 × 1024)
+  phoneSizeFull: Taille téléphone (390 × 844)
+  screenSize: Taille d'écran
+  starting: Pinpoint démarre encore sur cette page. Réessayez dans un instant.
+  panelFailed: "Impossible d'ouvrir le panneau latéral : $1"
+  endFailed: 'Impossible de terminer la revue : $1'
+  openPageFailed: "Impossible d'ouvrir la page : $1"
+  changePageFailed: 'Impossible de changer la page : $1'
+  comments: Les commentaires de la revue
+  noComments: Aucun commentaire pour l'instant.
+  more: Plus d'outils
+  move: Déplacer la boîte à outils
+  recTime: Durée d'enregistrement
+  recResume: Reprendre l'enregistrement
+  recPause: Mettre l'enregistrement en pause
+  recSave: Enregistrer, puis écrire le commentaire · Échap sur la page l'abandonne
+  pin: Garder la boîte à outils ouverte
+  unpin: Masquer la boîte à outils quand le pointeur s'en va
+  tabRecResume: Reprendre l'enregistrement de l'onglet
+  tabRecPause: Mettre en pause l'enregistrement de l'onglet
+  done: Terminer la revue, puis l'envoyer depuis le panneau latéral
+  selectElement: Sélectionner un élément de la page
+  drawArea: Dessiner sur ce qui doit changer
+  recordBox: Enregistrer une zone de la page
+  keyOr: $1 ou $2
+  commentCount:
+    1: 1 commentaire
+    n: $1 commentaires
+common:
+  settings: Paramètres
+  cancel: Annuler
+  save: Enregistrer
+  remove: Retirer
+  delete: Supprimer
+  comments:
+    1: 1 commentaire
+    n: $1 commentaires
+  notSentYet:
+    1: 1 commentaire pas encore envoyé
+    n: $1 commentaires pas encore envoyés
+  more: Plus d'actions
+  deleteFailed: 'Impossible de supprimer : $1'
+  sure: Vous confirmez ?
+  justNow: à l'instant
+  back: Retour
+popup:
+  allowFirst: Pinpoint pourra relire ce site une fois que vous l'aurez autorisé.
+  startFailed: 'Impossible de démarrer la revue : $1'
+  chromePage: Chrome ne laisse aucune extension fonctionner sur cette page.
+  websitesOnly: Pinpoint ne relit que des sites web.
+  openWebsite: Ouvrez un site web pour le relire.
+  viewSessions: Voir les revues
+  viewSessionsHint: Lister vos revues dans le panneau latéral
+  viewComments: Voir les commentaires
+  viewCommentsHint: Lire les commentaires dans le panneau latéral
+  reviewDone: Revue terminée
+  reviewDoneHint: Terminer la revue, puis envoyer ses commentaires
+  ended: Revue terminée.
+  start: Démarrer une revue
+  startHint: Démarrer une revue de ce site
+  startNewHint: Démarrer une nouvelle revue de ce site
+  send: Envoyer les commentaires
+  sendHint: Les envoyer depuis le panneau latéral
+  reviewSite: Relire ce site.
+  reviewSiteHint: Démarrez une revue, puis cliquez sur ce qui doit changer.
+settings:
+  connecting: Connexion à Linear…
+  connectedAs: Connecté à Linear en tant que
+  disconnect: Déconnecter Linear
+  connectHint: Connectez-vous à Linear et autorisez Pinpoint. Les tickets sont créés à votre nom.
+  connect: Connecter Linear
+  team: Équipe
+  pickTeam: Choisir une équipe
+  valuesHeading: Chaque nouveau ticket reçoit
+  valuesEmpty: Rien pour l'instant. Ajoutez un champ pour donner la même valeur à chaque ticket, par exemple une étiquette.
+  addField: Ajouter un champ
+  filtersHeading: La liste des tickets affiche
+  filtersEmpty: Tous les tickets de l'équipe. Ajoutez un filtre pour n'en afficher qu'une partie, par exemple un projet.
+  addFilter: Ajouter un filtre
+  rejectedTeam: son équipe
+  aProject: un projet
+  aPriority: une priorité
+  aLabel: une étiquette
+  replaceTitle: Remplacer vos paramètres par ce fichier ?
+  leftOut: "Absent de votre espace, donc écarté : $1. Choisissez un remplacement ci-dessous une fois l'import fait."
+  saveFailed: "Impossible d'enregistrer : $1"
+  replace: Remplacer
+  project: Projet
+  priority: Priorité
+  label: Étiquette
+  change: Modifier $1
+  editValue: Modifier la valeur
+  field: Champ
+  pickField: Choisir un champ
+  value: Valeur
+  pickValue: Choisir une valeur
+  saveValue: Enregistrer la valeur
+  exampleComment: Le prix est faux
+  examplePage: Paiement
+  issueTitle: Titre du ticket
+  example: 'Exemple : $1'
+  editTitle: Modifier le titre
+  titleHint: '[page title] est le nom de la page. [first line] est la première ligne de votre commentaire.'
+  saveTitle: Enregistrer le titre
+destination:
+  nameOrPick: Nommer, ou choisir un ticket
+  nameOrIssue: Un nom, ou un ticket
+  nameIt: Nommer « $1 »
+  issuesFailed: 'Impossible de lister les tickets : $1'
+  fieldsFailed: 'Impossible de lister les champs : $1'
+  settings: Les paramètres de cette revue
+  notAttached: Le parcours et les enregistrements ne sont pas joints au ticket parent.
+  attach: Les joindre
+  attachAgain: Les joindre à nouveau
+  unknownTeam: Équipe inconnue
+list:
+  groupSort: Grouper et trier
+  groupSortLong: Grouper et trier les commentaires
+  groupBy: Grouper par
+  sortBy: Trier par
+  page: Page
+  position: Position
+  order: Ordre
+  check: Cocher le commentaire $1
+  reorder: Déplacer le commentaire $1
+  open: 'Ouvrir le commentaire $1 : $2'
+  openComment: Ouvrir le commentaire
+  screenshot: Capture du commentaire $1
+  unconfirmed: 'Non confirmé : le ticket existe peut-être dans Linear.'
+sessions:
+  noMatch: Aucune revue ne correspond.
+  readFailed: 'Impossible de lire les revues enregistrées : $1'
+  search: Rechercher dans les revues
+  open: En cours
+  noneOpen: Aucune revue en cours.
+  ended: Terminées
+  endedAgo: Terminée $1
+  moreFor: Plus d'actions pour $1
+  thisSession: cette revue
+  openFailed: "Impossible d'ouvrir la revue : $1"
+  continue: Reprendre la revue
+comment:
+  sentAs: Envoyé · $1
+  show: Afficher sur la page
+  edit: Modifier
+  close: Fermer le commentaire $1
+  closeIt: Fermer le commentaire
+  split: En faire un ticket à part
+  openIssue: Ouvrir le ticket
+  sent: Envoyé
+capture:
+  needsAccess: Pinpoint a besoin d'accéder à ce site. Ouvrez un site web et autorisez-le quand Chrome le demande.
+  add: Ajouter un commentaire
+  startFailed: 'Impossible de lancer la sélection : $1'
+  boxFailed: Impossible d'ouvrir la zone de commentaire sur la page. Rechargez la page et réessayez.
+  shotFailed: La capture d'écran a échoué ($1). Vous pouvez quand même enregistrer le commentaire.
+  recordFailed: "Impossible d'enregistrer : $1"
+  recordingNotSaved: "L'enregistrement n'a pas pu être sauvegardé : $1"
+  changed: la revue a été terminée ou changée entre-temps
+  otherTab: un autre onglet était affiché
+  notVisible: l'élément n'est pas visible à l'écran
+menu:
+  issues: Gérer les tickets
+  account: Gérer le compte
+  export: Exporter les paramètres
+  import: Importer les paramètres
+  comment: Commenter avec Pinpoint
+  start: Démarrer une revue avec Pinpoint
+  record: Enregistrer cet onglet avec Pinpoint
+  issuesTitle: Tickets
+  accountTitle: Compte
+size:
+  mobile: Mobile
+  tablet: Tablette
+  desktop: Ordinateur
+field:
+  edit: Modifier le commentaire
+  saveComment: Enregistrer le commentaire
+  emoji: Émoji
+  mention: Mentionner quelqu'un
+  addImage: Ajouter une image
+  searchEmoji: Rechercher un émoji
+  loadingEmoji: Chargement des émojis…
+  noEmoji: Aucun émoji trouvé.
+  reply: Répondre
+  play: Lire l'enregistrement
+  playFull: Lire l'enregistrement en plein écran
+  sending: En cours d'envoi vers Linear
+  members: Membres de l'équipe
+images:
+  refused:
+    1: "Une image a été écartée : seulement PNG, JPEG, GIF ou WebP, jusqu'à 10 Mo chacune."
+    n: "$1 images ont été écartées : seulement PNG, JPEG, GIF ou WebP, jusqu'à 10 Mo chacune."
+  drop: Déposez l'image ici
+  previous: Images précédentes
+  next: Images suivantes
+  open: 'Image $1 sur $2 : ouvrir en plein écran'
+  remove: Retirer l'image
+  removeN: Retirer l'image $1
+  pasted: Images collées
+card:
+  comment: Commentaire
+  close: Fermer
+  readFailed: 'Impossible de lire le commentaire : $1'
+  sentAs: Envoyé sous
+access:
+  chromePage: Chrome ne laisse aucune extension fonctionner sur cette page. Ouvrez le site que vous relisez.
+  openWebsite: Ouvrez un site web (http ou https) pour le relire.
+  allowBefore: Autorisez
+  allowAfter: pour le relire dans cet onglet.
+  allow: Autoriser
+  sites: Sites autorisés
+  none: Aucun pour l'instant. Pinpoint demande la première fois sur chaque site.
+  remove: Retirer l'accès à $1
+composer:
+  tooLarge: 'Ces images sont trop lourdes ensemble : 25 Mo au maximum. Retirez-en une pour enregistrer.'
+  saveFailed: "Impossible d'enregistrer le commentaire : $1. Réessayez."
+  noAnswer: "Impossible d'enregistrer le commentaire : Pinpoint n'a pas répondu. Réessayez."
+  unreadable: Une image est illisible. Retirez-la pour enregistrer.
+  discardTitle: Abandonner ce commentaire ?
+  discardHint: Ce que vous avez écrit sera perdu.
+  keep: Continuer d'écrire
+  discard: Abandonner
+recording:
+  noAnswer: L'enregistreur n'a pas répondu.
+  openPage: Ouvrez d'abord la page à enregistrer.
+  tab: Enregistrer cet onglet
+  useMenu: faites un clic droit sur la page › Enregistrer cet onglet avec Pinpoint.
+export:
+  failed: "Impossible d'exporter : $1"
+  label:
+    1: Exporter 1 commentaire en CSV
+    n: Exporter $1 commentaires en CSV
+view:
+  lostError: 'Chrome a quitté la vue $1 : $2'
+  lost: Chrome a quitté la vue $1 ($2).
+busy:
+  here: Terminez d'abord le commentaire ou l'enregistrement sur la page.
+  elsewhere: Terminez d'abord le commentaire ou l'enregistrement dans votre autre fenêtre.
+badge:
+  idle: 'Pinpoint : relire ce site'
+  blocked: Pinpoint ne peut pas fonctionner sur cette page
+footer:
+  sendN: Envoyer $1
+  check: Vérifier
+  send: Envoyer
+  connect: Connectez Linear dans les Paramètres pour envoyer ces commentaires.
+  goesInto: Va dans $1 · $2
+pins:
+  comment: Commentaire $1
+  frame: Commentaire Pinpoint $1
+  composer: Commentaire Pinpoint
+picker:
+  pick: Cliquez sur l'élément qui doit changer, ou entourez-en plusieurs
+  record: Entourez ce qu'il faut enregistrer
+  area: Entourez ce qui doit changer
+  esc: Échap pour annuler
+media:
+  previous: Image précédente
+  next: Image suivante
+  openFull: '$1 : ouvrir en plein écran'

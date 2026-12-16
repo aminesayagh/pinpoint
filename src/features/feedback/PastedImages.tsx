@@ -1,4 +1,5 @@
 // Images pasted or dropped into a comment (MAS-79, UC-49, UC-105, UC-57): after the text, three at
+import { i18n } from '#i18n';
 import { For, Show } from '@/components/Show';
 // a time with ‹ ›; × removes one at once (nothing is uploaded before sending); a click opens the
 // full-screen viewer, which moves from one image to the next ("2 of 4").
@@ -15,9 +16,7 @@ const SHOWN = 3;
 export function acceptImages(files: File[]) {
   const ok = files.filter((f) => IMAGE_TYPES.includes(f.type) && f.size <= MAX_IMAGE_BYTES);
   const refused = files.length - ok.length;
-  const error = refused
-    ? `${refused === 1 ? 'One image was' : `${refused} images were`} left out: only PNG, JPEG, GIF or WebP, up to 10 MB each.`
-    : undefined;
+  const error = refused ? i18n.t('images.refused', refused) : undefined;
   return { ok, error };
 }
 
@@ -75,7 +74,7 @@ export function useImageInput() {
 export function DropArea() {
   return (
     <div className="flex h-16 items-center justify-center rounded-xl border-2 border-dashed border-accent bg-accent/5 text-sm text-accent">
-      Drop the image here
+      {i18n.t('images.drop')}
     </div>
   );
 }
@@ -115,14 +114,14 @@ export function PastedImages({
     <div className="flex items-center gap-1">
       <Show when={images.length > SHOWN} as="span" className="flex">
         <IconButton
-          label="Previous images"
+          label={i18n.t('images.previous')}
           isDisabled={start === 0}
           onPress={() => setFirst(start - 1)}
         >
           <ChevronLeft size={16} />
         </IconButton>
       </Show>
-      <ul className="flex gap-1.5" aria-label="Pasted images">
+      <ul className="flex gap-1.5" aria-label={i18n.t('images.pasted')}>
         {/* Each image comes and goes on its own (pasted, removed, the strip moved). */}
         <For
           each={images.slice(start, start + SHOWN)}
@@ -139,16 +138,16 @@ export function PastedImages({
                 <button
                   type="button"
                   className="size-12 cursor-zoom-in overflow-hidden rounded-lg border border-default bg-default/30"
-                  aria-label={`Image ${i + 1} of ${images.length}: open full screen`}
+                  aria-label={i18n.t('images.open', [i + 1, images.length])}
                   onClick={() => setOpen(i)}
                 >
                   <img src={url} alt="" className="size-full object-cover" />
                 </button>
                 {onRemove && (
-                  <Hint plain label="Remove image">
+                  <Hint plain label={i18n.t('images.remove')}>
                     <button
                       type="button"
-                      aria-label={`Remove image ${i + 1}`}
+                      aria-label={i18n.t('images.removeN', [i + 1])}
                       className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
                       onClick={() => onRemove(i)}
                     >
@@ -163,7 +162,7 @@ export function PastedImages({
       </ul>
       <Show when={images.length > SHOWN} as="span" className="flex">
         <IconButton
-          label="Next images"
+          label={i18n.t('images.next')}
           isDisabled={start + SHOWN >= images.length}
           onPress={() => setFirst(start + 1)}
         >

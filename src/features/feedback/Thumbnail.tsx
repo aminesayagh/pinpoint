@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Show } from '@/components/Show';
 import { MediaViewer } from '@/components/MediaViewer';
@@ -14,7 +15,7 @@ export function Thumbnail({ image, alt }: { image: Blob; alt: string }) {
       <button
         type="button"
         className="size-12 shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-default bg-default/30"
-        aria-label={`${alt}: open full screen`}
+        aria-label={i18n.t('media.openFull', [alt])}
         onClick={() => setOpen(true)}
       >
         <img src={url} alt={alt} className="size-full object-cover" />

@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { useTeamMembers } from '@/features/linear/useMentions';
 // A comment opened in place in the side panel's list (board: comment-item, MAS-255). Its page may
 // be gone by now: everything shows here, without it. The header (its pin's number, the picture,
@@ -44,7 +45,7 @@ export function CommentMenu({
   const confirm = useConfirmDelete();
   return (
     <Dropdown {...confirm.menu(id)}>
-      <IconButton label="More actions">
+      <IconButton label={i18n.t('common.more')}>
         <Ellipsis size={16} />
       </IconButton>
       <Dropdown.Popover placement="bottom end">
@@ -54,21 +55,23 @@ export function CommentMenu({
             if (k === 'show') return onShow && onShow();
             if (k === 'edit') return onEdit();
             confirm.press(id, () =>
-              deleteComment(id).catch((e: Error) => onError(`Could not delete: ${e.message}`)),
+              deleteComment(id).catch((e: Error) =>
+                onError(i18n.t('common.deleteFailed', [e.message])),
+              ),
             );
           }}
         >
           {onShow !== undefined ? (
-            <Dropdown.Item id="show" textValue="Show on the page">
-              <Label>Show on the page</Label>
+            <Dropdown.Item id="show" textValue={i18n.t('comment.show')}>
+              <Label>{i18n.t('comment.show')}</Label>
             </Dropdown.Item>
           ) : null}
-          <Dropdown.Item id="edit" textValue="Edit">
-            <Label>Edit</Label>
+          <Dropdown.Item id="edit" textValue={i18n.t('comment.edit')}>
+            <Label>{i18n.t('comment.edit')}</Label>
           </Dropdown.Item>
           <Dropdown.Item
             id="delete"
-            textValue="Delete"
+            textValue={i18n.t('common.delete')}
             variant="danger"
             shouldCloseOnSelect={false}
           >
@@ -83,7 +86,7 @@ export function CommentMenu({
 /** Its pin's number, or ✓ once sent: the left column of the row and of the open comment. */
 export function Lead({ comment: c }: { comment: CommentView }) {
   return c.status === 'sent' ? (
-    <Check size={16} aria-label="Sent" className="text-muted" />
+    <Check size={16} aria-label={i18n.t('comment.sent')} className="text-muted" />
   ) : (
     <span className="text-xs font-medium tabular-nums text-muted">#{c.sequence_number}</span>
   );
@@ -118,7 +121,7 @@ export function CommentItem({
   const run = (action: () => Promise<unknown>, then: () => void = () => setEditing(undefined)) =>
     action().then(
       () => (then(), setError(''), true),
-      (e: Error) => (setError(`Could not save: ${e.message}`), false),
+      (e: Error) => (setError(i18n.t('settings.saveFailed', [e.message])), false),
     );
 
   /** `tools`: shown always; `edits`: only while it is unsent. */
@@ -162,14 +165,16 @@ export function CommentItem({
         <button
           type="button"
           className="flex-none cursor-pointer rounded-full"
-          aria-label={`Close comment ${c.sequence_number}`}
+          aria-label={i18n.t('comment.close', [c.sequence_number])}
           onClick={onClose}
         >
           <Avatar name={user?.name} url={user?.avatar_url} size={24} />
         </button>
         <div className="min-w-0 flex-1">
           {who(
-            c.issue?.external_id ? `Sent · ${c.issue.external_id}` : ago(c.created_at),
+            c.issue?.external_id
+              ? i18n.t('comment.sentAs', [c.issue.external_id])
+              : ago(c.created_at),
             <CommentMenu
               id={c.id}
               onShow={onShow}
@@ -177,7 +182,7 @@ export function CommentItem({
               onError={setError}
             />,
             // The row's open icon, turned: it closes (a click on the picture closes it too).
-            <IconButton label="Close the comment" onPress={onClose}>
+            <IconButton label={i18n.t('comment.closeIt')} onPress={onClose}>
               <ChevronUp size={16} />
             </IconButton>,
           )}
@@ -224,7 +229,7 @@ export function CommentItem({
                           ago(a.created_at),
                           <>
                             <IconButton
-                              label="Make it its own issue"
+                              label={i18n.t('comment.split')}
                               onPress={() => run(() => splitAnswer(a.id))}
                             >
                               <Split size={16} />
@@ -247,7 +252,7 @@ export function CommentItem({
           )}
         </For>
         <Show when={c.status === 'unconfirmed'} as="p" className="text-xs text-muted">
-          Not confirmed: the issue may exist in Linear.
+          {i18n.t('list.unconfirmed')}
         </Show>
         <Show when={error} as="p" role="alert" className="text-xs text-danger">
           {error}
@@ -287,7 +292,7 @@ export function CommentItem({
               className="flex items-center gap-1.5 text-xs hover:underline"
             >
               <ExternalLink size={14} />
-              Open the issue
+              {i18n.t('comment.openIssue')}
             </a>
           )}
         </Show>

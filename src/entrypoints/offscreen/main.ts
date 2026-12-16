@@ -42,14 +42,20 @@ async function start(m: Extract<ToRecorder, { type: typeof MSG.recStart }>) {
       state = undefined;
       addSessionVideo(m.sessionId, new Blob(chunks, { type: 'video/webm' })).then(
         () => done(undefined),
-        (e: Error) => done(`The recording couldn't be saved: ${e.message}`),
+        // Chrome gives this document no i18n: the panel words the failure.
+        (e: Error) => done(e.message),
       );
     };
   });
   void saved.then((error) => {
     // Tells the panel, which may be showing a running recording (the tab was closed, or the
     // reviewer pressed Chrome's own "Stop sharing"), then closes this document.
-    const ended: FromRecorder = { type: MSG.recordingEnded, sessionId: m.sessionId, error };
+    const ended: FromRecorder = {
+      type: MSG.recordingEnded,
+      sessionId: m.sessionId,
+      error,
+      unsaved: !!error,
+    };
     void toExtension(ended)
       // Not if a new recording started meanwhile, in this same document.
       .finally(() => setTimeout(() => !recorder && window.close(), 500));

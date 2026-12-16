@@ -1,5 +1,6 @@
 // Where the review stands, for the popup (MAS-289 part 2) and the icon's badge (part 4): one
 // reading for both, so they never disagree. Pure, so it is unit tested.
+import { i18n } from '#i18n';
 import { SESSION_STATUS, type SessionView } from './db.ts';
 
 export type Counts = Map<string, { total: number; sent: number; firstPage?: string }>;
@@ -37,11 +38,15 @@ export function badgeText(state: ReviewState) {
 /**
  * Until it has a name, a session shows a suggestion: the page it was first commented on, or when
  * it started. It isn't saved: sending offers it as the name, to keep or change.
+ * `forLinear`: the name sending gives the parent issue, in English like all Linear content
+ * (MAS-302); the interface shows it in the reviewer's language.
  */
-export function suggestedName(s: SessionView, firstPage?: string) {
-  if (firstPage) return `${firstPage} review`;
+export function suggestedName(s: SessionView, firstPage?: string, forLinear = false) {
   const at = new Date(s.created_at);
-  return `Review of ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+  const lang = forLinear ? 'en' : undefined;
+  const date = at.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+  const time = at.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+  if (forLinear) return firstPage ? `${firstPage} review` : `Review of ${date}, ${time}`;
+  if (firstPage) return i18n.t('session.nameOfPage', [firstPage]);
+  return i18n.t('session.nameOfTime', [date, time]);
 }
-
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

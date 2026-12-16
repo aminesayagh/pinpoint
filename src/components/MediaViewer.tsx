@@ -1,6 +1,7 @@
 // The full-screen viewer for a comment's media (yet-another-react-lightbox): images one after the
 // other ("2 / 4", arrows, swipe), and a recorded box's video. One viewer for the comment field,
 // the comment card and the side panel's thumbnails.
+import { i18n } from '#i18n';
 import Lightbox, { type Slide } from 'yet-another-react-lightbox';
 import Counter from 'yet-another-react-lightbox/plugins/counter';
 import Video from 'yet-another-react-lightbox/plugins/video';
@@ -34,7 +35,11 @@ export function MediaViewer({
         controller={{ closeOnBackdropClick: true }}
         // One image: no arrows to nothing.
         render={many ? undefined : { buttonPrev: () => null, buttonNext: () => null }}
-        labels={{ Previous: 'Previous image', Next: 'Next image', Close: 'Close' }}
+        labels={{
+          Previous: i18n.t('media.previous'),
+          Next: i18n.t('media.next'),
+          Close: i18n.t('card.close'),
+        }}
         // On the page's root, not its body: in the card and comment box frames, the body is
         // shifted to keep the card in place behind the viewer, and would hold the viewer to it.
         portal={{ root: document.documentElement }}

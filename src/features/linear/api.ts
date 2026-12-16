@@ -1,5 +1,6 @@
 // Minimal Linear GraphQL client: an OAuth access token (oauth.ts) and fetch, no SDK.
 const ENDPOINT = 'https://api.linear.app/graphql';
+import { i18n } from '#i18n';
 import type { Member } from './mentions.ts';
 
 /**
@@ -9,7 +10,7 @@ import type { Member } from './mentions.ts';
  */
 export type LinearErrorKind = 'auth' | 'rejected' | 'network' | 'server';
 
-export const ENDED = 'Linear ended the connection. Connect again: your unsent comments are kept.';
+export const ENDED = i18n.t('linear.ended');
 
 export class LinearError extends Error {
   readonly kind: LinearErrorKind;
@@ -39,7 +40,7 @@ export async function gql<T>(
       signal: AbortSignal.timeout(30_000),
     });
   } catch (e) {
-    throw new LinearError(`Could not reach Linear: ${(e as Error).message}`, 'network');
+    throw new LinearError(i18n.t('linear.unreachable', [(e as Error).message]), 'network');
   }
   const body = (await res.json().catch(() => undefined)) as GqlBody<T> | undefined;
   const errors = body?.errors ?? [];
@@ -54,13 +55,13 @@ export async function gql<T>(
     throw new LinearError(ENDED, 'auth');
   }
   if (res.status >= 500)
-    throw new LinearError(`Linear had a server error (HTTP ${res.status}).`, 'server');
+    throw new LinearError(i18n.t('linear.serverError', [res.status]), 'server');
   if (errors.length) throw new LinearError(errors.map((e) => e.message).join('; '), 'rejected');
   // Accepted but unreadable: the change may have been made, so it is uncertain, never refused.
   if (res.ok && !body?.data)
-    throw new LinearError(`Linear's answer could not be read (HTTP ${res.status}).`, 'server');
+    throw new LinearError(i18n.t('linear.unreadable', [res.status]), 'server');
   if (!res.ok || !body?.data) {
-    throw new LinearError(`Unexpected answer from Linear (HTTP ${res.status}).`, 'rejected');
+    throw new LinearError(i18n.t('linear.unexpected', [res.status]), 'rejected');
   }
   return body.data;
 }

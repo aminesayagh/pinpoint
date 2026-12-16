@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Settings } from 'lucide-react';
 import { Button, ButtonGroup, Dropdown, Label } from '@heroui/react';
 
@@ -14,21 +15,21 @@ export function SettingsMenu({ onAction }: { onAction: (key: SettingsKey) => voi
       <Button variant="secondary">
         <ButtonGroup.Separator />
         <Settings size={16} />
-        Settings
+        {i18n.t('common.settings')}
       </Button>
       <Dropdown.Popover placement="top end">
         <Dropdown.Menu onAction={(k) => onAction(k as SettingsKey)}>
-          <Dropdown.Item id="issues" textValue="Manage issues">
-            <Label>Manage issues</Label>
+          <Dropdown.Item id="issues" textValue={i18n.t('menu.issues')}>
+            <Label>{i18n.t('menu.issues')}</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="account" textValue="Manage account">
-            <Label>Manage account</Label>
+          <Dropdown.Item id="account" textValue={i18n.t('menu.account')}>
+            <Label>{i18n.t('menu.account')}</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="export" textValue="Export settings">
-            <Label>Export settings</Label>
+          <Dropdown.Item id="export" textValue={i18n.t('menu.export')}>
+            <Label>{i18n.t('menu.export')}</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="import" textValue="Import settings">
-            <Label>Import settings</Label>
+          <Dropdown.Item id="import" textValue={i18n.t('menu.import')}>
+            <Label>{i18n.t('menu.import')}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>

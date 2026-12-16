@@ -2,6 +2,7 @@
 // comment box, save. Runs in the toolkit's frame on the reviewed tab, so it needs no side panel:
 // the frame has the extension's APIs and lives as long as the page. Everything here is about
 // its own tab only: the messages of other tabs' pages reach this frame too, and are ignored.
+import { i18n } from '#i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addComment as saveNewComment } from '@/lib/db';
 import { fromDataUrl } from '@/features/feedback/PastedImages';
@@ -112,7 +113,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         setTool(m);
         go('selecting');
       } catch (e) {
-        setError(`Could not start selecting: ${(e as Error).message}`);
+        setError(i18n.t('capture.startFailed', [(e as Error).message]));
       }
     },
     [toPage],
@@ -159,7 +160,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     async function save(text: string, images: Blob[]) {
       const c = context.current;
       const session = sessionRef.current;
-      if (!c || !session) throw new Error('the review was ended or changed meanwhile');
+      if (!c || !session) throw new Error(i18n.t('capture.changed'));
       const shot = await shotPromise.current;
       const { element, page_url, page_title, viewport_width, viewport_height } = c;
       await saveNewComment(
@@ -192,7 +193,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       // A recorded box keeps the size it was recorded at: no handles.
       const fixed = !!video.current;
       if ((await toPage({ type: MSG.compose, fixed }).catch(() => false)) !== true) {
-        setError('Could not open the comment box on the page. Reload the page and try again.');
+        setError(i18n.t('capture.boxFailed'));
         return idle();
       }
       context.current = ctx;
@@ -270,9 +271,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       void (async () => {
         const failed = (e: unknown) => {
           // A failed screenshot must not cost the comment.
-          setError(
-            `The screenshot failed (${(e as Error).message}). You can still save the comment.`,
-          );
+          setError(i18n.t('capture.shotFailed', [(e as Error).message]));
           return undefined;
         };
         // 1. The raw screenshot, while nothing of Pinpoint is on the page. A tab shown at another
@@ -291,7 +290,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
             void toPage({ type: MSG.recBox, rect: m.rect }).catch(() => {});
             go('recording');
           } catch (e) {
-            setError(`Could not record: ${(e as Error).message}`);
+            setError(i18n.t('capture.recordFailed', [(e as Error).message]));
             idle();
           }
           return;
@@ -307,7 +306,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     async function shootReviewedTab(tabId: number, windowId: number) {
       const shown = async () =>
         (await browser.tabs.query({ active: true, windowId }))[0]?.id === tabId;
-      const wrong = new Error('another tab was shown');
+      const wrong = new Error(i18n.t('capture.otherTab'));
       if (!(await shown())) throw wrong;
       const shot = await browser.tabs.captureVisibleTab(windowId, { format: 'png' });
       if (!(await shown())) throw wrong;
@@ -331,7 +330,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
             return compose(r.dataUrl, r.rect, r.context);
           },
           (e: Error) => {
-            setError(`The recording could not be saved: ${e.message}`);
+            setError(i18n.t('capture.recordingNotSaved', [e.message]));
             idle();
           },
         );

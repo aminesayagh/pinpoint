@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { useTeamMembers } from '@/features/linear/useMentions';
 // The comment card, opened from a pin on the reviewed page (MAS-202: UC-75 open, UC-81 time,
 // UC-32 edit, UC-33 delete; MAS-203: UC-15 answer, UC-76 make an answer its own issue), drawn as
@@ -62,7 +63,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   const run = (action: () => Promise<unknown>, then: () => void = () => go({ kind: 'view' })) =>
     action().then(
       () => (then(), true),
-      (e: Error) => (setError(`Could not save: ${e.message}`), false),
+      (e: Error) => (setError(i18n.t('settings.saveFailed', [e.message])), false),
     );
 
   useLayoutEffect(report);
@@ -103,13 +104,13 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
     // everything inside is a Keep, never stretched.
     <Resize
       role="dialog"
-      aria-label="Comment"
+      aria-label={i18n.t('card.comment')}
       className="flex flex-col gap-2.5 rounded-2xl border border-default bg-surface px-3.5 pt-2.5 pb-3.5 text-sm shadow-lg"
       style={{ marginBottom: menuOpen ? 96 : 0, borderRadius: 16 }}
     >
       <Keep className="flex items-center justify-between">
-        <h1 className="text-[15px] font-medium">Comment</h1>
-        <IconButton label="Close" onPress={() => toPage('close')}>
+        <h1 className="text-[15px] font-medium">{i18n.t('card.comment')}</h1>
+        <IconButton label={i18n.t('card.close')} onPress={() => toPage('close')}>
           <X size={16} />
         </IconButton>
       </Keep>
@@ -125,15 +126,15 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   if (!loaded) return null;
   if (comment.error)
     return card(
-      <p className="text-xs text-danger">Could not read the comment: {comment.error.message}</p>,
+      <p className="text-xs text-danger">{i18n.t('card.readFailed', [comment.error.message])}</p>,
     );
-  if (!c) return card(<p className="text-xs text-muted">This comment no longer exists.</p>);
+  if (!c) return card(<p className="text-xs text-muted">{i18n.t('errors.commentGone')}</p>);
   // Sent or waiting for a check: what is in Linear is no longer changed from here.
   const draft = c.status === 'draft';
 
   const menu = (of: string) => (
     <Dropdown {...confirm.menu(of, setMenuOpen)}>
-      <IconButton label="More actions">
+      <IconButton label={i18n.t('common.more')}>
         <Ellipsis size={16} />
       </IconButton>
       <Dropdown.Popover placement="bottom end" shouldFlip={false}>
@@ -149,12 +150,12 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             });
           }}
         >
-          <Dropdown.Item id="edit" textValue="Edit">
-            <Label>Edit</Label>
+          <Dropdown.Item id="edit" textValue={i18n.t('comment.edit')}>
+            <Label>{i18n.t('comment.edit')}</Label>
           </Dropdown.Item>
           <Dropdown.Item
             id="delete"
-            textValue="Delete"
+            textValue={i18n.t('common.delete')}
             variant="danger"
             shouldCloseOnSelect={false}
           >
@@ -196,7 +197,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
               <Show when={draft} as="span" className="ml-auto flex flex-none gap-0.5">
                 {answer && (
                   <IconButton
-                    label="Make it its own issue"
+                    label={i18n.t('comment.split')}
                     onPress={() => run(() => splitAnswer(x.id))}
                   >
                     <Split size={16} />
@@ -224,12 +225,12 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
         {(x) => entry(x, x !== c)}
       </For>
       <Show when={c.status === 'unconfirmed'} as="p" className="text-xs text-muted">
-        Not confirmed: the issue may exist in Linear.
+        {i18n.t('list.unconfirmed')}
       </Show>
       <Show when={c.issue?.url} as="p" className="text-xs text-muted">
         {(url) => (
           <>
-            Sent as{' '}
+            {i18n.t('card.sentAs')}{' '}
             <a href={url} target="_blank" rel="noreferrer" className="underline">
               {c.issue?.external_id}
             </a>
