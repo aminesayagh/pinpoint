@@ -15,7 +15,7 @@ import {
   Video,
 } from 'lucide-react';
 
-import { useFocusRing, useHover } from 'react-aria';
+import { useFocusRing } from 'react-aria';
 import { useResizeObserver } from '@react-aria/utils';
 import {
   Button,
@@ -220,12 +220,25 @@ export function Toolkit() {
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   })();
   // The pointer on the bar (React Aria's hover: mouse and pen only, not a tap's emulated hover).
-  // On the toolkit's frame, not only the bar: the frame grows for the tooltips' room, and Chrome
-  // then counts the pointer as leaving the bar; the room went, the frame shrank, the pointer was
-  // on the bar again, and so on, ending with no room and every tooltip cut. The frame holds its
-  // own room, so growing never counts as leaving it.
+  // The pointer anywhere in the toolkit's frame: the bar, its room, and the tooltip itself, which
+  // is drawn outside the bar's box (a portal). Watching the bar alone, the room went when the frame
+  // grew for it (Chrome counted that as leaving the bar), or when the pointer reached the tooltip,
+  // and the tooltip was cut. The frame's whole document holds all of it.
   const [onBar, setOnBar] = useState(false);
-  const { hoverProps: frameHover } = useHover({ onHoverChange: setOnBar });
+  useEffect(() => {
+    const page = document.documentElement;
+    const enter = () => setOnBar(true);
+    const leave = () => setOnBar(false);
+    // Each move counts too: a pointer already over the frame when it loads gets no `enter`.
+    page.addEventListener('pointerenter', enter);
+    page.addEventListener('pointermove', enter);
+    page.addEventListener('pointerleave', leave);
+    return () => {
+      page.removeEventListener('pointerenter', enter);
+      page.removeEventListener('pointermove', enter);
+      page.removeEventListener('pointerleave', leave);
+    };
+  }, []);
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
   // That room exists only while the pointer is on the bar or the keyboard in it (MAS-248).
@@ -346,13 +359,12 @@ export function Toolkit() {
       .catch(() => {});
   }, []);
   const keyOf = (command: string) => `Alt+Shift+${SHORTCUTS[command]!.key}`;
-  const withKey = (label: string, command: string) => {
+  /** The tool's keyboard shortcut, as its tooltip shows it after the name. */
+  const keysOf = (command: string) => {
     const set = shortcuts[command];
-    const keys =
-      set && set !== keyOf(command)
-        ? i18n.t('toolkit.keyOr', [keyOf(command), set])
-        : keyOf(command);
-    return `${label} · ${keys}`;
+    return set && set !== keyOf(command)
+      ? i18n.t('toolkit.keyOr', [keyOf(command), set])
+      : keyOf(command);
   };
   function startCapture(cursor: CaptureMode) {
     setListOpen(false);
@@ -616,7 +628,6 @@ export function Toolkit() {
           }
         }}
         {...focusWithinProps}
-        {...frameHover}
       >
         {layout.up && list}
         {layout.up && more}
@@ -695,7 +706,8 @@ export function Toolkit() {
                 {CAPTURE_TOOLS.map(([mode, command, label, Icon]) => (
                   <Tool
                     key={mode}
-                    label={withKey(label, command)}
+                    label={label}
+                    shortcut={keysOf(command)}
                     tip={tip}
                     isSelected={capture.step !== 'idle' && capture.tool === mode}
                     isDisabled={!tab}
@@ -882,6 +894,7 @@ const CHOSEN = 'rounded-lg!';
 function Tool({
   id,
   label,
+  shortcut,
   tip,
   wide,
   children,
@@ -889,6 +902,8 @@ function Tool({
 }: {
   id?: string;
   label: string;
+  /** Its keyboard shortcut, in its tooltip (and `aria-keyshortcuts` for screen readers). */
+  shortcut?: string;
   tip: Placement;
   wide?: boolean;
   children: ReactNode;
@@ -899,7 +914,7 @@ function Tool({
   onPress?: () => void;
 }) {
   return (
-    <Hint label={label} placement={tip} offset={TIP_OFFSET}>
+    <Hint label={label} shortcut={shortcut} placement={tip} offset={TIP_OFFSET}>
       <ToggleButton
         id={id}
         isIconOnly={!wide}
