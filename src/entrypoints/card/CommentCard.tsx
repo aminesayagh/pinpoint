@@ -27,7 +27,9 @@ import {
 } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
+import { useResizeObserver } from '@react-aria/utils';
 
+const BODY = { current: document.body };
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
 const onViewer = viewerFrame;
 // `card`: its own height, without a menu hanging out of it: the page places it by that.
@@ -73,16 +75,15 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
     );
 
   useLayoutEffect(report);
+  // Each change of the body's size (React Aria's observer).
+  useResizeObserver({ ref: BODY, onResize: report });
   useEffect(() => {
-    const resize = new ResizeObserver(report);
-    resize.observe(document.body);
     // The menu is drawn outside the card (a portal), so its arrival doesn't resize the body.
     // Floating parts (menus, the emoji picker) don't resize the body: measure when they come, and
     // again once their opening animation has ended.
     const stopFloating = watchFloating(report);
     window.addEventListener('focus', focusFirst);
     return () => {
-      resize.disconnect();
       stopFloating();
       window.removeEventListener('focus', focusFirst);
     };

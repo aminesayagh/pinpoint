@@ -20,6 +20,9 @@ importers:
       '@medv/finder':
         specifier: ^4.0.2
         version: 4.0.2
+      '@react-aria/utils':
+        specifier: ^3.34.1
+        version: 3.34.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@webext-core/messaging':
         specifier: ^4.0.2
         version: 4.0.2(@types/chrome@0.3.8)
