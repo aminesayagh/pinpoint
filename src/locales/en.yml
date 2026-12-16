@@ -89,7 +89,6 @@ toolkit:
   comments: The session's comments
   noComments: No comments yet.
   more: More tools
-  move: Move the toolkit
   recTime: Recording time
   recResume: Resume recording
   recPause: Pause recording

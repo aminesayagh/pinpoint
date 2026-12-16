@@ -1,33 +1,24 @@
 // The toolkit (MAS-232): a bar floating on the reviewed page while a session is in progress. Like
 // the comment box, it is an extension frame (entrypoints/toolkit), which reads the session itself;
-// this script only places the frame. At first it sits at the bottom center of the window; its grip
-// moves it, and it stays where it was dropped, inside the window, on every page.
+// this script only places the frame: at the bottom center of the window (no grip: the toolkit hides
+// while a comment is written, so it never needs moving out of the way).
 
 import { i18n } from '#i18n';
-import { toolkitPlace } from '@/lib/store';
 import { connectFrame } from './connectFrame';
 
-type Place = { dx: number; dy: number }; // from the window's bottom center to the bar's left edge
 type Size = { width: number; height: number; barTop: number; barHeight: number };
-type FromFrame =
-  | { size: Size }
-  | 'on'
-  | 'off'
-  | { drag: 'start' | 'end' | { dx: number; dy: number } }
-  | { top: boolean };
+type FromFrame = { size: Size } | 'on' | 'off' | { top: boolean };
+
+/** The bar's distance from the window's bottom. */
+const BOTTOM = 16;
 
 export function createToolkit() {
-  // Not placed yet (NaN): centered once its size is known, at the bottom.
-  let place: Place = { dx: NaN, dy: 16 };
   let size: Size | undefined;
   let on = false; // a session is in progress
   let hidden = false; // during a capture, out of the screenshot
-  let dragFrom: Place | undefined;
   let told = ''; // what the frame was last told: where its list opens, and the room it has
-  let shown = place;
   let removed = false; // taken off the page for good
   let atTop = false; // the page is taller than the tab: the bar stays at the window's top
-  let heldDy = 0; // the usual height, kept through a drag while the bar is held at the top
 
   const layer = document.createElement('pinpoint-toolkit');
   layer.setAttribute('popover', 'manual');
@@ -60,27 +51,21 @@ export function createToolkit() {
     () => (toFrame = connectFrame(frame, browser.runtime.getURL('/toolkit.html'), fromFrame)),
   );
 
-  /**
-   * The bar's left edge and bottom in the window, kept inside it. By its left edge, not its
-   * center: opening, the bar grows to the right of its opener, which stays under the pointer.
-   */
+  /** The bar at the window's bottom center, 16 px from its bottom. */
   function draw() {
     layer.style.display = on && !hidden && size ? '' : 'none';
     if (!size) return;
-    if (Number.isNaN(place.dx)) place = { ...place, dx: -size.width / 2 };
     const w = document.documentElement.clientWidth;
     const h = innerHeight;
-    const left = Math.min(Math.max(w / 2 + place.dx, 0), Math.max(w - size.width, 0));
+    const left = Math.max((w - size.width) / 2, 0);
     // A page taller than the tab (a tablet size on a laptop): its bottom is out of view, the bar
     // goes to the top of the window, which is always in view.
     const top = atTop
       ? 0
       : Math.min(
-          Math.max(h - place.dy - size.barTop - size.barHeight, 0),
+          Math.max(h - BOTTOM - size.barTop - size.barHeight, 0),
           Math.max(h - size.height, 0),
         );
-    // Where it is drawn: what is kept once dropped, so it never stays outside the window.
-    shown = { dx: left - w / 2, dy: h - top - size.barTop - size.barHeight };
     Object.assign(frame.style, {
       left: `${left}px`,
       top: `${top}px`,
@@ -90,11 +75,11 @@ export function createToolkit() {
     // Its list opens above the bar in the lower half of the window, below it in the upper half.
     // On a phone-size page the bar wraps: it may be as wide as the window.
     const up = top + size.barTop > h / 2;
-    // Where the bar is meant to be (dropped there, or at the top), not where the frame's clamp put
+    // Where the bar is meant to be (at the bottom, or at the top), not where the frame's clamp put
     // it: measured from the frame, the room would count the list itself and grow with it.
     const barY = atTop
       ? size.barTop
-      : Math.min(Math.max(h - place.dy - size.barHeight, 0), h - size.barHeight);
+      : Math.min(Math.max(h - BOTTOM - size.barHeight, 0), h - size.barHeight);
     const layout = {
       up,
       avail: w,
@@ -112,28 +97,10 @@ export function createToolkit() {
     if (m === 'on' || m === 'off') on = m === 'on';
     else if ('size' in m) size = m.size;
     else if ('top' in m) atTop = m.top;
-    else if (m.drag === 'start') {
-      dragFrom = shown; // where it is drawn, kept inside the window
-      heldDy = place.dy;
-    } else if (m.drag === 'end') {
-      dragFrom = undefined;
-      // Held at the top, only the sideways move is kept: its usual height stays for other sizes.
-      place = atTop ? { dx: shown.dx, dy: heldDy } : shown;
-      extension(() => toolkitPlace.setValue(place).catch(() => {}));
-    } else if (dragFrom) place = { dx: dragFrom.dx + m.drag.dx, dy: dragFrom.dy - m.drag.dy };
     if (m === 'on') told = ''; // tell the frame again
     draw();
   }
   window.addEventListener('resize', draw);
-  extension(() =>
-    toolkitPlace
-      .getValue()
-      .then((v) => {
-        if (v) place = v;
-        draw();
-      })
-      .catch(() => {}),
-  );
 
   // An open modal dialog makes everything outside it inert: the bar goes inside the topmost one,
   // and back out when it closes. Dialogs open and close all along the page's life.

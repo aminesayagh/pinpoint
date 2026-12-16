@@ -5,7 +5,6 @@ import {
   Circle,
   Ellipsis,
   Crop,
-  GripVertical,
   Laptop,
   MessageSquare,
   Pause,
@@ -16,7 +15,7 @@ import {
   Video,
 } from 'lucide-react';
 
-import { useFocusRing, useHover, useMove } from 'react-aria';
+import { useFocusRing, useHover } from 'react-aria';
 import { useResizeObserver } from '@react-aria/utils';
 import {
   Button,
@@ -115,11 +114,6 @@ const boxClass = tv({
  * the bar's edge (its 4 px padding and its border).
  */
 const TIP_OFFSET = 9;
-/** The grip at the bar's left: faded out at rest, its place kept so the tools never move. */
-const gripClass = tv({
-  base: 'flex pl-1 transition-opacity duration-200',
-  variants: { shown: { true: 'opacity-100', false: 'opacity-0' } },
-});
 /** The box recording's dot, in its black chip. */
 const recDotClass = tv({
   base: 'size-2 rounded-full bg-current',
@@ -195,7 +189,6 @@ export function Toolkit() {
     window.addEventListener('blur', left);
     return () => window.removeEventListener('blur', left);
   }, []);
-  const [dragging, setDragging] = useState(false);
   const [commandError, setError] = useState<string>(); // a size or panel that failed
   // The comment or recording is finished: why Done waited no longer holds.
   if (!marked && (commandError === BUSY_MESSAGE || commandError === BUSY_ELSEWHERE))
@@ -209,7 +202,7 @@ export function Toolkit() {
   // From the page: where the list opens, and how wide the bar may be.
   // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<Layout>({ up: true });
-  // The keyboard focus inside: the grip shows, and the tooltips get their room.
+  // The keyboard focus inside: the tooltips get their room.
   const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
   // MAS-239: a box being recorded on this tab (the side panel records it): the bar shows its
   // time, Pause and Save, and stays open.
@@ -229,9 +222,6 @@ export function Toolkit() {
   // The pointer on the bar (React Aria's hover: mouse and pen only, not a tap's emulated hover).
   const [onBar, setOnBar] = useState(false);
   const { hoverProps: barHover } = useHover({ onHoverChange: setOnBar });
-  // The grip: hidden at rest, its place kept; shown on hover, while it is used, and with the
-  // keyboard in the bar.
-  const gripShown = onBar || dragging || !!rec || focused;
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
   // That room exists only while the pointer is on the bar or the keyboard in it (MAS-248).
@@ -415,44 +405,6 @@ export function Toolkit() {
   }
   const screen = (s?: Screen) => void show({ screen: s ?? 'laptop' });
 
-  // The grip. The pointer: total distance from where the drag started, in screen pixels, since
-  // the frame moves with the bar (frame coordinates, as React Aria's useMove measures them, would
-  // shift under the pointer). Pointer capture keeps the events coming past the frame's edge.
-  const drag = useRef<{ id: number; x: number; y: number }>(undefined);
-  const pointer = {
-    onPointerDown(e: React.PointerEvent) {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { id: e.pointerId, x: e.screenX, y: e.screenY };
-      setDragging(true);
-      toPage({ drag: 'start' });
-    },
-    onPointerMove(e: React.PointerEvent) {
-      const d = drag.current;
-      if (d?.id === e.pointerId) toPage({ drag: { dx: e.screenX - d.x, dy: e.screenY - d.y } });
-    },
-    // Up, cancelled or capture lost: ended once.
-    onLostPointerCapture() {
-      if (!drag.current) return;
-      drag.current = undefined;
-      setDragging(false);
-      toPage({ drag: 'end' });
-    },
-  };
-  // The arrow keys, once the grip has the focus: React Aria's useMove (Shift for bigger steps).
-  const keys = useRef({ x: 0, y: 0 });
-  const { moveProps } = useMove({
-    onMoveStart() {
-      keys.current = { x: 0, y: 0 };
-      toPage({ drag: 'start' });
-    },
-    onMove(e) {
-      const step = e.shiftKey ? 50 : 10;
-      keys.current = { x: keys.current.x + e.deltaX * step, y: keys.current.y + e.deltaY * step };
-      toPage({ drag: { dx: keys.current.x, dy: keys.current.y } });
-    },
-    onMoveEnd: () => toPage({ drag: 'end' }),
-  });
-
   // The session's comments by the toolkit size they were made at (none chosen: laptop), in the
   // order sizes first appear. Not the window's width: the counts match the size buttons (MAS-259).
   const toolkitSize = (c: (typeof comments)[number]) => c.metadata.screen ?? 'laptop';
@@ -481,7 +433,7 @@ export function Toolkit() {
   };
 
   // A narrow page (a phone size): past 80% of its width, the sizes go into "…" first, then the
-  // comments (MAS-289); "…" then moves to the right end, the grip, the tools and the session group
+  // comments (MAS-289); "…" then holds them at the right end; the tools and the session group
   // stay. Their widths are
   // measured with all of them shown, so moving them doesn't change the measure.
   const [hide, setHide] = useState(0);
@@ -492,7 +444,7 @@ export function Toolkit() {
   // What the last measure was taken with: when it changes, everything is shown and measured again.
   const measuredFor = useRef('');
   // The count per size, not only the total: each sets its button's width.
-  // The grip and the recording's time come and go too, and take room.
+  // The recording's time comes and goes too, and takes room.
   const measureKey = `${perScreen('laptop')}:${perScreen('tablet')}:${perScreen('phone')}:${view.screen}:${layout.avail}:${!!sessionRec}`;
   useLayoutEffect(() => {
     if (rec || !bar.current) return;
@@ -677,24 +629,6 @@ export function Toolkit() {
           style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
           <div {...barHover} className="flex items-center">
-            {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. Outside
-                  the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
-                  they move the bar. Its leaving steps out of the row at once (pop), so the bar shrinks
-                  while it fades. */}
-            {/* Its place kept at rest (the board): showing it moves nothing in the bar. */}
-            <span className={gripClass({ shown: gripShown })}>
-              <Hint label={i18n.t('toolkit.move')} plain placement={tip} offset={TIP_OFFSET}>
-                <button
-                  type="button"
-                  aria-label={i18n.t('toolkit.move')}
-                  className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
-                  {...pointer}
-                  onKeyDown={moveProps.onKeyDown}
-                >
-                  <GripVertical size={16} />
-                </button>
-              </Hint>
-            </span>
             {/* Every button 32 px high: HeroUI makes small buttons 36 px in a narrow window, and the
                 toolkit's frame is one; the bar keeps 40 px. */}
             <Toolbar

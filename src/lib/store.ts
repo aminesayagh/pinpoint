@@ -143,10 +143,6 @@ export const removedSites = storage.defineItem<string[]>('local:removed_sites', 
 export const pendingStart = storage.defineItem<{ at: number; tabId: number; url: string }>(
   'session:pinpoint_pending_start',
 );
-/** The toolkit's place on the page: from the window's bottom center to the bar's left edge. */
-export const toolkitPlace = storage.defineItem<{ dx: number; dy: number }>(
-  'local:pinpoint_toolkit_left',
-);
 
 /** A storage item's value in a component, kept up to date. Undefined until read. */
 export function useStored<T>(item?: WxtStorageItem<T, Record<string, unknown>>) {
