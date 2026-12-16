@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 // The screenshot of a comment shows the selected element only (MAS-70 decision).
 
 /** Element box in the viewport, CSS pixels, at capture time. */
@@ -32,7 +33,7 @@ export function cropBox(
 export async function cropScreenshot(image: Blob, rect: ViewportRect, viewportWidth: number) {
   const bitmap = await createImageBitmap(image);
   const box = cropBox(rect, viewportWidth, bitmap.width, bitmap.height);
-  if (!box) throw new Error('the element is not visible on screen');
+  if (!box) throw new Error(i18n.t('capture.notVisible'));
   const canvas = new OffscreenCanvas(box.width, box.height);
   canvas
     .getContext('2d')!

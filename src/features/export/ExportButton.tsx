@@ -1,10 +1,10 @@
+import { i18n } from '#i18n';
 import { FileDown } from 'lucide-react';
 import { Button } from '@heroui/react';
 import { useState } from 'react';
 import { Hint } from '@/components/IconButton';
 import { listCommentMedia, type CommentView, type SessionView } from '@/lib/db';
 import { download } from '@/lib/download';
-import { plural } from '@/lib/reviewState';
 import { destinationNames } from '@/features/linear/destinationNames';
 import { useConfiguration } from '@/features/linear/useConfiguration';
 import { exportComments } from './exportComments';
@@ -34,7 +34,7 @@ export function ExportButton({
 }) {
   const [busy, setBusy] = useState(false);
   const template = useConfiguration(session.configuration_id)?.titleTemplate;
-  const label = `Export ${plural(comments.length, 'comment')} as CSV`;
+  const label = i18n.t('export.label', comments.length);
   async function run() {
     setBusy(true);
     onError(undefined);
@@ -43,7 +43,7 @@ export function ExportButton({
       const zip = await exportComments(session, comments, names, listCommentMedia, template);
       download(new Blob([zip], { type: 'application/zip' }), fileName(session));
     } catch (e) {
-      onError(`Could not export: ${(e as Error).message}`);
+      onError(i18n.t('export.failed', [(e as Error).message]));
     } finally {
       setBusy(false);
     }

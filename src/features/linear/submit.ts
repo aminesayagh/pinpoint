@@ -1,6 +1,7 @@
 // Comments → Linear issues (MAS-67). One issue per comment, created one after the other.
 // The local issue's id is also Linear's issue id: Linear refuses a second issue with the same id,
 // so a retry after an unclear outcome can never create a twin.
+import { i18n } from '#i18n';
 import {
   confirmIssue,
   deleteCommentMedia,
@@ -79,7 +80,7 @@ export async function uploadFile(
   );
   const upload = d.fileUpload.uploadFile;
   if (!d.fileUpload.success || !upload)
-    throw new LinearError('Linear refused the upload.', 'rejected');
+    throw new LinearError(i18n.t('send.uploadRefused'), 'rejected');
   const headers = new Headers({
     'Content-Type': file.type || 'image/png',
     'Cache-Control': 'public, max-age=31536000',
@@ -89,9 +90,9 @@ export async function uploadFile(
   try {
     res = await fetchImpl(upload.uploadUrl, { method: 'PUT', headers, body: file });
   } catch (e) {
-    throw new LinearError(`Could not upload the file: ${(e as Error).message}`, 'network');
+    throw new LinearError(i18n.t('send.uploadFailed', [(e as Error).message]), 'network');
   }
-  if (!res.ok) throw new LinearError(`Upload failed (HTTP ${res.status}).`, 'rejected');
+  if (!res.ok) throw new LinearError(i18n.t('send.uploadHttp', [res.status]), 'rejected');
   return upload.assetUrl;
 }
 
@@ -179,7 +180,7 @@ export async function createIssue(
     fetchImpl,
   );
   if (!d.issueCreate.success || !d.issueCreate.issue) {
-    throw new LinearError('Linear did not create the issue.', 'rejected');
+    throw new LinearError(i18n.t('send.notCreated'), 'rejected');
   }
   return d.issueCreate.issue;
 }
@@ -206,7 +207,7 @@ export async function ensureParent(
   fetchImpl: typeof fetch = fetch,
 ) {
   const p = session.parent;
-  if (!p) throw new Error('Name this review before sending.');
+  if (!p) throw new Error(i18n.t('send.nameFirst'));
   if (p.external_id) return p.id;
   let created: CreatedIssue;
   try {
@@ -267,13 +268,13 @@ export async function finishSession(
     return true;
   }
   await sendTrail(token, s, parentId).catch((e: Error) => {
-    throw new Error(`The interaction trail couldn't be attached: ${e.message}`);
+    throw new Error(i18n.t('send.trailNotAttached', [e.message]));
   });
   await sendConsole(token, s, parentId).catch((e: Error) => {
-    throw new Error(`The console log couldn't be attached: ${e.message}`);
+    throw new Error(i18n.t('send.logNotAttached', [e.message]));
   });
   await sendVideos(token, s, parentId).catch((e: Error) => {
-    throw new Error(`The recording couldn't be attached: ${e.message}`);
+    throw new Error(i18n.t('send.recordingNotAttached', [e.message]));
   });
   return true;
 }
@@ -322,7 +323,7 @@ async function attach(token: string, input: Record<string, unknown>, fetchImpl: 
     { input },
     fetchImpl,
   );
-  if (!d.attachmentCreate?.success) throw new Error('Linear did not attach the file');
+  if (!d.attachmentCreate?.success) throw new Error(i18n.t('send.notAttached'));
 }
 
 /** UC-51: the session's tab recordings go to its parent issue, then are forgotten here. */
@@ -465,7 +466,7 @@ export async function sendBatch(
     // background thought this send was gone): nothing is asked, it is a draft already.
     if (!(await requestedIssue(issue.id))) {
       result.failed++;
-      result.error = 'The send was interrupted. Send it again.';
+      result.error = i18n.t('send.interrupted');
       continue;
     }
     let created: CreatedIssue;

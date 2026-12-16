@@ -1,5 +1,6 @@
 // The session's destination on the board, in its footer: its name or parent issue (UC-06,
 // UC-68), and its own settings (UC-124).
+import { i18n } from '#i18n';
 import { SlidersHorizontal } from 'lucide-react';
 import { Hint } from '@/components/IconButton';
 import { Show } from '@/components/Show';
@@ -50,7 +51,7 @@ export function NameField({
   const save = (action: Promise<unknown>) =>
     void action.then(
       () => onError(undefined),
-      (e: Error) => onError(`Could not save: ${e.message}`),
+      (e: Error) => onError(i18n.t('settings.saveFailed', [e.message])),
     );
   const name = () => changed && save(renameSession(session.id, typed));
 
@@ -63,7 +64,7 @@ export function NameField({
       }}
     >
       <ComboBox
-        aria-label="Name, or pick an issue"
+        aria-label={i18n.t('destination.nameOrPick')}
         className="w-full"
         allowsCustomValue
         menuTrigger="input"
@@ -87,7 +88,7 @@ export function NameField({
       >
         <ComboBox.InputGroup>
           <Input
-            placeholder="Name, or an issue"
+            placeholder={i18n.t('destination.nameOrIssue')}
             // All selected: typing replaces the name, and the issues match what is typed.
             onFocus={(e) => e.currentTarget.select()}
             onBlur={() => !changed && setText(current)}
@@ -97,7 +98,9 @@ export function NameField({
         <ComboBox.Popover className="max-h-64 w-(--trigger-width) max-w-(--trigger-width)">
           <ListBox className="max-h-64 overflow-y-auto">
             {[
-              ...(changed ? [{ id: NAME_OPTION, label: `Name it “${typed}”`, text: typed }] : []),
+              ...(changed
+                ? [{ id: NAME_OPTION, label: i18n.t('destination.nameIt', [typed]), text: typed }]
+                : []),
               ...(issues ?? []).map((i) => ({
                 id: i.id,
                 label: `${i.identifier} · ${i.title}`,
@@ -143,7 +146,7 @@ function useBoardIssues(
       .then((t) => getIssues(t, filter))
       .then(
         (list) => live && setListed({ key: filterKey, issues: list }),
-        (e: Error) => live && onError(`Could not list the issues: ${e.message}`),
+        (e: Error) => live && onError(i18n.t('destination.issuesFailed', [e.message])),
       );
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the filter is in filterKey
@@ -177,7 +180,7 @@ export function SendSettings({
       .then((t) => getTeamOptions(t, teamId))
       .then(
         (o) => live && setOptions(o),
-        (e: Error) => live && onError(`Could not list the fields: ${e.message}`),
+        (e: Error) => live && onError(i18n.t('destination.fieldsFailed', [e.message])),
       );
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onError changes each render
@@ -189,8 +192,12 @@ export function SendSettings({
   return (
     <Popover onOpenChange={(open) => open && setOpened((n) => n + 1)}>
       {/* No size or variant here: the ButtonGroup around it sets them. */}
-      <Hint label="This session's settings">
-        <Button isIconOnly aria-label="This session's settings" isDisabled={!connected || !teamId}>
+      <Hint label={i18n.t('destination.settings')}>
+        <Button
+          isIconOnly
+          aria-label={i18n.t('destination.settings')}
+          isDisabled={!connected || !teamId}
+        >
           <SlidersHorizontal size={16} />
         </Button>
       </Hint>
@@ -199,7 +206,7 @@ export function SendSettings({
           <Show when={options} fallback={<Spinner size="sm" />}>
             {(options) => (
               <FieldValues
-                add="Add field"
+                add={i18n.t('settings.addField')}
                 values={values}
                 options={options}
                 onChange={(update) =>
@@ -258,16 +265,14 @@ export function AttachTrail({
   };
   return (
     <Show when={waiting && state !== 'done'} className="flex flex-col gap-1">
-      <p className="text-muted">
-        {error ?? "The trail and recordings aren't attached to the parent issue."}
-      </p>
+      <p className="text-muted">{error ?? i18n.t('destination.notAttached')}</p>
       <Button
         className="w-full"
         variant="secondary"
         isDisabled={!connected || state === 'busy'}
         onPress={retry}
       >
-        {error ? 'Attach them again' : 'Attach them'}
+        {error ? i18n.t('destination.attachAgain') : i18n.t('destination.attach')}
       </Button>
     </Show>
   );

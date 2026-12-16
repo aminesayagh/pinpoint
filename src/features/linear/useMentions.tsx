@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Avatar } from '@/components/Avatar';
 import { tv } from '@heroui/react';
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
@@ -147,7 +148,7 @@ export function useMentions(
       <ul
         id={id}
         role="listbox"
-        aria-label="Team members"
+        aria-label={i18n.t('field.members')}
         className="flex flex-col gap-0.5 rounded-xl border border-default bg-surface p-1 text-sm shadow-lg"
       >
         {found.map((m, i) => (

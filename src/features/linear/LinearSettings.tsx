@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { download } from '@/lib/download';
 import { LogOut, Ellipsis } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -87,7 +88,7 @@ export function LinearSettings({
                   <IssuesTab config={config} teams={teams} />
                 </Match>
                 <Match when={!error}>
-                  <p className="text-sm">Connecting to Linear…</p>
+                  <p className="text-sm">{i18n.t('settings.connecting')}</p>
                 </Match>
               </Switch>
             </>
@@ -95,11 +96,11 @@ export function LinearSettings({
           account: () => (
             <>
               <section className="flex items-center justify-between gap-2">
-                <Switch as="p" className="text-sm" fallback="Connecting to Linear…">
+                <Switch as="p" className="text-sm" fallback={i18n.t('settings.connecting')}>
                   <Match when={viewer}>
                     {(v) => (
                       <>
-                        Connected to Linear as <strong>{v.name}</strong>.
+                        {i18n.t('settings.connectedAs')} <strong>{v.name}</strong>.
                       </>
                     )}
                   </Match>
@@ -107,7 +108,10 @@ export function LinearSettings({
                     {(e) => <span className="text-danger">{e.message}</span>}
                   </Match>
                 </Switch>
-                <IconButton label="Disconnect Linear" onPress={() => void disconnectLinear()}>
+                <IconButton
+                  label={i18n.t('settings.disconnect')}
+                  onPress={() => void disconnectLinear()}
+                >
                   <LogOut size={16} />
                 </IconButton>
               </section>
@@ -142,14 +146,12 @@ function ConnectForm({ error }: { error?: LinearError }) {
 
   return (
     <section className="flex flex-col items-start gap-3">
-      <p className="text-sm">
-        Sign in to Linear and approve Pinpoint. The issues are created under your name.
-      </p>
+      <p className="text-sm">{i18n.t('settings.connectHint')}</p>
       <Show when={message} as="p" role="alert" className="text-sm text-danger">
         {message}
       </Show>
       <Button isPending={busy} onPress={() => void connect()}>
-        Connect Linear
+        {i18n.t('settings.connect')}
       </Button>
     </section>
   );
@@ -200,8 +202,8 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
   return (
     <>
       <SearchSelect
-        label="Team"
-        placeholder="Pick a team"
+        label={i18n.t('settings.team')}
+        placeholder={i18n.t('settings.pickTeam')}
         items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
         selected={teamId}
         onChange={(id) =>
@@ -220,16 +222,16 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
         {(options) => (
           <>
             <FieldValues
-              heading="Every new issue gets"
-              empty="Nothing yet. Add a field to give every issue the same value, such as a label."
-              add="Add field"
+              heading={i18n.t('settings.valuesHeading')}
+              empty={i18n.t('settings.valuesEmpty')}
+              add={i18n.t('settings.addField')}
               {...list(SETTING.issue_value)}
               options={options}
             />
             <FieldValues
-              heading="Issues list shows"
-              empty="All the issues of the team. Add a filter to show only some, such as a project."
-              add="Add filter"
+              heading={i18n.t('settings.filtersHeading')}
+              empty={i18n.t('settings.filtersEmpty')}
+              add={i18n.t('settings.addFilter')}
               {...list(SETTING.issue_filter)}
               options={options}
             />
@@ -282,14 +284,14 @@ function ConfigurationFile({
       const rejected: string[] = [];
       let keep = settings;
       if (team && !teams.some((t) => t.id === team)) {
-        rejected.push('its team');
+        rejected.push(i18n.t('settings.rejectedTeam'));
         // Projects and labels belong to that team: they go with it.
         keep = settings.filter((s) => s.type === SETTING.title_template);
       } else if (!team) {
         // No team to check them against: projects and labels are left out.
         keep = settings.filter((s) => {
           if (s.field !== 'project' && s.field !== 'label') return true;
-          rejected.push(`a ${FIELD_NAMES[s.field].toLowerCase()}`);
+          rejected.push(REJECTED_NAMES[s.field]);
           return false;
         });
       } else {
@@ -298,7 +300,7 @@ function ConfigurationFile({
           if (s.type === SETTING.title_template || s.field === 'team') return true;
           // Unknown in a partial list: kept, it may be past Linear's first page.
           if (!o.complete || isKnown({ field: s.field!, value: String(s.value) }, o)) return true;
-          rejected.push(`a ${FIELD_NAMES[s.field as Field].toLowerCase()}`);
+          rejected.push(REJECTED_NAMES[s.field as Field]);
           return false;
         });
       }
@@ -332,26 +334,25 @@ function ConfigurationFile({
             className="gap-2 rounded-lg p-3 text-sm"
           >
             <p id="import-title" className="font-semibold">
-              Replace your settings with this file?
+              {i18n.t('settings.replaceTitle')}
             </p>
             <Show when={incoming.rejected.length > 0} as="p" className="text-warning">
-              Not on your board, so left out: {incoming.rejected.join(', ')}. Pick a replacement
-              below once it is imported.
+              {i18n.t('settings.leftOut', [incoming.rejected.join(', ')])}
             </Show>
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" onPress={() => setIncoming(undefined)}>
-                Cancel
+                {i18n.t('common.cancel')}
               </Button>
               <Button
                 size="sm"
                 onPress={() =>
                   void updateConfigurationSettings(config.id, () => incoming.settings).then(
                     () => setIncoming(undefined),
-                    (e: Error) => setError(`Could not save: ${e.message}`),
+                    (e: Error) => setError(i18n.t('settings.saveFailed', [e.message])),
                   )
                 }
               >
-                Replace
+                {i18n.t('settings.replace')}
               </Button>
             </div>
           </Card>
@@ -363,9 +364,15 @@ function ConfigurationFile({
 
 type Field = 'project' | 'priority' | 'label';
 const FIELD_NAMES: Record<Field, string> = {
-  project: 'Project',
-  priority: 'Priority',
-  label: 'Label',
+  project: i18n.t('settings.project'),
+  priority: i18n.t('settings.priority'),
+  label: i18n.t('settings.label'),
+};
+/** How a value left out of an imported file is named: "Not on your board, so left out: a label". */
+const REJECTED_NAMES: Record<Field, string> = {
+  project: i18n.t('settings.aProject'),
+  priority: i18n.t('settings.aPriority'),
+  label: i18n.t('settings.aLabel'),
 };
 /** One setting: a field of the board and a value id (configuration_settings on the board). */
 export interface Value {
@@ -430,7 +437,7 @@ export function FieldValues({
   const change = (update: (prev: Value[]) => Value[]) =>
     onChange(update).then(
       () => (setForm(undefined), setError(undefined)),
-      (e: Error) => setError(`Could not save: ${e.message}`),
+      (e: Error) => setError(i18n.t('settings.saveFailed', [e.message])),
     );
 
   function save() {
@@ -452,7 +459,7 @@ export function FieldValues({
               {FIELD_NAMES[r.field as Field]} · {r.item!.name}
             </span>
             <Dropdown>
-              <IconButton label={`Change ${r.item!.name}`}>
+              <IconButton label={i18n.t('settings.change', [r.item!.name])}>
                 <Ellipsis size={16} />
               </IconButton>
               <Dropdown.Popover>
@@ -463,11 +470,11 @@ export function FieldValues({
                       : void change((prev) => prev.filter((v) => !same(v, r)))
                   }
                 >
-                  <Dropdown.Item id="edit" textValue="Edit value">
-                    <Label>Edit value</Label>
+                  <Dropdown.Item id="edit" textValue={i18n.t('settings.editValue')}>
+                    <Label>{i18n.t('settings.editValue')}</Label>
                   </Dropdown.Item>
-                  <Dropdown.Item id="remove" textValue="Remove" variant="danger">
-                    <Label>Remove</Label>
+                  <Dropdown.Item id="remove" textValue={i18n.t('common.remove')} variant="danger">
+                    <Label>{i18n.t('common.remove')}</Label>
                   </Dropdown.Item>
                 </Dropdown.Menu>
               </Dropdown.Popover>
@@ -492,8 +499,8 @@ export function FieldValues({
               <p className="text-sm">{FIELD_NAMES[form.editing.field as Field]}</p>
             ) : (
               <SearchSelect
-                label="Field"
-                placeholder="Pick a field"
+                label={i18n.t('settings.field')}
+                placeholder={i18n.t('settings.pickField')}
                 items={addable.map((f) => ({ id: f, name: FIELD_NAMES[f] }))}
                 selected={form.field}
                 onChange={(id) => setForm({ field: id as Field })}
@@ -503,8 +510,8 @@ export function FieldValues({
               {(field) => (
                 <SearchSelect
                   key={field}
-                  label="Value"
-                  placeholder="Pick a value"
+                  label={i18n.t('settings.value')}
+                  placeholder={i18n.t('settings.pickValue')}
                   items={choices(field, form.editing?.value)}
                   selected={form.value}
                   onChange={(id) => setForm({ ...form, value: id })}
@@ -513,10 +520,10 @@ export function FieldValues({
             </Show>
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="secondary" onPress={() => setForm(undefined)}>
-                Cancel
+                {i18n.t('common.cancel')}
               </Button>
               <Button size="sm" isDisabled={!form.value} onPress={save}>
-                {form.editing ? 'Save value' : add}
+                {form.editing ? i18n.t('settings.saveValue') : add}
               </Button>
             </div>
           </Card>
@@ -535,7 +542,11 @@ function TitleTemplate({
   template?: string;
 }) {
   const [draft, setDraft] = useState<string>();
-  const example = generatedTitle('Price is wrong', 'Checkout', template);
+  const example = generatedTitle(
+    i18n.t('settings.exampleComment'),
+    i18n.t('settings.examplePage'),
+    template,
+  );
 
   // Read, or being edited: one fades into the other.
   return (
@@ -544,11 +555,11 @@ function TitleTemplate({
       views={{
         read: () => (
           <section className="flex flex-col items-start gap-1 text-sm">
-            <h2 className="font-semibold">Issue title</h2>
+            <h2 className="font-semibold">{i18n.t('settings.issueTitle')}</h2>
             <p>{template}</p>
-            <p className="text-muted">Example: {example}</p>
+            <p className="text-muted">{i18n.t('settings.example', [example])}</p>
             <Button size="sm" variant="secondary" onPress={() => setDraft(template)}>
-              Edit title
+              {i18n.t('settings.editTitle')}
             </Button>
           </section>
         ),
@@ -568,19 +579,16 @@ function TitleTemplate({
             }}
           >
             <TextField value={draft ?? ''} onChange={setDraft} autoFocus>
-              <Label>Issue title</Label>
+              <Label>{i18n.t('settings.issueTitle')}</Label>
               <Input />
-              <Description>
-                [page title] is the page&apos;s name. [first line] is the first line of your
-                comment.
-              </Description>
+              <Description>{i18n.t('settings.titleHint')}</Description>
             </TextField>
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="secondary" onPress={() => setDraft(undefined)}>
-                Cancel
+                {i18n.t('common.cancel')}
               </Button>
               <Button size="sm" type="submit">
-                Save title
+                {i18n.t('settings.saveTitle')}
               </Button>
             </div>
           </form>

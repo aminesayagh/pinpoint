@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { allowedSites } from '@/lib/store';
 import { CircleX } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
@@ -68,20 +69,19 @@ export function SiteAccess({ children }: { children: (allowed: boolean) => React
               about it again (removing it is in Settings › Manage account). */}
           <Switch>
             <Match when={blockedByChrome(tab?.url)}>
-              <p className="text-sm text-muted">
-                Chrome doesn't let extensions work on this page. Open the site you're reviewing.
-              </p>
+              <p className="text-sm text-muted">{i18n.t('access.chromePage')}</p>
             </Match>
             <Match when={!site}>
-              <p className="text-sm text-muted">Open a website (http or https) to review it.</p>
+              <p className="text-sm text-muted">{i18n.t('access.openWebsite')}</p>
             </Match>
             <Match when={allowed === false}>
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm">
-                  Allow <strong>{host}</strong> to review it in this tab.
+                  {i18n.t('access.allowBefore')} <strong>{host}</strong>{' '}
+                  {i18n.t('access.allowAfter')}
                 </p>
                 <Button size="sm" onPress={() => void allow()}>
-                  Allow
+                  {i18n.t('access.allow')}
                 </Button>
               </div>
             </Match>
@@ -112,12 +112,10 @@ export function AllowedSites() {
   if (!sites) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold">Allowed sites</h2>
+      <h2 className="text-sm font-semibold">{i18n.t('access.sites')}</h2>
       <Show
         when={sites.length > 0}
-        fallback={
-          <p className="text-sm text-muted">None yet. Pinpoint asks on a site the first time.</p>
-        }
+        fallback={<p className="text-sm text-muted">{i18n.t('access.none')}</p>}
       >
         <ul className="flex flex-col gap-1">
           {sites.map((site) => {
@@ -126,7 +124,7 @@ export function AllowedSites() {
               <li key={site} className="flex items-center justify-between gap-2 text-sm">
                 {host}
                 <IconButton
-                  label={`Remove access to ${host}`}
+                  label={i18n.t('access.remove', [host])}
                   onPress={() => void removeSiteAccess(site)}
                 >
                   <CircleX size={16} />

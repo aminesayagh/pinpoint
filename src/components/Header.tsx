@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { ChevronLeft } from 'lucide-react';
 import { Show } from './Show';
 import { IconButton } from './IconButton';
@@ -23,7 +24,7 @@ export function Header({
     <header className="flex min-h-12 items-center gap-2 border-b border-default pb-3">
       <Show when={onBack} as="span" className="flex">
         {(back) => (
-          <IconButton label="Back" onPress={back}>
+          <IconButton label={i18n.t('common.back')} onPress={back}>
             <ChevronLeft size={16} />
           </IconButton>
         )}

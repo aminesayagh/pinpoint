@@ -3,6 +3,7 @@
 // is open, the pin moves just past the rectangle's top-right corner, the rectangle shows with a
 // handle on each corner to resize it, and the comment card opens next to the pin. The card is an
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
+import { i18n } from '#i18n';
 import { toExtension, type Area, type Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
 import { sizeLabel } from '@/features/feedback/organize';
@@ -307,7 +308,7 @@ export function createPins() {
     const p = pins.find((x) => x.pin.id === id);
     if (!p) return;
     const frame = document.createElement('iframe');
-    frame.title = `Pinpoint comment ${p.pin.n}`;
+    frame.title = i18n.t('pins.frame', [p.pin.n]);
     try {
       const toFrame = connectFrame(
         frame,

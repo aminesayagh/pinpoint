@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Circle, Pause } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button, tv } from '@heroui/react';
@@ -22,7 +23,11 @@ export function RecordButton({
 }) {
   if (!r.recording)
     return (
-      <IconButton label="Record this tab" isDisabled={isDisabled || r.busy} onPress={r.start}>
+      <IconButton
+        label={i18n.t('recording.tab')}
+        isDisabled={isDisabled || r.busy}
+        onPress={r.start}
+      >
         <Circle size={16} fill="currentColor" />
       </IconButton>
     );
@@ -30,7 +35,7 @@ export function RecordButton({
     <Button
       size="sm"
       variant="secondary"
-      aria-label={r.held ? `Resume the recording, ${r.time}` : `Pause the recording, ${r.time}`}
+      aria-label={`${r.held ? i18n.t('toolkit.recResume') : i18n.t('toolkit.recPause')}, ${r.time}`}
       onPress={r.held ? r.resume : r.pause}
     >
       {r.held ? <Circle size={16} fill="currentColor" /> : <Pause size={16} />}

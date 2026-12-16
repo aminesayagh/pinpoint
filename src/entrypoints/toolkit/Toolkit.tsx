@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import {
   Check,
   ChevronDown,
@@ -84,9 +85,9 @@ import { MSG } from '@/lib/messageNames';
 /** The toolkit's size for each of those names. */
 const SIZE_SCREEN: Record<string, Screen> = { Tablet: 'tablet', Mobile: 'phone' };
 const SCREEN_NAME: Record<string, string> = {
-  Desktop: 'Laptop',
-  Tablet: 'Tablet',
-  Mobile: 'Phone',
+  Desktop: i18n.t('toolkit.laptop'),
+  Tablet: i18n.t('toolkit.tablet'),
+  Mobile: i18n.t('toolkit.phone'),
 };
 /** From the page: where the list opens, and how wide the bar may be. */
 type Layout = { up: boolean; avail?: number; room?: number };
@@ -131,7 +132,7 @@ async function toPanel<T extends { at: number }>(
   await item.setValue({ ...request, at: Date.now() } as T);
 }
 
-const STARTING = 'Pinpoint is still starting on this page. Try again in a moment.';
+const STARTING = i18n.t('toolkit.starting');
 
 async function inProgress() {
   const s = (await listSessions()).find((x) => x.status === SESSION_STATUS.in_progress);
@@ -334,7 +335,7 @@ export function Toolkit() {
     // To its window: only that window's side panel takes it (MAS-249). True once it took it.
     return toPanel(openSession(tab.windowId), request).then(
       () => true,
-      (e: Error) => (setError(`Could not open the side panel: ${e.message}`), false),
+      (e: Error) => (setError(i18n.t('toolkit.panelFailed', [e.message])), false),
     );
   }
   /**
@@ -357,7 +358,7 @@ export function Toolkit() {
     void panel({ id: s.id }).then((opened) => {
       if (opened)
         void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
-          setError(`Could not end the session: ${e.message}`),
+          setError(i18n.t('toolkit.endFailed', [e.message])),
         );
     });
   }
@@ -377,7 +378,10 @@ export function Toolkit() {
   const keyOf = (command: string) => `Alt+Shift+${SHORTCUTS[command]!.key}`;
   const withKey = (label: string, command: string) => {
     const set = shortcuts[command];
-    const keys = set && set !== keyOf(command) ? `${keyOf(command)} or ${set}` : keyOf(command);
+    const keys =
+      set && set !== keyOf(command)
+        ? i18n.t('toolkit.keyOr', [keyOf(command), set])
+        : keyOf(command);
     return `${label} · ${keys}`;
   };
   function startCapture(cursor: CaptureMode) {
@@ -401,7 +405,7 @@ export function Toolkit() {
     void revealComment(tab.id)
       .setValue({ at: Date.now(), id })
       .then(() => browser.tabs.update(tab.id, { url: c.page_url }))
-      .catch((e: Error) => setError(`Could not open the page: ${e.message}`));
+      .catch((e: Error) => setError(i18n.t('toolkit.openPageFailed', [e.message])));
   }
   // The comment asked for before this page opened: tried until the page has drawn its pins (a
   // slow page takes a few seconds).
@@ -426,11 +430,11 @@ export function Toolkit() {
     setError(undefined);
     return toBackground('view', change).then(
       (e: string | undefined) => {
-        setError(e && `Could not change the page: ${e}`);
+        setError(e && i18n.t('toolkit.changePageFailed', [e]));
         return !e;
       },
       (e: Error) => {
-        setError(`Could not change the page: ${e.message}`);
+        setError(i18n.t('toolkit.changePageFailed', [e.message]));
         return false;
       },
     );
@@ -499,7 +503,7 @@ export function Toolkit() {
     comments.filter((c) => toolkitSize(c) === key).length;
   const withCount = (key: Screen | 'laptop', label: string) => {
     const n = perScreen(key);
-    return n ? `${label}, ${n} ${n === 1 ? 'comment' : 'comments'}` : label;
+    return n ? `${label}, ${i18n.t('toolkit.commentCount', n)}` : label;
   };
 
   // A narrow page (a phone size): past 80% of its width, the sizes go into "…" first, then the
@@ -545,7 +549,7 @@ export function Toolkit() {
   const commentsTool = (
     <span data-comments className="contents">
       <Tool
-        label="The session's comments"
+        label={i18n.t('toolkit.comments')}
         tip={tip}
         isSelected={listOpen}
         onChange={(o) => {
@@ -569,7 +573,7 @@ export function Toolkit() {
       className="w-60 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
     >
       <ListBox
-        aria-label="More tools"
+        aria-label={i18n.t('toolkit.more')}
         onAction={(k) => {
           setMoreOpen(false);
           if (k === 'comments') return setListOpen(true);
@@ -579,12 +583,14 @@ export function Toolkit() {
         {[
           ...(hide >= 1
             ? ([
-                ['laptop', 'Laptop size', Laptop],
-                ['tablet', 'Tablet size', Tablet],
-                ['phone', 'Phone size', Smartphone],
+                ['laptop', i18n.t('toolkit.laptopSize'), Laptop],
+                ['tablet', i18n.t('toolkit.tabletSize'), Tablet],
+                ['phone', i18n.t('toolkit.phoneSize'), Smartphone],
               ] as const)
             : []),
-          ...(hide >= 2 ? ([['comments', "The session's comments", MessageSquare]] as const) : []),
+          ...(hide >= 2
+            ? ([['comments', i18n.t('toolkit.comments'), MessageSquare]] as const)
+            : []),
         ].map(([id, label, Icon]) => {
           const n = id === 'comments' ? comments.length : perScreen(id);
           const chosen = id !== 'comments' && (view.screen ?? 'laptop') === id;
@@ -609,10 +615,10 @@ export function Toolkit() {
     >
       <Show
         when={comments.length > 0}
-        fallback={<p className="px-2 py-1.5 text-sm text-muted">No comments yet.</p>}
+        fallback={<p className="px-2 py-1.5 text-sm text-muted">{i18n.t('toolkit.noComments')}</p>}
       >
         <ListBox
-          aria-label="The session's comments"
+          aria-label={i18n.t('toolkit.comments')}
           className="overflow-y-auto"
           // 18rem at most, and never past the window's edge: the room on the list's side, less what
           // else is there (listSide).
@@ -702,10 +708,10 @@ export function Toolkit() {
                   they move the bar. Its leaving steps out of the row at once (pop), so the bar shrinks
                   while it fades. */}
             <Show when={gripShown} as="span" layout="position" pop className="flex pl-1">
-              <Hint label="Move the toolkit" plain placement={tip}>
+              <Hint label={i18n.t('toolkit.move')} plain placement={tip}>
                 <button
                   type="button"
-                  aria-label="Move the toolkit"
+                  aria-label={i18n.t('toolkit.move')}
                   className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
                   {...pointer}
                   onKeyDown={moveProps.onKeyDown}
@@ -714,7 +720,7 @@ export function Toolkit() {
                 </button>
               </Hint>
             </Show>
-            <Toolbar aria-label="Pinpoint toolkit" className="flex-nowrap gap-0.5 p-1">
+            <Toolbar aria-label={i18n.t('toolkit.name')} className="flex-nowrap gap-0.5 p-1">
               {/* `layout="position"`: kept from stretching with the bar. `pop`: what leaves steps out
                   of the bar at once, so its layout animation carries the new size. */}
               <Show
@@ -728,10 +734,10 @@ export function Toolkit() {
                     {/* The box's own time, in a black chip: not the session's. */}
                     <span className="flex h-7 items-center gap-1.5 rounded-lg bg-foreground px-2 text-sm text-background tabular-nums">
                       <span aria-hidden className={recDotClass({ paused: rec.paused })} />
-                      <span aria-label="Recording time">{recTime}</span>
+                      <span aria-label={i18n.t('toolkit.recTime')}>{recTime}</span>
                     </span>
                     <Hint
-                      label={rec.paused ? 'Resume recording' : 'Pause recording'}
+                      label={rec.paused ? i18n.t('toolkit.recResume') : i18n.t('toolkit.recPause')}
                       placement={tip}
                     >
                       <Button
@@ -739,16 +745,15 @@ export function Toolkit() {
                         size="sm"
                         variant="ghost"
                         className="rounded-lg"
-                        aria-label={rec.paused ? 'Resume recording' : 'Pause recording'}
+                        aria-label={
+                          rec.paused ? i18n.t('toolkit.recResume') : i18n.t('toolkit.recPause')
+                        }
                         onPress={() => recCmd(rec.paused ? 'resume' : 'pause')}
                       >
                         {rec.paused ? <Play size={16} /> : <Pause size={16} />}
                       </Button>
                     </Hint>
-                    <Hint
-                      label="Save, then write the comment · Esc on the page throws it away"
-                      placement={tip}
-                    >
+                    <Hint label={i18n.t('toolkit.recSave')} placement={tip}>
                       <Button size="sm" className="rounded-lg" onPress={() => recCmd('save')}>
                         Save
                       </Button>
@@ -763,11 +768,7 @@ export function Toolkit() {
                 className="flex items-center gap-0.5 whitespace-nowrap"
               >
                 <Tool
-                  label={
-                    pinned
-                      ? 'Let the toolkit hide when the pointer leaves'
-                      : 'Keep the toolkit open'
-                  }
+                  label={pinned ? i18n.t('toolkit.unpin') : i18n.t('toolkit.pin')}
                   tip={tip}
                   isSelected={pinned}
                   onChange={(p) => saveUi({ ...ui, pinned: p })}
@@ -815,7 +816,7 @@ export function Toolkit() {
                   <Separator orientation="vertical" className="h-5" />
                   <span data-more className="contents">
                     <Tool
-                      label="More tools"
+                      label={i18n.t('toolkit.more')}
                       tip={tip}
                       isSelected={moreOpen}
                       onChange={(o) => {
@@ -831,7 +832,7 @@ export function Toolkit() {
                   <span ref={sizesGroup} className="flex items-center gap-0.5">
                     <Separator orientation="vertical" className="h-5" />
                     <ToggleButtonGroup
-                      aria-label="Screen size"
+                      aria-label={i18n.t('toolkit.screenSize')}
                       isDetached
                       size="sm"
                       selectionMode="single"
@@ -841,7 +842,7 @@ export function Toolkit() {
                     >
                       <Tool
                         id="laptop"
-                        label={withCount('laptop', 'Laptop size')}
+                        label={withCount('laptop', i18n.t('toolkit.laptopSize'))}
                         wide={perScreen('laptop') > 0}
                         tip={tip}
                         onPress={() => screen(undefined)}
@@ -851,7 +852,7 @@ export function Toolkit() {
                       </Tool>
                       <Tool
                         id="tablet"
-                        label={withCount('tablet', 'Tablet size (768 × 1024)')}
+                        label={withCount('tablet', i18n.t('toolkit.tabletSizeFull'))}
                         wide={perScreen('tablet') > 0}
                         tip={tip}
                         onPress={() => screen('tablet')}
@@ -861,7 +862,7 @@ export function Toolkit() {
                       </Tool>
                       <Tool
                         id="phone"
-                        label={withCount('phone', 'Phone size (390 × 844)')}
+                        label={withCount('phone', i18n.t('toolkit.phoneSizeFull'))}
                         wide={perScreen('phone') > 0}
                         tip={tip}
                         onPress={() => screen('phone')}
@@ -894,7 +895,9 @@ export function Toolkit() {
                       <Separator orientation="vertical" className="h-5" />
                       <Hint
                         label={
-                          sessionRec.held ? 'Resume the tab recording' : 'Pause the tab recording'
+                          sessionRec.held
+                            ? i18n.t('toolkit.tabRecResume')
+                            : i18n.t('toolkit.tabRecPause')
                         }
                         placement={tip}
                       >
@@ -902,7 +905,7 @@ export function Toolkit() {
                           size="sm"
                           variant="ghost"
                           className="rounded-lg px-1.5 text-muted"
-                          aria-label={`${sessionRec.held ? 'Resume' : 'Pause'} the tab recording, ${sessionRec.time}`}
+                          aria-label={`${sessionRec.held ? i18n.t('toolkit.tabRecResume') : i18n.t('toolkit.tabRecPause')}, ${sessionRec.time}`}
                           onPress={sessionRec.held ? sessionRec.resume : sessionRec.pause}
                         >
                           {sessionRec.held ? (
@@ -919,7 +922,7 @@ export function Toolkit() {
                   )}
                 </Show>
                 {/* Never disabled: a press while a comment is open says why it waits. */}
-                <Hint label="End the review, then send from the side panel" placement={tip}>
+                <Hint label={i18n.t('toolkit.done')} placement={tip}>
                   <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
                     Done
                   </Button>
@@ -945,9 +948,9 @@ export function Toolkit() {
 
 /** The ways to start a comment, in the bar's order (MAS-289): element, rectangle, record. */
 const CAPTURE_TOOLS = [
-  ['element', 'select-element', 'Select a page element', SquareDashedMousePointer],
-  ['area', 'draw-area', 'Draw over what needs a change', Crop],
-  ['record', 'record-box', 'Record a box of the page', Video],
+  ['element', 'select-element', i18n.t('toolkit.selectElement'), SquareDashedMousePointer],
+  ['area', 'draw-area', i18n.t('toolkit.drawArea'), Crop],
+  ['record', 'record-box', i18n.t('toolkit.recordBox'), Video],
 ] as const satisfies readonly (readonly [CaptureMode, string, string, unknown])[];
 
 /** "…" in the bar: what is put there when it doesn't fit, with its separator. */

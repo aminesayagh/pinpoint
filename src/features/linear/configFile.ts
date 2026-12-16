@@ -1,5 +1,6 @@
 // A configuration as a file, to keep or give to a teammate (MAS-194, UC-135, UC-136). Only the
 // settings: never the Linear connection, which lives on the board record.
+import { i18n } from '#i18n';
 import { SETTING, type ConfigurationSetting, type SettingInput } from '../../lib/db.ts';
 
 const KIND = 'pinpoint-configuration';
@@ -22,7 +23,7 @@ export function fromFile(text: string): SettingInput[] {
   }
   const d = data as { kind?: unknown; settings?: unknown } | undefined;
   if (d?.kind !== KIND || !Array.isArray(d.settings))
-    throw new Error("This file isn't a Pinpoint configuration.");
+    throw new Error(i18n.t('errors.notAConfigFile'));
   return d.settings.flatMap(
     (s: { type?: unknown; field?: unknown; value?: unknown }): SettingInput[] => {
       const { type, field, value } = s ?? {};

@@ -3,6 +3,7 @@
 // records the video (no sound, so the tab keeps playing its own) and, on stop, saves it with the
 // session in the local database. One recording at a time; it closes itself once saved. Pausing
 // is decided outside: by the panel (the session) and the background (the tab's site).
+import { i18n } from '#i18n';
 import { addSessionVideo } from '@/lib/db';
 import {
   listen,
@@ -42,7 +43,7 @@ async function start(m: Extract<ToRecorder, { type: typeof MSG.recStart }>) {
       state = undefined;
       addSessionVideo(m.sessionId, new Blob(chunks, { type: 'video/webm' })).then(
         () => done(undefined),
-        (e: Error) => done(`The recording couldn't be saved: ${e.message}`),
+        (e: Error) => done(i18n.t('capture.recordingNotSaved', [e.message])),
       );
     };
   });

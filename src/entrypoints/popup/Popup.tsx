@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Settings } from 'lucide-react';
 import { Show, Variant } from '@/components/Show';
 import { Button } from '@heroui/react';
@@ -24,7 +25,7 @@ import {
 import { useLive } from '@/lib/useLive';
 import { toBackground } from '@/lib/background';
 import { holdRecording } from '@/lib/recorder';
-import { plural, reviewState, suggestedName } from '@/lib/reviewState';
+import { reviewState, suggestedName } from '@/lib/reviewState';
 import type { OpenSessionRequest } from '@/lib/messages';
 
 // The popup of Pinpoint's icon (MAS-289, UC-148): start, follow and end a session without the side
@@ -72,7 +73,7 @@ export function Popup() {
       () => window.close(),
       (e: Error) => {
         void item.removeValue();
-        setError(`Could not open the side panel: ${e.message}`);
+        setError(i18n.t('toolkit.panelFailed', [e.message]));
       },
     );
   }
@@ -89,9 +90,9 @@ export function Popup() {
       .then(async (ok) => {
         if (ok) return toBackground('startPending');
         await pendingStart.removeValue();
-        setError('Pinpoint can review this site once you allow it.');
+        setError(i18n.t('popup.allowFirst'));
       })
-      .catch((e: Error) => setError(`Could not start the session: ${e.message}`))
+      .catch((e: Error) => setError(i18n.t('popup.startFailed', [e.message])))
       .finally(() => setBusy(false));
   }
 
@@ -104,7 +105,7 @@ export function Popup() {
     // The tab recording waits too: the side panel, which would hold it, may be closed.
     void setSessionStatus(id, SESSION_STATUS.ended)
       .then(() => holdRecording(id))
-      .catch((e: Error) => setError(`Could not end the session: ${e.message}`));
+      .catch((e: Error) => setError(i18n.t('toolkit.endFailed', [e.message])));
   }
 
   const blocked = !!tab && (blockedByChrome(tab.url) || !sitePattern(tab.url));
@@ -129,13 +130,16 @@ export function Popup() {
     body = (
       <>
         <p className="text-sm font-medium">
-          {blockedByChrome(tab?.url)
-            ? "Chrome doesn't let extensions work on this page."
-            : 'Pinpoint reviews websites only.'}
+          {blockedByChrome(tab?.url) ? i18n.t('popup.chromePage') : i18n.t('popup.websitesOnly')}
         </p>
-        <p className="text-sm text-muted">Open a website to review it.</p>
+        <p className="text-sm text-muted">{i18n.t('popup.openWebsite')}</p>
         <div className="flex gap-2">
-          {action('View sessions', 'List your sessions in the side panel', () => panel({}), true)}
+          {action(
+            i18n.t('popup.viewSessions'),
+            i18n.t('popup.viewSessionsHint'),
+            () => panel({}),
+            true,
+          )}
         </div>
       </>
     );
@@ -147,14 +151,14 @@ export function Popup() {
         <p className="truncate text-sm font-medium">
           {session.name || suggestedName(session, firstPage)}
         </p>
-        <p className="text-sm text-muted">{plural(total, 'comment')}</p>
+        <p className="text-sm text-muted">{i18n.t('common.comments', total)}</p>
         <div className="flex gap-2">
-          {action('View comments', 'Read the comments in the side panel', () =>
+          {action(i18n.t('popup.viewComments'), i18n.t('popup.viewCommentsHint'), () =>
             panel({ id: session.id }),
           )}
           {action(
-            'Review done',
-            'End the review, then send its comments',
+            i18n.t('popup.reviewDone'),
+            i18n.t('popup.reviewDoneHint'),
             () => reviewDone(session.id),
             true,
           )}
@@ -165,13 +169,13 @@ export function Popup() {
     // UC-151: the last session ended with comments not sent yet.
     body = (
       <>
-        <p className="text-sm font-medium">Review done.</p>
-        <p className="text-sm text-muted">{plural(state.unsent, 'comment')} not sent yet.</p>
+        <p className="text-sm font-medium">{i18n.t('popup.ended')}</p>
+        <p className="text-sm text-muted">{i18n.t('common.notSentYet', state.unsent)}</p>
         <div className="flex gap-2">
-          {action('Start session', 'Start a new review of this site', start)}
+          {action(i18n.t('popup.start'), i18n.t('popup.startNewHint'), start)}
           {action(
-            'Send comments',
-            'Send them from the side panel',
+            i18n.t('popup.send'),
+            i18n.t('popup.sendHint'),
             () => panel({ id: state.session.id }),
             true,
           )}
@@ -181,11 +185,11 @@ export function Popup() {
   else
     body = (
       <>
-        <p className="text-sm font-medium">Review this site.</p>
-        <p className="text-sm text-muted">Start a session, then click what needs a change.</p>
+        <p className="text-sm font-medium">{i18n.t('popup.reviewSite')}</p>
+        <p className="text-sm text-muted">{i18n.t('popup.reviewSiteHint')}</p>
         <div className="flex gap-2">
-          {action('View sessions', 'List your sessions in the side panel', () => panel({}))}
-          {action('Start session', 'Start a review of this site', start, true)}
+          {action(i18n.t('popup.viewSessions'), i18n.t('popup.viewSessionsHint'), () => panel({}))}
+          {action(i18n.t('popup.start'), i18n.t('popup.startHint'), start, true)}
         </div>
       </>
     );
@@ -198,7 +202,7 @@ export function Popup() {
         <img src="/icon/32.png" alt="" className="size-5" />
         <h1 className="flex-1 text-sm font-semibold">Pinpoint</h1>
         <IconButton
-          label="Settings"
+          label={i18n.t('common.settings')}
           size="sm"
           variant="ghost"
           isDisabled={!tab}

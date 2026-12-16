@@ -3,6 +3,7 @@
 // (entrypoints/offscreen) and keeps it in step with the session: paused while it isn't the one
 // shown, and while the tab shows a site the reviewer hasn't allowed. One button starts it, pauses
 // it and resumes it (MAS-229); sending the session stops it.
+import { i18n } from '#i18n';
 import { useEffect, useState } from 'react';
 import { listen, type FromRecorder, type RecorderState } from '@/lib/messages';
 import { recordingState, startRecording, toRecorder } from '@/lib/recorder';
@@ -91,10 +92,10 @@ export function useRecording(sessionId: string, paused: boolean) {
       void browser.tabs
         .query({ active: true, currentWindow: true })
         .then(([tab]) => {
-          if (!tab?.id) throw new Error('Open the page to record first.');
+          if (!tab?.id) throw new Error(i18n.t('recording.openPage'));
           return startRecording(sessionId, tab.id);
         })
-        .then(setRec, (e: Error) => setError(`Could not record: ${e.message}`));
+        .then(setRec, (e: Error) => setError(i18n.t('capture.recordFailed', [e.message])));
     },
     pause: () => byReviewer(MSG.recPause),
     // On a site that isn't allowed, it lets go of the pause without recording that site.

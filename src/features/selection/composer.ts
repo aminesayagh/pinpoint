@@ -3,6 +3,7 @@
 // frame (entrypoints/composer): keys typed in it never reach the page, so sites that grab typing
 // for their own field (ChatGPT does) cannot take it. This script draws the ring and places the frame.
 
+import { i18n } from '#i18n';
 import { connectFrame } from './connectFrame';
 import { placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
@@ -60,7 +61,7 @@ export function createComposer() {
         @media (prefers-reduced-motion: reduce) { iframe, .outline { animation: none; } }
       </style>
       <div class="outline"></div>
-      <iframe title="Pinpoint comment" allowtransparency="true"></iframe>`;
+      <iframe title="${i18n.t('pins.composer')}" allowtransparency="true"></iframe>`;
     const outline = root.querySelector<HTMLElement>('.outline')!;
     const box = root.querySelector('iframe')!;
     // Once the area is resized, the box finds its side again.

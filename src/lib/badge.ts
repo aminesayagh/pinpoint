@@ -1,8 +1,9 @@
 // Pinpoint's icon on every tab (MAS-289 part 4, UC-153): the comment count while a session is in
 // progress, "!" when the last session's comments wait to be sent, a grayed icon where Pinpoint
 // can't work. Set per tab, from the background, whenever the review or the tab's page changes.
+import { i18n } from '#i18n';
 import { commentCounts, listSessions } from './db';
-import { badgeText, plural, reviewState, suggestedName, type ReviewState } from './reviewState';
+import { badgeText, reviewState, suggestedName, type ReviewState } from './reviewState';
 import { blockedByChrome, sitePattern } from './sites';
 
 const ICON = { 16: '/icon/16.png', 32: '/icon/32.png' } as const;
@@ -31,9 +32,9 @@ const gray = () =>
 
 function title(state: ReviewState) {
   if (state.kind === 'active')
-    return `${state.session.name || suggestedName(state.session, state.firstPage)}: ${plural(state.total, 'comment')}`;
-  if (state.kind === 'ended') return `${plural(state.unsent, 'comment')} not sent yet`;
-  return 'Pinpoint: review this site';
+    return `${state.session.name || suggestedName(state.session, state.firstPage)}: ${i18n.t('common.comments', state.total)}`;
+  if (state.kind === 'ended') return i18n.t('common.notSentYet', state.unsent);
+  return i18n.t('badge.idle');
 }
 
 async function showOn(tab: { id?: number; url?: string }, state: ReviewState) {
@@ -45,7 +46,7 @@ async function showOn(tab: { id?: number; url?: string }, state: ReviewState) {
     blocked
       ? gray().then((imageData) => a.setIcon({ tabId, imageData }))
       : a.setIcon({ tabId, path: ICON }),
-    a.setTitle({ tabId, title: blocked ? "Pinpoint can't work on this page" : title(state) }),
+    a.setTitle({ tabId, title: blocked ? i18n.t('badge.blocked') : title(state) }),
     a.setBadgeText({ tabId, text: blocked ? '' : badgeText(state) }),
     state.kind !== 'none' && a.setBadgeBackgroundColor({ tabId, color: COLOR[state.kind] }),
     a.setBadgeTextColor({ tabId, color: '#ffffff' }),

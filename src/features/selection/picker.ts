@@ -7,6 +7,7 @@
 // smallest element around the dragged area, outlined as it grows. Its screenshot is the element.
 // While active, a transparent layer covers the page, so the site receives none of these clicks.
 // The layer is a popover (top layer), placed inside an open modal dialog when there is one.
+import { i18n } from '#i18n';
 import type { CaptureMode, FromPage } from '@/lib/messages';
 import { pageContext } from './context';
 import type { ViewportRect } from './crop';
@@ -67,7 +68,7 @@ export function createPicker(send: (m: FromPage) => void) {
       </style>
       <div class="drag"></div>
       <div class="area"></div>
-      <div class="hint">${pick ? 'Click the element that needs a change, or drag around several' : mode === 'record' ? 'Drag over what to record' : 'Drag over what needs a change'} · Esc cancels</div>`;
+      <div class="hint">${pick ? i18n.t('picker.pick') : mode === 'record' ? i18n.t('picker.record') : i18n.t('picker.area')} · ${i18n.t('picker.esc')}</div>`;
     const drag = root.querySelector<HTMLElement>('.drag')!;
     const areaBox = root.querySelector<HTMLElement>('.area')!; // the element cursor's dragged area
     // An open modal dialog makes everything outside it inert: the layer goes inside the topmost one.

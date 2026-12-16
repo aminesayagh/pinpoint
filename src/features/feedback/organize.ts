@@ -1,4 +1,5 @@
 // How the comment list is organized (MAS-63). Pure functions, so they are unit tested.
+import { i18n } from '#i18n';
 import type { Comment } from '@/lib/db';
 
 /**
@@ -24,6 +25,14 @@ export function shortPage(page: string) {
     return page;
   }
 }
+
+/** A screen size as the reviewer reads it, in their language: the keys stay English. */
+const sizeName = (key: string) =>
+  key === 'Mobile'
+    ? i18n.t('size.mobile')
+    : key === 'Tablet'
+      ? i18n.t('size.tablet')
+      : i18n.t('size.desktop');
 
 export function sizeLabel(width: number) {
   return width < 768 ? 'Mobile' : width < 1024 ? 'Tablet' : 'Desktop';
@@ -100,7 +109,7 @@ export function groupComments<T extends Comment>(
       : [...firstCommented(list, (c) => `${pageOf(c)} ${sizeOf(c)}`).values()].flatMap(byPosition);
   return [...firstCommented(items, group === 'page' ? pageOf : sizeOf)].map(([key, list]) => ({
     key,
-    label: group === 'page' ? pageTitle(list[0]!) : key, // a group has a comment at least
+    label: group === 'page' ? pageTitle(list[0]!) : sizeName(key), // a group has a comment at least
     items: order(list),
   }));
 }

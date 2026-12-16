@@ -1,6 +1,7 @@
 // The extension's own small states in chrome.storage, as typed WXT storage items: one place for
 // each key, its type and its area. The database (lib/db.ts) holds the review itself. The key names
 // are the ones used before, so what is stored keeps working.
+import { i18n } from '#i18n';
 import { useEffect, useState } from 'react';
 import { storage, type WxtStorageItem } from 'wxt/utils/storage';
 import type { Member } from '@/features/linear/mentions';
@@ -73,9 +74,9 @@ export const captureBusy = storage.defineItem<Record<string, number>>(
   'session:pinpoint_capture_busy_tabs',
   { fallback: {} },
 );
-export const BUSY_MESSAGE = 'Finish the comment or recording on the page first.';
+export const BUSY_MESSAGE = i18n.t('busy.here');
 /** The same, when it is in another browser window: this one shows no comment box. */
-export const BUSY_ELSEWHERE = 'Finish the comment or recording in your other window first.';
+export const BUSY_ELSEWHERE = i18n.t('busy.elsewhere');
 
 /** A busy capture's connection to the background: its tab is the port's sender. */
 export const CAPTURE_PORT = 'capture:';

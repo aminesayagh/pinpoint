@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Check, ChevronDown, GripVertical, ListFilter } from 'lucide-react';
 import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
@@ -234,7 +235,7 @@ function Arrange({
   );
   return (
     <Dropdown>
-      <IconButton label="Group and sort" aria-label="Group and sort the comments">
+      <IconButton label={i18n.t('list.groupSort')} aria-label={i18n.t('list.groupSortLong')}>
         <ListFilter size={16} />
       </IconButton>
       <Dropdown.Popover placement="bottom end">
@@ -246,15 +247,15 @@ function Arrange({
           }}
         >
           <Dropdown.Section>
-            <Header>Group by</Header>
-            {item('group:page', 'Page', group === 'page')}
-            {item('group:size', 'Screen size', group === 'size')}
+            <Header>{i18n.t('list.groupBy')}</Header>
+            {item('group:page', i18n.t('list.page'), group === 'page')}
+            {item('group:size', i18n.t('toolkit.screenSize'), group === 'size')}
           </Dropdown.Section>
           <Separator />
           <Dropdown.Section>
-            <Header>Sort by</Header>
-            {item('sort:position', 'Position', sort === 'position')}
-            {item('sort:order', 'Order', sort === 'order')}
+            <Header>{i18n.t('list.sortBy')}</Header>
+            {item('sort:position', i18n.t('list.position'), sort === 'position')}
+            {item('sort:order', i18n.t('list.order'), sort === 'order')}
           </Dropdown.Section>
         </Dropdown.Menu>
       </Dropdown.Popover>
@@ -291,7 +292,7 @@ function Row({
   const box = check && draft && (
     <RowCheck
       on={check.on}
-      label={`Check comment ${c.sequence_number}`}
+      label={i18n.t('list.check', [c.sequence_number])}
       onChange={check.onChange}
     />
   );
@@ -349,7 +350,7 @@ function Row({
                         // No tooltip: the grab cursor says it (the user's choice).
                         <button
                           type="button"
-                          aria-label={`Reorder comment ${c.sequence_number}`}
+                          aria-label={i18n.t('list.reorder', [c.sequence_number])}
                           className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
                           onPointerDown={(e) => controls.start(e)}
                         >
@@ -360,7 +361,7 @@ function Row({
                     <button
                       type="button"
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-                      aria-label={`Open comment ${c.sequence_number}: ${title}`}
+                      aria-label={i18n.t('list.open', [c.sequence_number, title])}
                       onClick={() => setOpen('view')}
                     >
                       <Avatar name={user?.name} url={user?.avatar_url} size={24} />
@@ -368,7 +369,7 @@ function Row({
                       <span className="flex-none text-xs text-muted">{time}</span>
                     </button>
                     {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
-                    <IconButton label="Open the comment" onPress={() => setOpen('view')}>
+                    <IconButton label={i18n.t('list.openComment')} onPress={() => setOpen('view')}>
                       <ChevronDown size={16} />
                     </IconButton>
                     <Show when={draft} as="span" className="flex">
@@ -395,14 +396,14 @@ function Row({
                     {/* Its own button: it opens the screenshot full size. */}
                     <SavedThumbnail
                       commentId={c.id}
-                      alt={`Screenshot of comment ${c.sequence_number}`}
+                      alt={i18n.t('list.screenshot', [c.sequence_number])}
                     />
                     <Show when={detail} as="span" className="truncate text-xs text-muted">
                       {detail}
                     </Show>
                   </div>
                   <Show when={c.status === 'unconfirmed'} as="span" className="pl-[72px] text-xs">
-                    <Tag warning>Not confirmed: the issue may exist in Linear</Tag>
+                    <Tag warning>{i18n.t('list.unconfirmed')}</Tag>
                   </Show>
                   <Show when={error} as="p" role="alert" className="pl-[72px] text-xs text-danger">
                     {error}

@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Show, Variant } from '@/components/Show';
 import { Button, ButtonGroup } from '@heroui/react';
 import { useState } from 'react';
@@ -52,7 +53,7 @@ export function SessionFooter({
               {here ? BUSY_MESSAGE : BUSY_ELSEWHERE}
             </Show>
             <Button className="w-full" isDisabled={busy} onPress={onReviewDone}>
-              Review done
+              {i18n.t('popup.reviewDone')}
             </Button>
           </>
         ),
@@ -63,7 +64,7 @@ export function SessionFooter({
             </Show>
             <AttachTrail session={session} connected={connected} items={items} />
             <Show when={!connected && items.length > 0} as="p" className="text-muted">
-              Connect Linear in Settings to send these comments.
+              {i18n.t('footer.connect')}
             </Show>
             <div className="flex items-center gap-2">
               <Show
@@ -73,7 +74,7 @@ export function SessionFooter({
               >
                 <p className="truncate text-muted">
                   {session.parent?.external_id
-                    ? `Goes into ${session.parent.external_id} · ${session.parent.title}`
+                    ? i18n.t('footer.goesInto', [session.parent.external_id, session.parent.title])
                     : session.name}
                 </p>
               </Show>

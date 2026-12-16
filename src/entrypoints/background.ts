@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { inBackground } from '@/lib/background';
 import {
   allowedSites,
@@ -45,8 +46,7 @@ import { updateBadge, updateBadges } from '@/lib/badge';
 import { MSG } from '@/lib/messageNames';
 
 const MENU = 'pinpoint-comment';
-const menuTitle = (session: boolean) =>
-  session ? 'Comment with Pinpoint' : 'Start a review session with Pinpoint';
+const menuTitle = (session: boolean) => (session ? i18n.t('menu.comment') : i18n.t('menu.start'));
 const inProgress = async () =>
   (await listSessions()).some((s) => s.status === SESSION_STATUS.in_progress);
 // MAS-229: Chrome records a tab only once the reviewer invoked Pinpoint on it, and a right-click
@@ -124,18 +124,20 @@ export default defineBackground(() => {
   let saving = Promise.resolve();
   listen<FromPage>((m, sender) => {
     if (m.type !== MSG.step && m.type !== MSG.log) return;
-    saving = saving.then(async () => {
-      if (!(await hasSiteAccess(sender.tab?.url))) return;
-      if (m.type === MSG.step) await addInteraction(m.page, m.step);
-      // UC-50: the reviewed page's console, kept for the session in progress only.
-      else
-        await addSessionLog({
-          level: LOG_LEVEL[m.entry.level],
-          message: m.entry.message,
-          page_url: m.entry.page_url,
-          logged_at: m.at,
-        });
-    }).catch(() => {});
+    saving = saving
+      .then(async () => {
+        if (!(await hasSiteAccess(sender.tab?.url))) return;
+        if (m.type === MSG.step) await addInteraction(m.page, m.step);
+        // UC-50: the reviewed page's console, kept for the session in progress only.
+        else
+          await addSessionLog({
+            level: LOG_LEVEL[m.entry.level],
+            message: m.entry.message,
+            page_url: m.entry.page_url,
+            logged_at: m.at,
+          });
+      })
+      .catch(() => {});
   });
 
   // UC-51: a recording never covers a site the reviewer hasn't allowed, nor a session that isn't
@@ -251,7 +253,7 @@ export default defineBackground(() => {
       .then(() =>
         browser.contextMenus.create({
           id: MENU_RECORD,
-          title: 'Record this tab with Pinpoint',
+          title: i18n.t('menu.record'),
           contexts: ['all'],
           visible: false,
         }),
@@ -291,7 +293,7 @@ export default defineBackground(() => {
           const ended: FromRecorder = {
             type: MSG.recordingEnded,
             sessionId: session.id,
-            error: `Could not record: ${(e as Error).message}`,
+            error: i18n.t('capture.recordFailed', [(e as Error).message]),
           };
           await toExtension(ended);
         }

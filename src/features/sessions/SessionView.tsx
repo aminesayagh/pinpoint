@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import { Header } from '@/components/Header';
 import { Show, Variant } from '@/components/Show';
 import { ago } from '@/lib/time';
@@ -56,7 +57,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         if (x?.status === SESSION_STATUS.paused)
           return setSessionStatus(id, SESSION_STATUS.in_progress);
       })
-      .catch((e: Error) => setError(`Could not open the session: ${e.message}`));
+      .catch((e: Error) => setError(i18n.t('sessions.openFailed', [e.message])));
   }, [id]);
   // MAS-253: the recording waits whenever the session isn't in progress (ended from the toolkit
   // too, where the capture tools are no longer here to hold it).
@@ -75,7 +76,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const change = (status: (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]) =>
     void setSessionStatus(id, status).then(
       () => setError(undefined),
-      (e: Error) => setError(`Could not save: ${e.message}`),
+      (e: Error) => setError(i18n.t('settings.saveFailed', [e.message])),
     );
 
   // Only unsent comments can be checked: a sent one leaves the checks.
@@ -126,7 +127,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                     variant="outline"
                     onPress={() => change(SESSION_STATUS.in_progress)}
                   >
-                    Continue review
+                    {i18n.t('sessions.continue')}
                   </Button>
                 </Show>
               }

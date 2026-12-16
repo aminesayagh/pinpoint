@@ -2,8 +2,13 @@
 // background only. While attached, Chrome shows its yellow "debugging this browser" bar; it
 // detaches once the tab is back to how it is. Cancelling that bar detaches too: the tab is then
 // shown as it is again.
+import { i18n } from '#i18n';
 import { SCREENS, type Screen, type View, type ViewChange } from './messages';
 import { views as viewsItem, viewsLost } from './store';
+
+/** The size Chrome left, as the reviewer names it. */
+const screenName = (screen?: string) =>
+  screen === 'phone' ? i18n.t('toolkit.phone') : i18n.t('toolkit.tablet');
 
 const target = (tabId: number) => ({ tabId });
 const send = (tabId: number, method: string, params?: object) =>
@@ -156,11 +161,11 @@ export function watchViews() {
           try {
             return await setView(tabId, view);
           } catch (e) {
-            await lost(tabId, `Chrome left the ${view.screen} view: ${String(e)}`);
+            await lost(tabId, i18n.t('view.lostError', [screenName(view.screen), String(e)]));
           }
         else retried.delete(tabId);
       } else if (view && reason !== 'canceled_by_user') {
-        await lost(tabId, `Chrome left the ${view.screen} view (${reason}).`);
+        await lost(tabId, i18n.t('view.lost', [screenName(view.screen), reason]));
       }
       await save(tabId);
     })().catch(() => {});

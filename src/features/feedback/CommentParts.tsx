@@ -1,3 +1,4 @@
+import { i18n } from '#i18n';
 import type { Member } from '@/features/linear/mentions';
 // The pieces of an open comment, shared by the comment card on the page (an extension frame) and
 // the comment opened in place in the side panel (comment-item, MAS-255): the editor, the reply
@@ -109,7 +110,7 @@ export function Reply({
       <CommentField
         variant="new"
         inCard
-        placeholder="Reply"
+        placeholder={i18n.t('field.reply')}
         text={text}
         setText={onChange}
         images={imgs}
@@ -204,10 +205,10 @@ function VideoThumb({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Hint plain label="Play the recording">
+      <Hint plain label={i18n.t('field.play')}>
         <button
           type="button"
-          aria-label="Play the recording full screen"
+          aria-label={i18n.t('field.playFull')}
           className="relative grid size-12 flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black"
           onClick={() => {
             onViewer?.(true); // a frame takes the whole window while it plays
@@ -248,10 +249,10 @@ function VideoThumb({
  */
 export function Sending() {
   return (
-    <Hint plain label="Being sent to Linear">
+    <Hint plain label={i18n.t('field.sending')}>
       <span
         role="img"
-        aria-label="Being sent to Linear"
+        aria-label={i18n.t('field.sending')}
         className="grid size-8 flex-none place-items-center text-muted opacity-50"
       >
         <Ellipsis size={16} />
