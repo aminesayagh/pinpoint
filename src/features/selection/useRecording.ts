@@ -41,7 +41,8 @@ export function useRecording(sessionId: string, paused: boolean) {
       if (m?.type === MSG.recordingStarted) return void recordingState().then(setRec);
       if (m?.type !== MSG.recordingEnded) return;
       setRec(undefined);
-      if (m.sessionId === sessionId && m.error) setError(m.error);
+      if (m.sessionId === sessionId && m.error)
+        setError(m.unsaved ? i18n.t('capture.recordingNotSaved', [m.error]) : m.error);
     });
   }, [sessionId]);
   useEffect(() => {

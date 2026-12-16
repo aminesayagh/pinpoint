@@ -187,7 +187,7 @@ export function createPins() {
     const who = document.createElement('div');
     who.className = 'who';
     const name = document.createElement('b');
-    name.textContent = p.pin.author?.name ?? `Comment ${p.pin.n}`;
+    name.textContent = p.pin.author?.name ?? i18n.t('pins.comment', [p.pin.n]);
     const when = document.createElement('span');
     when.textContent = p.pin.created_at ? ago(p.pin.created_at) : '';
     who.append(name, when);
@@ -375,7 +375,7 @@ export function createPins() {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = String(pin.n);
-      button.setAttribute('aria-label', `Comment ${pin.n}`);
+      button.setAttribute('aria-label', i18n.t('pins.comment', [pin.n]));
       button.setAttribute('aria-expanded', 'false');
       button.addEventListener('click', () => {
         hidePill(true);

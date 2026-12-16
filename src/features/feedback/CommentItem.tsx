@@ -172,7 +172,9 @@ export function CommentItem({
         </button>
         <div className="min-w-0 flex-1">
           {who(
-            c.issue?.external_id ? `Sent · ${c.issue.external_id}` : ago(c.created_at),
+            c.issue?.external_id
+              ? i18n.t('comment.sentAs', [c.issue.external_id])
+              : ago(c.created_at),
             <CommentMenu
               id={c.id}
               onShow={onShow}

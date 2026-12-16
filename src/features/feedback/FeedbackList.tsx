@@ -310,7 +310,9 @@ function Row({
   );
   // The reviewer's own words first; the issue title is for Linear.
   const title = c.content.text.split('\n')[0] ?? '';
-  const time = c.issue?.external_id ? `Sent · ${c.issue.external_id}` : ago(c.created_at);
+  const time = c.issue?.external_id
+    ? i18n.t('comment.sentAs', [c.issue.external_id])
+    : ago(c.created_at);
   return (
     <Reorder.Item
       value={c.id}

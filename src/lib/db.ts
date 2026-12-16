@@ -931,14 +931,15 @@ export async function commentCounts() {
 
 // Issues
 
-const SENDING = i18n.t('errors.commentSending');
+// Read when thrown, not when loaded: the recorder's document loads this file without i18n.
+const sending = () => i18n.t('errors.commentSending');
 
 /** Throws unless the comment, or the comment an answer belongs to, is still a draft. */
 async function editable(comments: { get(id: string): Promise<Comment | undefined> }, id: string) {
   const c = await comments.get(id);
   if (!c) throw new Error(i18n.t('errors.commentGone'));
   const parent = c.parent_comment_id ? await comments.get(c.parent_comment_id) : undefined;
-  if (c.issue_id || parent?.issue_id) throw new Error(SENDING);
+  if (c.issue_id || parent?.issue_id) throw new Error(sending());
   return c;
 }
 
@@ -955,7 +956,7 @@ export async function claimComment(commentId: string, title: (c: CommentView) =>
   const comments = tx.objectStore('comments');
   const comment = await comments.get(commentId);
   if (!comment) throw new Error(i18n.t('errors.commentGone'));
-  if (comment.issue_id) throw new Error(SENDING);
+  if (comment.issue_id) throw new Error(sending());
   const answers = (await comments.index('session_id').getAll(comment.session_id))
     .filter((a) => a.parent_comment_id === comment.id)
     .sort(byTime);

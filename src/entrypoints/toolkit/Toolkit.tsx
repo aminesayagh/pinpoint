@@ -755,7 +755,7 @@ export function Toolkit() {
                     </Hint>
                     <Hint label={i18n.t('toolkit.recSave')} placement={tip}>
                       <Button size="sm" className="rounded-lg" onPress={() => recCmd('save')}>
-                        Save
+                        {i18n.t('common.save')}
                       </Button>
                     </Hint>
                   </>
@@ -924,7 +924,7 @@ export function Toolkit() {
                 {/* Never disabled: a press while a comment is open says why it waits. */}
                 <Hint label={i18n.t('toolkit.done')} placement={tip}>
                   <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
-                    Done
+                    {i18n.t('toolkit.doneLabel')}
                   </Button>
                 </Hint>
               </Show>

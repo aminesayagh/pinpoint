@@ -70,6 +70,7 @@ send:
   endedSettings: Linear ended the connection. Connect again in Settings.
   check: Check on Linear
 toolkit:
+  doneLabel: Done
   name: Pinpoint toolkit
   laptop: Laptop
   tablet: Tablet
@@ -219,6 +220,7 @@ sessions:
   openFailed: 'Could not open the session: $1'
   continue: Continue review
 comment:
+  sentAs: Sent · $1
   show: Show on the page
   edit: Edit
   close: Close comment $1
@@ -319,9 +321,13 @@ badge:
   idle: 'Pinpoint: review this site'
   blocked: Pinpoint can't work on this page
 footer:
+  sendN: Send $1
+  check: Check
+  send: Send
   connect: Connect Linear in Settings to send these comments.
   goesInto: Goes into $1 · $2
 pins:
+  comment: Comment $1
   frame: Pinpoint comment $1
   composer: Pinpoint comment
 picker:

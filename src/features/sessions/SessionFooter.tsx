@@ -88,7 +88,11 @@ export function SessionFooter({
                 {/* Nothing checked: Send waits, unless some issues wait to be checked on Linear. */}
                 <Button isDisabled={!connected || (!checked.length && !unsure)} onPress={onSend}>
                   <ButtonGroup.Separator />
-                  {checked.length ? `Send ${checked.length}` : unsure ? 'Check' : 'Send'}
+                  {checked.length
+                    ? i18n.t('footer.sendN', [checked.length])
+                    : unsure
+                      ? i18n.t('footer.check')
+                      : i18n.t('footer.send')}
                 </Button>
               </ButtonGroup>
             </div>

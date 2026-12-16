@@ -114,7 +114,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                   </span>
                 )
               }
-              subtitle={ended && s.ended_at && `Ended ${ago(s.ended_at)}`}
+              subtitle={ended && s.ended_at && i18n.t('sessions.endedAgo', [ago(s.ended_at)])}
               onBack={back}
               action={
                 <Show

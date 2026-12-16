@@ -203,7 +203,8 @@ export type ToRecorder =
 
 /** Recorder → side panel: the recording ended and its video is saved, or `error` says why not. */
 export type FromRecorder =
-  | { type: typeof MSG.recordingEnded; sessionId: string; error?: string }
+  /** `unsaved`: the error is why the video couldn't be saved (from the recorder, which has no i18n). */
+  | { type: typeof MSG.recordingEnded; sessionId: string; error?: string; unsaved?: boolean }
   /** From the background: the right-click menu started a recording. */
   | { type: typeof MSG.recordingStarted };
 

@@ -70,6 +70,7 @@ send:
   endedSettings: Linear a mis fin à la connexion. Reconnectez-vous dans les Paramètres.
   check: Vérifier sur Linear
 toolkit:
+  doneLabel: Terminé
   name: Boîte à outils Pinpoint
   laptop: Ordinateur
   tablet: Tablette
@@ -219,6 +220,7 @@ sessions:
   openFailed: "Impossible d'ouvrir la revue : $1"
   continue: Reprendre la revue
 comment:
+  sentAs: Envoyé · $1
   show: Afficher sur la page
   edit: Modifier
   close: Fermer le commentaire $1
@@ -319,9 +321,13 @@ badge:
   idle: 'Pinpoint : relire ce site'
   blocked: Pinpoint ne peut pas fonctionner sur cette page
 footer:
+  sendN: Envoyer $1
+  check: Vérifier
+  send: Envoyer
   connect: Connectez Linear dans les Paramètres pour envoyer ces commentaires.
   goesInto: Va dans $1 · $2
 pins:
+  comment: Commentaire $1
   frame: Commentaire Pinpoint $1
   composer: Commentaire Pinpoint
 picker:

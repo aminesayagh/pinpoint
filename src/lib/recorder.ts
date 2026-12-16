@@ -21,7 +21,7 @@ export const recordingState = async () =>
 export async function stopRecording(sessionId: string) {
   if ((await recordingState())?.sessionId !== sessionId) return;
   const r = (await toRecorder({ type: MSG.recStop })) as { error: string } | undefined;
-  if (r?.error) throw new Error(r.error);
+  if (r?.error) throw new Error(i18n.t('capture.recordingNotSaved', [r.error]));
 }
 
 /**
