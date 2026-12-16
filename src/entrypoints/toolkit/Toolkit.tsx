@@ -115,6 +115,11 @@ const boxClass = tv({
  * the bar's edge (its 4 px padding and its border).
  */
 const TIP_OFFSET = 9;
+/** The grip at the bar's left: faded out at rest, its place kept so the tools never move. */
+const gripClass = tv({
+  base: 'flex pl-1 transition-opacity duration-200',
+  variants: { shown: { true: 'opacity-100', false: 'opacity-0' } },
+});
 /** The box recording's dot, in its black chip. */
 const recDotClass = tv({
   base: 'size-2 rounded-full bg-current',
@@ -224,7 +229,7 @@ export function Toolkit() {
   // The pointer on the bar (React Aria's hover: mouse and pen only, not a tap's emulated hover).
   const [onBar, setOnBar] = useState(false);
   const { hoverProps: barHover } = useHover({ onHoverChange: setOnBar });
-  // The grip: out of the bar at rest, its space too; shown on hover, while it is used, and with the
+  // The grip: hidden at rest, its place kept; shown on hover, while it is used, and with the
   // keyboard in the bar.
   const gripShown = onBar || dragging || !!rec || focused;
   // Tooltips toward the middle of the window, where the frame makes room for them.
@@ -488,7 +493,7 @@ export function Toolkit() {
   const measuredFor = useRef('');
   // The count per size, not only the total: each sets its button's width.
   // The grip and the recording's time come and go too, and take room.
-  const measureKey = `${perScreen('laptop')}:${perScreen('tablet')}:${perScreen('phone')}:${view.screen}:${layout.avail}:${gripShown}:${!!sessionRec}`;
+  const measureKey = `${perScreen('laptop')}:${perScreen('tablet')}:${perScreen('phone')}:${view.screen}:${layout.avail}:${!!sessionRec}`;
   useLayoutEffect(() => {
     if (rec || !bar.current) return;
     const key = measureKey;
@@ -676,7 +681,8 @@ export function Toolkit() {
                   the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
                   they move the bar. Its leaving steps out of the row at once (pop), so the bar shrinks
                   while it fades. */}
-            <Show when={gripShown} as="span" layout="position" pop className="flex pl-1">
+            {/* Its place kept at rest (the board): showing it moves nothing in the bar. */}
+            <span className={gripClass({ shown: gripShown })}>
               <Hint label={i18n.t('toolkit.move')} plain placement={tip} offset={TIP_OFFSET}>
                 <button
                   type="button"
@@ -688,7 +694,7 @@ export function Toolkit() {
                   <GripVertical size={16} />
                 </button>
               </Hint>
-            </Show>
+            </span>
             {/* Every button 32 px high: HeroUI makes small buttons 36 px in a narrow window, and the
                 toolkit's frame is one; the bar keeps 40 px. */}
             <Toolbar
