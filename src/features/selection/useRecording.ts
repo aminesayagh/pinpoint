@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { listen, type FromRecorder, type RecorderState } from '@/lib/messages';
 import { recordingState, startRecording, toRecorder } from '@/lib/recorder';
 import { hasSiteAccess } from '@/lib/sites';
+import { allowedSites } from '@/lib/store';
 import { MSG } from '@/lib/messageNames';
 
 export { holdRecording, recordingState, stopRecording } from '@/lib/recorder';
@@ -61,7 +62,15 @@ export function useRecording(sessionId: string, paused: boolean) {
     const onUpdated = (id: number, change: { url?: string }) =>
       id === mine.tabId && change.url && void sync();
     browser.tabs.onUpdated.addListener(onUpdated);
-    return () => browser.tabs.onUpdated.removeListener(onUpdated);
+    // MAS-300: a site removed or allowed again in Settings, or Chrome's grant taken back.
+    const onAccess = () => void sync();
+    const unwatch = allowedSites.watch(onAccess);
+    browser.permissions.onRemoved.addListener(onAccess);
+    return () => {
+      browser.tabs.onUpdated.removeListener(onUpdated);
+      unwatch();
+      browser.permissions.onRemoved.removeListener(onAccess);
+    };
   }, [mine, paused]);
 
   // `now` ticks once a second: right after a start or a resume it can still be older than `at`.

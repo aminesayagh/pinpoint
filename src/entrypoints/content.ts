@@ -35,7 +35,6 @@ export default defineContentScript({
     const shutdown = () => {
       if (!alive) return;
       alive = false;
-      stopListening();
       document.removeEventListener(CONSOLE_EVENT, onConsole);
       document.removeEventListener('pointerdown', check, true);
       document.removeEventListener('keydown', onShortcut, true);
@@ -44,6 +43,12 @@ export default defineContentScript({
       toolkit.remove();
       recBox.hide();
       pins.set([]);
+      // Last, and guarded: once the extension is reloaded, the runtime itself may be gone.
+      try {
+        stopListening();
+      } catch {
+        /* cut off already */
+      }
     };
     const check = () => {
       if (!browser.runtime?.id) shutdown();

@@ -11,6 +11,7 @@ import { environment } from '@/lib/environment';
 import {
   allowGranted,
   blockedByChrome,
+  grantedSites,
   hasSiteAccess,
   injectContentScript,
   requestSiteAccess,
@@ -119,9 +120,11 @@ export default defineBackground(() => {
 
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   // MAS-300: never from a site the reviewer removed, though its page script may still be running.
+  // One after another: the trail keeps the order the steps came in, whatever each check takes.
+  let saving = Promise.resolve();
   listen<FromPage>((m, sender) => {
     if (m.type !== MSG.step && m.type !== MSG.log) return;
-    void (async () => {
+    saving = saving.then(async () => {
       if (!(await hasSiteAccess(sender.tab?.url))) return;
       if (m.type === MSG.step) await addInteraction(m.page, m.step);
       // UC-50: the reviewed page's console, kept for the session in progress only.
@@ -132,7 +135,7 @@ export default defineBackground(() => {
           page_url: m.entry.page_url,
           logged_at: m.at,
         });
-    })().catch(() => {});
+    }).catch(() => {});
   });
 
   // UC-51: a recording never covers a site the reviewer hasn't allowed, nor a session that isn't
@@ -150,15 +153,27 @@ export default defineBackground(() => {
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (change.url) void holdRecording(tabId, change.url).catch(() => {});
   });
-  // MAS-300: a site removed (or Chrome's grant taken back): Chrome leaves the page script running
-  // in the pages already open, so each is told to stop, and a recording of one pauses.
-  const stopRemovedPages = async () => {
-    for (const tab of await browser.tabs.query({})) {
-      if (!tab.id || (await hasSiteAccess(tab.url))) continue;
-      void toTab(tab.id, { type: MSG.siteRemoved });
-      await holdRecording(tab.id, tab.url).catch(() => {});
-    }
-  };
+  // MAS-300: the allowed sites changed. Chrome leaves the page script running in pages already
+  // open, so those of a removed site are told to stop; those of an allowed site that have none (a
+  // site allowed again) get it; the recording pauses or resumes. One run at a time, so a quick
+  // remove-then-allow ends with the script on the page.
+  let syncing = Promise.resolve();
+  const syncPages = () =>
+    (syncing = syncing
+      .then(async () => {
+        const granted = await grantedSites();
+        for (const tab of await browser.tabs.query({})) {
+          const site = sitePattern(tab.url);
+          if (!tab.id || !site) continue;
+          if (!granted.includes(site)) await toTab(tab.id, { type: MSG.siteRemoved });
+          else if ((await toTab(tab.id, { type: MSG.ping })) !== true)
+            await injectContentScript(tab.id).catch(() => {});
+        }
+        const rec = (await toExtension({ type: MSG.recState })) as RecorderState | undefined;
+        const tab = rec && (await browser.tabs.get(rec.tabId).catch(() => undefined));
+        if (tab?.id) await holdRecording(tab.id, tab.url);
+      })
+      .catch(() => {}));
 
   // The window marks (captureBusy), written here only, one after another: two writes at once
   // would each keep the other's old value.
@@ -220,11 +235,11 @@ export default defineBackground(() => {
   browser.permissions.onAdded.addListener(() => void startPending());
   browser.permissions.onRemoved.addListener(() => {
     void syncContentScript();
-    void stopRemovedPages().catch(() => {});
+    void syncPages();
   });
   allowedSites.watch(() => {
     void syncContentScript();
-    void stopRemovedPages().catch(() => {});
+    void syncPages();
   });
   browser.runtime.onInstalled.addListener(() => {
     void syncContentScript();
