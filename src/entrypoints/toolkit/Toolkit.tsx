@@ -220,8 +220,12 @@ export function Toolkit() {
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   })();
   // The pointer on the bar (React Aria's hover: mouse and pen only, not a tap's emulated hover).
+  // On the toolkit's frame, not only the bar: the frame grows for the tooltips' room, and Chrome
+  // then counts the pointer as leaving the bar; the room went, the frame shrank, the pointer was
+  // on the bar again, and so on, ending with no room and every tooltip cut. The frame holds its
+  // own room, so growing never counts as leaving it.
   const [onBar, setOnBar] = useState(false);
-  const { hoverProps: barHover } = useHover({ onHoverChange: setOnBar });
+  const { hoverProps: frameHover } = useHover({ onHoverChange: setOnBar });
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
   // That room exists only while the pointer is on the bar or the keyboard in it (MAS-248).
@@ -292,7 +296,9 @@ export function Toolkit() {
     };
     report.current();
   }, []);
-  useResizeObserver({ ref: box, onResize: () => report.current() });
+  // The border box: the tooltips' room is padding, which the content box never sees change, so the
+  // frame never grew for it and every tooltip was cut at the frame's edge.
+  useResizeObserver({ ref: box, box: 'border-box', onResize: () => report.current() });
 
   function panel(request: Omit<OpenSessionRequest, 'at'>) {
     if (!tab) return Promise.resolve(false); // the buttons wait for it
@@ -610,6 +616,7 @@ export function Toolkit() {
           }
         }}
         {...focusWithinProps}
+        {...frameHover}
       >
         {layout.up && list}
         {layout.up && more}
@@ -628,7 +635,7 @@ export function Toolkit() {
           className="overflow-hidden border border-default bg-surface"
           style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
-          <div {...barHover} className="flex items-center">
+          <div className="flex items-center">
             {/* Every button 32 px high: HeroUI makes small buttons 36 px in a narrow window, and the
                 toolkit's frame is one; the bar keeps 40 px. */}
             <Toolbar
