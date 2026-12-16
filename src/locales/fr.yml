@@ -240,6 +240,7 @@ capture:
   otherTab: un autre onglet était affiché
   notVisible: l'élément n'est pas visible à l'écran
 menu:
+  refresh: Actualiser depuis Linear
   issues: Gérer les tickets
   account: Gérer le compte
   export: Exporter les paramètres

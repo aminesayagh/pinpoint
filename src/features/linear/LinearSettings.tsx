@@ -7,7 +7,6 @@ import { Button, Card, Description, Dropdown, Input, Label, TextField } from '@h
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {
-  saveUser,
   SETTING,
   updateConfigurationSettings,
   type ConfigurationSetting,
@@ -16,15 +15,15 @@ import {
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
 import {
-  getTeamOptions,
-  getTeams,
-  getViewer,
+  // An imported file is checked against Linear as it is now, not against what was kept.
+  getTeamOptions as askTeamOptions,
   LinearError,
   PRIORITIES,
   type Named,
   type Team,
 } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
+import { ensureUser, getTeamOptions, getTeams } from './linearCache';
 import { AllowedSites } from '@/features/sessions/SiteAccess';
 import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
@@ -50,10 +49,9 @@ export function LinearSettings({
     if (!board?.connected) return;
     let live = true;
     linearToken()
-      .then((t) => Promise.all([getViewer(t), getTeams(t)]))
+      .then((t) => Promise.all([ensureUser(), getTeams(t)]))
       .then(([v, t]) => {
         if (!live) return; // disconnected meanwhile: no one to save
-        void saveUser(v).catch(() => {}); // a new name or picture since last time
         setViewer(v);
         setTeams(t);
         setError(undefined);
@@ -295,7 +293,7 @@ function ConfigurationFile({
           return false;
         });
       } else {
-        const o = await getTeamOptions(await linearToken(), team);
+        const o = await askTeamOptions(await linearToken(), team);
         keep = settings.filter((s) => {
           if (s.type === SETTING.title_template || s.field === 'team') return true;
           // Unknown in a partial list: kept, it may be past Linear's first page.

@@ -4,7 +4,7 @@
 import { i18n } from '#i18n';
 import { useEffect, useState } from 'react';
 import { storage, type WxtStorageItem } from 'wxt/utils/storage';
-import type { Member } from '@/features/linear/mentions';
+import type { Kept } from '@/features/linear/kept';
 import type {
   ContextCommentRequest,
   OpenSessionRequest,
@@ -170,10 +170,9 @@ export function useStored<T>(item?: WxtStorageItem<T, Record<string, unknown>>) 
 }
 
 /**
- * The Linear team members offered by "@", per team, kept for the browser session (in memory): the
- * comment box shows them at once instead of asking Linear each time it opens (MAS-226).
+ * What Pinpoint read from Linear (teams, their projects, labels and members), kept so it asks
+ * only once (see features/linear/linearCache.ts). Cleared in effect by a disconnect.
  */
-export const teamMembers = storage.defineItem<Record<string, { at: number; members: Member[] }>>(
-  'session:pinpoint_team_members',
-  { fallback: {} },
-);
+export const linearKept = storage.defineItem<Kept>('local:pinpoint_linear_kept', {
+  fallback: { values: {} },
+});

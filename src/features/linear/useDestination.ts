@@ -1,7 +1,7 @@
 import { i18n } from '#i18n';
 import { useEffect, useState } from 'react';
 import { useBoard } from '@/features/linear/useConfiguration';
-import { getTeamOptions, getTeams } from './api';
+import { getTeamOptions, getTeams } from './linearCache';
 import { linearToken } from './oauth';
 
 /** Human-readable "Team › Project" for stored Linear ids. Falls back to "Linear" while loading or offline. */

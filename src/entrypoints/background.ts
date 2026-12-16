@@ -44,6 +44,7 @@ import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 import { updateBadge, updateBadges } from '@/lib/badge';
 import { MSG } from '@/lib/messageNames';
+import { ensureUser } from '@/features/linear/linearCache';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) => (session ? i18n.t('menu.comment') : i18n.t('menu.start'));
@@ -94,6 +95,9 @@ function commentOrStart(tab: TabLike, mode?: CaptureMode) {
 }
 
 export default defineBackground(() => {
+  // The connected person, asked from Linear only when the local data lost it (the comment card
+  // showed "?"), and their picture kept as a file.
+  void ensureUser().catch(() => {});
   // The toolkit on the page (MAS-232): its tab, and the tab's screen size.
   watchViews();
   // The toolkit's and the side panel's requests (lib/background.ts).

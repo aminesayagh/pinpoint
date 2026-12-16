@@ -5,6 +5,8 @@ import { Header } from '@/components/Header';
 import { Show, Variant } from '@/components/Show';
 import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { LinearSettings, type FileRequest } from '@/features/linear/LinearSettings';
+import { refreshFromLinear } from '@/features/linear/linearCache';
+import { linearToken } from '@/features/linear/oauth';
 import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
 import {
@@ -162,12 +164,21 @@ export default function App() {
     }
   }
 
-  const openSettings = (key: SettingsKey) =>
+  const openSettings = (key: SettingsKey) => {
+    if (key === 'refresh') {
+      // Then the account, which shows the name and picture just read.
+      void linearToken()
+        .then(refreshFromLinear)
+        .then(() => setView({ name: 'settings', tab: 'account' }))
+        .catch((e: Error) => setError(e.message));
+      return;
+    }
     setView({
       name: 'settings',
       tab: key === 'account' ? 'account' : 'issues',
       file: key === 'export' || key === 'import' ? { kind: key, at: Date.now() } : undefined,
     });
+  };
 
   // The same footer on the list and on the settings screens: Start session, and the settings.
   const footer = (

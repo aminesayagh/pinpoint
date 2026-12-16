@@ -1,6 +1,7 @@
 import { listConfigurationSettings } from '@/lib/db';
 import type { DestinationNames } from '@/features/export/exportComments';
-import { getTeamOptions, getTeams, PRIORITIES } from './api';
+import { PRIORITIES } from './api';
+import { getTeamOptions, getTeams } from './linearCache';
 import { readConfiguration } from './configuration';
 import { linearToken } from './oauth';
 

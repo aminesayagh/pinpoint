@@ -240,6 +240,7 @@ capture:
   otherTab: another tab was shown
   notVisible: the element is not visible on screen
 menu:
+  refresh: Refresh from Linear
   issues: Manage issues
   account: Manage account
   export: Export settings
