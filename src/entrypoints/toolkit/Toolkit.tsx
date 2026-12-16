@@ -15,7 +15,6 @@ import {
   Video,
 } from 'lucide-react';
 
-import { useFocusRing } from 'react-aria';
 import { useResizeObserver } from '@react-aria/utils';
 import {
   Button,
@@ -99,15 +98,16 @@ const frameClass = tv({
   base: 'flex h-dvh w-full justify-start',
   variants: { up: { true: 'items-end', false: 'items-start' } },
 });
-/** Around the bar: room for its shadow; `tips`, room for the tooltips on the list's side. */
+/**
+ * Around the bar: room for its shadow, and always room for the tooltips on the list's side. Made
+ * only on hover, the room resized and moved the frame under the pointer (a visible refresh) and
+ * raced the tooltips, which came out cut. The cost, chosen: a transparent strip above (or below)
+ * the bar that doesn't pass clicks to the page.
+ */
 const boxClass = tv({
   // The bar and its lists at the left: a list wider than the collapsed bar doesn't move it.
   base: 'flex w-max flex-col items-start gap-1 px-2 py-4',
-  variants: { tips: { true: '', false: '' }, up: { true: '', false: '' } },
-  compoundVariants: [
-    { tips: true, up: true, class: 'pt-16' },
-    { tips: true, up: false, class: 'pb-16' },
-  ],
+  variants: { up: { true: 'pt-16', false: 'pb-16' } },
 });
 /**
  * Tooltips clear the bar, not only their button: HeroUI's 3 px from the button would put them on
@@ -202,8 +202,6 @@ export function Toolkit() {
   // From the page: where the list opens, and how wide the bar may be.
   // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<Layout>({ up: true });
-  // The keyboard focus inside: the tooltips get their room.
-  const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
   // MAS-239: a box being recorded on this tab (the side panel records it): the bar shows its
   // time, Pause and Save, and stays open.
   const rec = useStored(tab ? recBox(tab.id) : undefined) ?? undefined;
@@ -220,34 +218,13 @@ export function Toolkit() {
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   })();
   // The pointer on the bar (React Aria's hover: mouse and pen only, not a tap's emulated hover).
-  // The pointer anywhere in the toolkit's frame: the bar, its room, and the tooltip itself, which
-  // is drawn outside the bar's box (a portal). Watching the bar alone, the room went when the frame
-  // grew for it (Chrome counted that as leaving the bar), or when the pointer reached the tooltip,
-  // and the tooltip was cut. The frame's whole document holds all of it.
-  const [onBar, setOnBar] = useState(false);
-  useEffect(() => {
-    const page = document.documentElement;
-    const enter = () => setOnBar(true);
-    const leave = () => setOnBar(false);
-    // Each move counts too: a pointer already over the frame when it loads gets no `enter`.
-    page.addEventListener('pointerenter', enter);
-    page.addEventListener('pointermove', enter);
-    page.addEventListener('pointerleave', leave);
-    return () => {
-      page.removeEventListener('pointerenter', enter);
-      page.removeEventListener('pointermove', enter);
-      page.removeEventListener('pointerleave', leave);
-    };
-  }, []);
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
-  // That room exists only while the pointer is on the bar or the keyboard in it (MAS-248).
-  const tips = onBar || focused;
   // What sits on the list's side of the bar besides the list: the box's padding (the tooltips'
   // room, or the shadow's), the gap, the list's own border and padding, and the error under the
   // bar when the list opens downward.
   // ponytail: the error counted as up to 3 lines (60px); a longer one can still push the bar.
-  const listSide = (tips ? 64 : 16) + 4 + 10 + (!layout.up && error ? 60 : 0);
+  const listSide = 64 + 4 + 10 + (!layout.up && error ? 60 : 0);
 
   // On the session's start and end only, not at every change of the database: the page script
   // reads the site's stylesheets on "on".
@@ -309,8 +286,7 @@ export function Toolkit() {
     };
     report.current();
   }, []);
-  // The border box: the tooltips' room is padding, which the content box never sees change, so the
-  // frame never grew for it and every tooltip was cut at the frame's edge.
+  // The border box: padding (the tooltips' room) counts in the frame's size.
   useResizeObserver({ ref: box, box: 'border-box', onResize: () => report.current() });
 
   function panel(request: Omit<OpenSessionRequest, 'at'>) {
@@ -608,11 +584,7 @@ export function Toolkit() {
     <div className={frameClass({ up: layout.up })}>
       <div
         ref={box}
-        // Room around the bar for its shadow, inside the frame; room for the tooltips on the list's
-        // side (the tooltip, its gap and its shadow) only while the pointer is on the bar or the
-        // keyboard in it, where tooltips show: elsewhere that strip would take the page's clicks
-        // and keep the bar open (MAS-248).
-        className={boxClass({ tips, up: layout.up })}
+        className={boxClass({ up: layout.up })}
         style={{ maxWidth: layout.avail }}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
@@ -627,7 +599,6 @@ export function Toolkit() {
             (document.activeElement as HTMLElement | null)?.blur();
           }
         }}
-        {...focusWithinProps}
       >
         {layout.up && list}
         {layout.up && more}
