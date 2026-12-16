@@ -111,7 +111,12 @@ function useFade(grow?: boolean) {
   if (timing === resizeLarge)
     return {
       ...appear,
-      exit: { ...appear.exit, transition: { ...appear.transition, duration: timing.duration } },
+      // Leaving, it no longer takes clicks: what slides in under it gets them.
+      exit: {
+        ...appear.exit,
+        pointerEvents: 'none' as const,
+        transition: { ...appear.transition, duration: timing.duration },
+      },
       transition: { ...appear.transition, duration: timing.duration, layout: timing },
     };
   return { ...appear, transition: { ...appear.transition, layout: timing } };

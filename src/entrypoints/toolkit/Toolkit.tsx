@@ -94,8 +94,8 @@ const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)
 // The bar's classes that change with its state.
 /** The whole frame: the bar on the side it is anchored to. */
 const frameClass = tv({
-  // The bar at the frame's left: it grows and shrinks to the right, its opener in place.
-  base: 'flex h-dvh w-full justify-start',
+  // Centered, as the page centers the frame: a change of width never moves the bar sideways.
+  base: 'flex h-dvh w-full justify-center',
   variants: { up: { true: 'items-end', false: 'items-start' } },
 });
 /**
@@ -105,8 +105,8 @@ const frameClass = tv({
  * the bar that doesn't pass clicks to the page.
  */
 const boxClass = tv({
-  // The bar and its lists at the left: a list wider than the collapsed bar doesn't move it.
-  base: 'flex w-max flex-col items-start gap-1 px-2 py-4',
+  // The bar and its lists centered on each other, like the frame on the page.
+  base: 'flex w-max flex-col items-center gap-1 px-2 py-4',
   variants: { up: { true: 'pt-16', false: 'pb-16' } },
 });
 /**
@@ -324,15 +324,19 @@ export function Toolkit() {
   }
   // MAS-265: each capture tool's keyboard shortcut. Alt+Shift+key always works (the page hears it
   // when Chrome doesn't); one set at chrome://extensions/shortcuts shows too, read again each time
-  // the tools open.
+  // the page comes back to the front (the reviewer may have just set it there).
   const [shortcuts, setShortcuts] = useState<Record<string, string>>({});
   useEffect(() => {
-    void browser.commands
-      .getAll()
-      .then((all) =>
-        setShortcuts(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
-      )
-      .catch(() => {});
+    const read = () =>
+      void browser.commands
+        .getAll()
+        .then((all) =>
+          setShortcuts(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
+        )
+        .catch(() => {});
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
   }, []);
   const keyOf = (command: string) => `Alt+Shift+${SHORTCUTS[command]!.key}`;
   /** The tool's keyboard shortcut, as its tooltip shows it after the name. */
