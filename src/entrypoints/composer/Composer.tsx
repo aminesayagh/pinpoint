@@ -17,7 +17,9 @@ import {
 } from '@/features/feedback/CommentField';
 import { toDataUrl, useImageInput } from '@/features/feedback/PastedImages';
 import { MSG } from '@/lib/messageNames';
+import { useResizeObserver } from '@react-aria/utils';
 
+const BODY = { current: document.body };
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
 const RECORDED = new URLSearchParams(location.search).has('recorded');
@@ -48,9 +50,9 @@ export function Composer() {
 
   // The emoji dropdown floats past the body: measure after each change, not only on resizes.
   useLayoutEffect(report);
+  // Each change of the body's size (React Aria's observer).
+  useResizeObserver({ ref: BODY, onResize: report });
   useEffect(() => {
-    const resize = new ResizeObserver(report);
-    resize.observe(document.body);
     // The emoji picker floats past the body: measure when it comes, and once it has opened.
     const stopFloating = watchFloating(report);
     // The page focuses the frame once it loads: hand it on to the text.
@@ -58,7 +60,6 @@ export function Composer() {
     focus();
     window.addEventListener('focus', focus);
     return () => {
-      resize.disconnect();
       stopFloating();
       window.removeEventListener('focus', focus);
     };

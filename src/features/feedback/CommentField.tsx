@@ -174,13 +174,6 @@ export function CommentField({
     box.current?.setSelectionRange(caretAfter.current, caretAfter.current);
     caretAfter.current = undefined;
   }, [text]);
-  // One line to start, growing with the text.
-  useLayoutEffect(() => {
-    const t = box.current;
-    if (!t) return;
-    t.style.height = '20px';
-    t.style.height = `${t.scrollHeight}px`;
-  }, [text, open]);
 
   /** Puts text at the caret, as if typed. */
   function insert(s: string) {
@@ -239,7 +232,8 @@ export function CommentField({
             onSubmit();
           }
         }}
-        className="relative h-5 max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-foreground outline-none placeholder:text-muted"
+        // One line to start, growing with the text: the browser sizes it (field-sizing).
+        className="relative field-sizing-content min-h-5 max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-foreground outline-none placeholder:text-muted"
       />
     </div>
   );

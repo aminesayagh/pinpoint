@@ -1,4 +1,5 @@
 import { Button, Focusable, Tooltip } from '@heroui/react';
+import { Show } from './Show';
 import type { ComponentProps, DOMAttributes, ReactElement } from 'react';
 
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
@@ -11,11 +12,17 @@ export function Hint({
   label,
   plain,
   placement,
+  offset,
+  shortcut,
   children,
 }: {
   label: string;
+  /** A keyboard shortcut shown after the label, lighter: the name reads first. */
+  shortcut?: string;
   plain?: boolean;
   placement?: Placement;
+  /** Gap to the trigger, in px (HeroUI's 3 by default). */
+  offset?: number;
   children: ReactElement;
 }) {
   return (
@@ -25,7 +32,13 @@ export function Hint({
       ) : (
         children
       )}
-      <Tooltip.Content placement={placement}>{label}</Tooltip.Content>
+      <Tooltip.Content placement={placement} offset={offset}>
+        {label}
+        {/* Lighter on an inner span: Show animates its own opacity. */}
+        <Show when={shortcut} as="span">
+          <span className="opacity-50">{` · ${shortcut}`}</span>
+        </Show>
+      </Tooltip.Content>
     </Tooltip>
   );
 }

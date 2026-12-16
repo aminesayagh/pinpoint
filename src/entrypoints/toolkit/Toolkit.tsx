@@ -5,7 +5,6 @@ import {
   Circle,
   Ellipsis,
   Crop,
-  GripVertical,
   Laptop,
   MessageSquare,
   Pause,
@@ -16,7 +15,7 @@ import {
   Video,
 } from 'lucide-react';
 
-import { useFocusRing, useHover, useMove } from 'react-aria';
+import { useResizeObserver } from '@react-aria/utils';
 import {
   Button,
   ListBox,
@@ -62,7 +61,6 @@ import {
   recBox,
   revealComment,
   takeRequest,
-  toolkitUi,
   useStored,
   views,
   viewsLost,
@@ -76,10 +74,9 @@ import { RECORDING_ENABLED } from '@/lib/recorder';
 import { MSG } from '@/lib/messageNames';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
-// places it). Kept open at first ("…" chosen); otherwise it collapses to the grip, "…" and the
-// comments 800 ms after the pointer leaves, and only hovering "…" opens it again: "…" never moves,
-// and the rest of the collapsed bar opens nothing (MAS-289, board "Toolkit · Reviewer"). It makes the
-// comments itself, and draws their pins, with the side panel closed: only Done opens the panel.
+// places it). Always open: the tools, the sizes, the comments, the session recording and Done.
+// It makes the comments itself, and draws their pins, with the side panel closed: only Done opens
+// the panel.
 
 /** The toolkit's names for the sizes (its Laptop, Tablet and Phone buttons). */
 /** The toolkit's size for each of those names. */
@@ -97,18 +94,26 @@ const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)
 // The bar's classes that change with its state.
 /** The whole frame: the bar on the side it is anchored to. */
 const frameClass = tv({
+  // Centered, as the page centers the frame: a change of width never moves the bar sideways.
   base: 'flex h-dvh w-full justify-center',
   variants: { up: { true: 'items-end', false: 'items-start' } },
 });
-/** Around the bar: room for its shadow; `tips`, room for the tooltips on the list's side. */
+/**
+ * Around the bar: room for its shadow, and always room for the tooltips on the list's side. Made
+ * only on hover, the room resized and moved the frame under the pointer (a visible refresh) and
+ * raced the tooltips, which came out cut. The cost, chosen: a transparent strip above (or below)
+ * the bar that doesn't pass clicks to the page.
+ */
 const boxClass = tv({
+  // The bar and its lists centered on each other, like the frame on the page.
   base: 'flex w-max flex-col items-center gap-1 px-2 py-4',
-  variants: { tips: { true: '', false: '' }, up: { true: '', false: '' } },
-  compoundVariants: [
-    { tips: true, up: true, class: 'pt-16' },
-    { tips: true, up: false, class: 'pb-16' },
-  ],
+  variants: { up: { true: 'pt-16', false: 'pb-16' } },
 });
+/**
+ * Tooltips clear the bar, not only their button: HeroUI's 3 px from the button would put them on
+ * the bar's edge (its 4 px padding and its border).
+ */
+const TIP_OFFSET = 9;
 /** The box recording's dot, in its black chip. */
 const recDotClass = tv({
   base: 'size-2 rounded-full bg-current',
@@ -166,8 +171,6 @@ export function Toolkit() {
   // The tab's screen size, as the background keeps it.
   const allViews = useStored(views);
   const view: View = (tab && allViews?.[tab.id]) || {};
-  const ui = useStored(toolkitUi) ?? {};
-  const pinned = ui.pinned ?? true; // pinned at first (MAS-289)
   const sessionRec = useSessionRecording(live?.session?.id, RECORDING_ENABLED);
   // A comment being written or a box recorded, in any window (the session is shared by all, and
   // the tab may have moved): Done waits, or it would be lost.
@@ -175,24 +178,17 @@ export function Toolkit() {
   const marked = anyBusy(busyMarks);
   // Which message: the box is in this window, or in another one (where this page shows none).
   const busyMessage = tab && !busyIn(busyMarks, tab.windowId) ? BUSY_ELSEWHERE : BUSY_MESSAGE;
-  const [hover, setHover] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(closing.current), []);
-  // A tap or click elsewhere on the page takes the focus out of the frame: the bar closes (a tap
-  // that opened it has no "pointer left" to close it).
-  // The lists close too: open, they keep the bar from collapsing.
+  // A tap or click elsewhere on the page takes the focus out of the frame: the lists close.
   useEffect(() => {
     const left = () => {
-      setHover(false);
       setListOpen(false);
       setMoreOpen(false);
     };
     window.addEventListener('blur', left);
     return () => window.removeEventListener('blur', left);
   }, []);
-  const [dragging, setDragging] = useState(false);
   const [commandError, setError] = useState<string>(); // a size or panel that failed
   // The comment or recording is finished: why Done waited no longer holds.
   if (!marked && (commandError === BUSY_MESSAGE || commandError === BUSY_ELSEWHERE))
@@ -206,8 +202,6 @@ export function Toolkit() {
   // From the page: where the list opens, and how wide the bar may be.
   // From the page: where the list opens, and how wide the bar may be.
   const [layout, setLayout] = useState<Layout>({ up: true });
-  // The keyboard focus inside keeps it open; a click's focus doesn't (the bar closes as usual).
-  const { isFocusVisible: focused, focusProps: focusWithinProps } = useFocusRing({ within: true });
   // MAS-239: a box being recorded on this tab (the side panel records it): the bar shows its
   // time, Pause and Save, and stays open.
   const rec = useStored(tab ? recBox(tab.id) : undefined) ?? undefined;
@@ -223,44 +217,14 @@ export function Toolkit() {
     const s = Math.floor((rec.elapsed + (rec.paused ? 0 : Math.max(0, tick - rec.at))) / 1000);
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   })();
-  // Never collapsed while something is under way: a capture or its comment box, a box recording, a
-  // list, a drag.
-  const open =
-    hover ||
-    focused ||
-    pinned ||
-    listOpen ||
-    moreOpen ||
-    dragging ||
-    !!rec ||
-    capture.step !== 'idle';
-  // The grip: out of the bar at rest, its space too (the user's choice over the board's kept
-  // space); shown on hover, collapsed, while it is used, and with the keyboard in the bar.
-  const gripShown = hover || !open || dragging || !!rec || focused;
-  // React Aria's hover (mouse and pen only, not a tap's emulated hover) and focus within.
-  // Opened by the bar itself, not by the frame's transparent margin around it…
-  const [onBar, setOnBar] = useState(false);
-  const { hoverProps: barHover } = useHover({ onHoverChange: setOnBar });
-  // …only "…" opens it: the bar opens to its right, so "…" stays under the pointer.
-  const { hoverProps: openerHover } = useHover({ onHoverStart: () => setHover(true) });
-  // …kept open while the pointer is anywhere in the frame (the list, the tooltips' room), and a
-  // moment after it left, so a pointer passing over an edge doesn't make it flicker.
-  const { hoverProps: frameHover } = useHover({
-    onHoverStart: () => clearTimeout(closing.current),
-    onHoverEnd: () => {
-      clearTimeout(closing.current);
-      closing.current = setTimeout(() => setHover(false), 800);
-    },
-  });
+  // The pointer on the bar (React Aria's hover: mouse and pen only, not a tap's emulated hover).
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
-  // That room exists only while the pointer is on the bar or the keyboard in it (MAS-248).
-  const tips = open && (onBar || focused);
   // What sits on the list's side of the bar besides the list: the box's padding (the tooltips'
   // room, or the shadow's), the gap, the list's own border and padding, and the error under the
   // bar when the list opens downward.
   // ponytail: the error counted as up to 3 lines (60px); a longer one can still push the bar.
-  const listSide = (tips ? 64 : 16) + 4 + 10 + (!layout.up && open && error ? 60 : 0);
+  const listSide = 64 + 4 + 10 + (!layout.up && error ? 60 : 0);
 
   // On the session's start and end only, not at every change of the database: the page script
   // reads the site's stylesheets on "on".
@@ -316,17 +280,14 @@ export function Toolkit() {
       // now, it would pair the old frame's place with the new height, and the bar would jump.
       const inBox = r.offsetTop - b.offsetTop;
       const barTop = anchoredDown.current ? height - b.offsetHeight + inBox : inBox;
-      toPage({ size: { width, height, barTop, barHeight: r.offsetHeight } });
+      toPage({
+        size: { width, height, barTop, barHeight: r.offsetHeight },
+      });
     };
     report.current();
-    const o = new ResizeObserver(() => report.current());
-    o.observe(box.current!);
-    return () => o.disconnect();
   }, []);
-
-  function saveUi(next: { pinned?: boolean }) {
-    void toolkitUi.setValue(next);
-  }
+  // The border box: padding (the tooltips' room) counts in the frame's size.
+  useResizeObserver({ ref: box, box: 'border-box', onResize: () => report.current() });
 
   function panel(request: Omit<OpenSessionRequest, 'at'>) {
     if (!tab) return Promise.resolve(false); // the buttons wait for it
@@ -363,25 +324,27 @@ export function Toolkit() {
   }
   // MAS-265: each capture tool's keyboard shortcut. Alt+Shift+key always works (the page hears it
   // when Chrome doesn't); one set at chrome://extensions/shortcuts shows too, read again each time
-  // the tools open.
+  // the page comes back to the front (the reviewer may have just set it there).
   const [shortcuts, setShortcuts] = useState<Record<string, string>>({});
   useEffect(() => {
-    if (!open) return;
-    void browser.commands
-      .getAll()
-      .then((all) =>
-        setShortcuts(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
-      )
-      .catch(() => {});
-  }, [open]);
+    const read = () =>
+      void browser.commands
+        .getAll()
+        .then((all) =>
+          setShortcuts(Object.fromEntries(all.map((c) => [c.name ?? '', c.shortcut ?? '']))),
+        )
+        .catch(() => {});
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, []);
   const keyOf = (command: string) => `Alt+Shift+${SHORTCUTS[command]!.key}`;
-  const withKey = (label: string, command: string) => {
+  /** The tool's keyboard shortcut, as its tooltip shows it after the name. */
+  const keysOf = (command: string) => {
     const set = shortcuts[command];
-    const keys =
-      set && set !== keyOf(command)
-        ? i18n.t('toolkit.keyOr', [keyOf(command), set])
-        : keyOf(command);
-    return `${label} · ${keys}`;
+    return set && set !== keyOf(command)
+      ? i18n.t('toolkit.keyOr', [keyOf(command), set])
+      : keyOf(command);
   };
   function startCapture(cursor: CaptureMode) {
     setListOpen(false);
@@ -440,44 +403,6 @@ export function Toolkit() {
   }
   const screen = (s?: Screen) => void show({ screen: s ?? 'laptop' });
 
-  // The grip. The pointer: total distance from where the drag started, in screen pixels, since
-  // the frame moves with the bar (frame coordinates, as React Aria's useMove measures them, would
-  // shift under the pointer). Pointer capture keeps the events coming past the frame's edge.
-  const drag = useRef<{ id: number; x: number; y: number }>(undefined);
-  const pointer = {
-    onPointerDown(e: React.PointerEvent) {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { id: e.pointerId, x: e.screenX, y: e.screenY };
-      setDragging(true);
-      toPage({ drag: 'start' });
-    },
-    onPointerMove(e: React.PointerEvent) {
-      const d = drag.current;
-      if (d?.id === e.pointerId) toPage({ drag: { dx: e.screenX - d.x, dy: e.screenY - d.y } });
-    },
-    // Up, cancelled or capture lost: ended once.
-    onLostPointerCapture() {
-      if (!drag.current) return;
-      drag.current = undefined;
-      setDragging(false);
-      toPage({ drag: 'end' });
-    },
-  };
-  // The arrow keys, once the grip has the focus: React Aria's useMove (Shift for bigger steps).
-  const keys = useRef({ x: 0, y: 0 });
-  const { moveProps } = useMove({
-    onMoveStart() {
-      keys.current = { x: 0, y: 0 };
-      toPage({ drag: 'start' });
-    },
-    onMove(e) {
-      const step = e.shiftKey ? 50 : 10;
-      keys.current = { x: keys.current.x + e.deltaX * step, y: keys.current.y + e.deltaY * step };
-      toPage({ drag: { dx: keys.current.x, dy: keys.current.y } });
-    },
-    onMoveEnd: () => toPage({ drag: 'end' }),
-  });
-
   // The session's comments by the toolkit size they were made at (none chosen: laptop), in the
   // order sizes first appear. Not the window's width: the counts match the size buttons (MAS-259).
   const toolkitSize = (c: (typeof comments)[number]) => c.metadata.screen ?? 'laptop';
@@ -506,7 +431,7 @@ export function Toolkit() {
   };
 
   // A narrow page (a phone size): past 80% of its width, the sizes go into "…" first, then the
-  // comments (MAS-289); "…" then moves to the right end, the grip, the tools and the session group
+  // comments (MAS-289); "…" then holds them at the right end; the tools and the session group
   // stay. Their widths are
   // measured with all of them shown, so moving them doesn't change the measure.
   const [hide, setHide] = useState(0);
@@ -517,10 +442,10 @@ export function Toolkit() {
   // What the last measure was taken with: when it changes, everything is shown and measured again.
   const measuredFor = useRef('');
   // The count per size, not only the total: each sets its button's width.
-  // The grip and the recording's time come and go too, and take room.
-  const measureKey = `${perScreen('laptop')}:${perScreen('tablet')}:${perScreen('phone')}:${view.screen}:${layout.avail}:${gripShown}:${!!sessionRec}`;
+  // The recording's time comes and goes too, and takes room.
+  const measureKey = `${perScreen('laptop')}:${perScreen('tablet')}:${perScreen('phone')}:${view.screen}:${layout.avail}:${!!sessionRec}`;
   useLayoutEffect(() => {
-    if (!open || rec || !bar.current) return;
+    if (rec || !bar.current) return;
     const key = measureKey;
     // Counts, the size chosen or the room changed while groups are in "…": shown again first, so
     // their new widths are measured (before paint: no flicker).
@@ -538,12 +463,12 @@ export function Toolkit() {
     let width = fullWidth.current;
     while (width > room && n < 2) {
       width -= groupWidths.current[n]!;
-      if (n === 0) width += MORE_WIDTH - OPENER_WIDTH;
+      if (n === 0) width += MORE_WIDTH;
       n += 1;
     }
     if (n !== hide) setHide(n);
     // Measured again when what the bar shows changes: the counts, the comments, the size chosen.
-  }, [open, rec, hide, layout.avail, measureKey]);
+  }, [rec, hide, layout.avail, measureKey]);
 
   // The session's comments: after the sizes, or next to "…" while the bar is collapsed.
   const commentsTool = (
@@ -663,13 +588,8 @@ export function Toolkit() {
     <div className={frameClass({ up: layout.up })}>
       <div
         ref={box}
-        // Room around the bar for its shadow, inside the frame; room for the tooltips on the list's
-        // side (the tooltip, its gap and its shadow) only while the pointer is on the bar or the
-        // keyboard in it, where tooltips show: elsewhere that strip would take the page's clicks
-        // and keep the bar open (MAS-248).
-        className={boxClass({ tips, up: layout.up })}
+        className={boxClass({ up: layout.up })}
         style={{ maxWidth: layout.avail }}
-        {...frameHover}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
           // A list open: it closes, and the focus goes back to the button that opened it (the
@@ -680,11 +600,9 @@ export function Toolkit() {
             setMoreOpen(false);
             bar.current?.querySelector<HTMLElement>(back)?.focus();
           } else {
-            setHover(false);
             (document.activeElement as HTMLElement | null)?.blur();
           }
         }}
-        {...focusWithinProps}
       >
         {layout.up && list}
         {layout.up && more}
@@ -699,28 +617,17 @@ export function Toolkit() {
             resizing.current = false;
             report.current();
           }}
-          className="border border-default bg-surface"
+          // What leaves is clipped by the shrinking bar, not left floating past it.
+          className="overflow-hidden border border-default bg-surface"
           style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
-          <div {...barHover} className="flex items-center">
-            {/* A plain button: it only drags, and HeroUI's buttons keep the pointer events. Outside
-                  the toolbar, its own tab stop: in it, the arrow keys move between the tools, here
-                  they move the bar. Its leaving steps out of the row at once (pop), so the bar shrinks
-                  while it fades. */}
-            <Show when={gripShown} as="span" layout="position" pop className="flex pl-1">
-              <Hint label={i18n.t('toolkit.move')} plain placement={tip}>
-                <button
-                  type="button"
-                  aria-label={i18n.t('toolkit.move')}
-                  className="grid h-8 w-6 cursor-grab touch-none place-items-center rounded-lg text-muted active:cursor-grabbing"
-                  {...pointer}
-                  onKeyDown={moveProps.onKeyDown}
-                >
-                  <GripVertical size={16} />
-                </button>
-              </Hint>
-            </Show>
-            <Toolbar aria-label={i18n.t('toolkit.name')} className="flex-nowrap gap-0.5 p-1">
+          <div className="flex items-center">
+            {/* Every button 32 px high: HeroUI makes small buttons 36 px in a narrow window, and the
+                toolkit's frame is one; the bar keeps 40 px. */}
+            <Toolbar
+              aria-label={i18n.t('toolkit.name')}
+              className="h-10 flex-nowrap gap-0.5 p-1 [&_button]:h-8"
+            >
               {/* `layout="position"`: kept from stretching with the bar. `pop`: what leaves steps out
                   of the bar at once, so its layout animation carries the new size. */}
               <Show
@@ -739,6 +646,7 @@ export function Toolkit() {
                     <Hint
                       label={rec.paused ? i18n.t('toolkit.recResume') : i18n.t('toolkit.recPause')}
                       placement={tip}
+                      offset={TIP_OFFSET}
                     >
                       <Button
                         isIconOnly
@@ -753,7 +661,7 @@ export function Toolkit() {
                         {rec.paused ? <Play size={16} /> : <Pause size={16} />}
                       </Button>
                     </Hint>
-                    <Hint label={i18n.t('toolkit.recSave')} placement={tip}>
+                    <Hint label={i18n.t('toolkit.recSave')} placement={tip} offset={TIP_OFFSET}>
                       <Button size="sm" className="rounded-lg" onPress={() => recCmd('save')}>
                         {i18n.t('common.save')}
                       </Button>
@@ -767,40 +675,14 @@ export function Toolkit() {
                 pop
                 className="flex items-center gap-0.5 whitespace-nowrap"
               >
-                {/* "…": hovered, it opens the bar; chosen, it keeps it open. With no room on the
-                      right, it moves to the bar's right end and holds what doesn't fit. */}
-                <Show when={!(open && hide > 0)} as="span" layout="position" pop className="flex">
-                  <span {...openerHover} className="flex">
-                    <Tool
-                      label={pinned ? i18n.t('toolkit.unpin') : i18n.t('toolkit.pin')}
-                      tip={tip}
-                      isSelected={pinned}
-                      onChange={(p) => saveUi({ ...ui, pinned: p })}
-                    >
-                      <Ellipsis size={16} />
-                    </Tool>
-                  </span>
-                </Show>
-                {/* Collapsed: the comments next to "…". A tap opens their list, which opens the
-                      bar (MAS-247: for the keyboard and for touch). */}
-                <Show when={!open} as="span" layout="position" pop className="flex">
-                  {commentsTool}
-                </Show>
-              </Show>
-              <Show
-                when={open && !rec}
-                layout="position"
-                pop
-                className="flex items-center gap-0.5 whitespace-nowrap"
-              >
-                <Separator orientation="vertical" className="h-5" />
                 {/* The ways to start a comment (UC-141, MAS-239): each starts the capture at once,
                       during which the bar is hidden; Esc leaves it. The tool stays chosen until the
                       capture ends (its comment saved or thrown away). */}
                 {CAPTURE_TOOLS.map(([mode, command, label, Icon]) => (
                   <Tool
                     key={mode}
-                    label={withKey(label, command)}
+                    label={label}
+                    shortcut={keysOf(command)}
                     tip={tip}
                     isSelected={capture.step !== 'idle' && capture.tool === mode}
                     isDisabled={!tab}
@@ -855,12 +737,20 @@ export function Toolkit() {
                     </ToggleButtonGroup>
                   </span>
                 </Show>
-                <Show when={hide < 2} as="span" layout="position" pop className="flex">
-                  <span ref={commentsGroup} className="flex items-center gap-0.5">
-                    <Separator orientation="vertical" className="h-5" />
-                    {commentsTool}
-                  </span>
-                </Show>
+              </Show>
+              {/* The comments; on a narrow page, in "…" once the sizes are. */}
+              <Show when={!rec && hide < 2} as="span" layout="position" pop className="flex">
+                <span ref={commentsGroup} className="flex items-center gap-0.5">
+                  <Separator orientation="vertical" className="h-5" />
+                  {commentsTool}
+                </span>
+              </Show>
+              <Show
+                when={!rec}
+                layout="position"
+                pop
+                className="flex items-center gap-0.5 whitespace-nowrap"
+              >
                 {/* UC-51: the session recording, started from the side panel or the right-click
                       menu. Recording: a pause icon and the time in gray; paused by the reviewer, a
                       dot and the time, which resumes it. */}
@@ -882,6 +772,7 @@ export function Toolkit() {
                             : i18n.t('toolkit.tabRecPause')
                         }
                         placement={tip}
+                        offset={TIP_OFFSET}
                       >
                         <Button
                           size="sm"
@@ -904,7 +795,7 @@ export function Toolkit() {
                   )}
                 </Show>
                 {/* Never disabled: a press while a comment is open says why it waits. */}
-                <Hint label={i18n.t('toolkit.done')} placement={tip}>
+                <Hint label={i18n.t('toolkit.done')} placement={tip} offset={TIP_OFFSET}>
                   <Button size="sm" variant="primary" className="rounded-lg" onPress={done}>
                     {i18n.t('toolkit.doneLabel')}
                   </Button>
@@ -919,7 +810,7 @@ export function Toolkit() {
                   className="flex items-center gap-0.5"
                 >
                   <Separator orientation="vertical" className="h-5" />
-                  <span data-more {...openerHover} className="flex">
+                  <span data-more className="flex">
                     <Tool
                       label={i18n.t('toolkit.more')}
                       tip={tip}
@@ -940,7 +831,7 @@ export function Toolkit() {
         {!layout.up && list}
         {!layout.up && more}
         <Show
-          when={open && error}
+          when={error}
           as="p"
           role="alert"
           className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
@@ -961,8 +852,6 @@ const CAPTURE_TOOLS = [
 
 /** "…" at the right end, with its separator, when something doesn't fit. */
 const MORE_WIDTH = 42;
-/** "…" at the left, which moves to the right end then. */
-const OPENER_WIDTH = 34;
 /** Each toolkit size, named as `screenOf` names a screen size. */
 const SCREEN_LABEL = { laptop: 'Desktop', tablet: 'Tablet', phone: 'Mobile' } as const;
 
@@ -980,6 +869,7 @@ const CHOSEN = 'rounded-lg!';
 function Tool({
   id,
   label,
+  shortcut,
   tip,
   wide,
   children,
@@ -987,6 +877,8 @@ function Tool({
 }: {
   id?: string;
   label: string;
+  /** Its keyboard shortcut, in its tooltip (and `aria-keyshortcuts` for screen readers). */
+  shortcut?: string;
   tip: Placement;
   wide?: boolean;
   children: ReactNode;
@@ -997,7 +889,7 @@ function Tool({
   onPress?: () => void;
 }) {
   return (
-    <Hint label={label} placement={tip}>
+    <Hint label={label} shortcut={shortcut} placement={tip} offset={TIP_OFFSET}>
       <ToggleButton
         id={id}
         isIconOnly={!wide}

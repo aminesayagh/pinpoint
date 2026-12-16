@@ -89,13 +89,10 @@ toolkit:
   comments: The session's comments
   noComments: No comments yet.
   more: More tools
-  move: Move the toolkit
   recTime: Recording time
   recResume: Resume recording
   recPause: Pause recording
   recSave: Save, then write the comment · Esc on the page throws it away
-  pin: Keep the toolkit open
-  unpin: Let the toolkit hide when the pointer leaves
   tabRecResume: Resume the tab recording
   tabRecPause: Pause the tab recording
   done: End the review, then send from the side panel
