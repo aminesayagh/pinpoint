@@ -108,7 +108,9 @@ const frameClass = tv({
 const boxClass = tv({
   // The bar and its lists at the left: a list wider than the collapsed bar doesn't move it.
   base: 'flex w-max flex-col items-start gap-1 px-2 py-4',
-  variants: { tips: { true: '', false: '' }, up: { true: '', false: '' } },
+  // Tooltips: room above or below the bar, and wide enough for the longest one, which a collapsed
+  // bar isn't (it was cut at the frame's right edge). Only while tooltips can show (MAS-248).
+  variants: { tips: { true: 'min-w-80', false: '' }, up: { true: '', false: '' } },
   compoundVariants: [
     { tips: true, up: true, class: 'pt-16' },
     { tips: true, up: false, class: 'pb-16' },
@@ -320,7 +322,11 @@ export function Toolkit() {
       // now, it would pair the old frame's place with the new height, and the bar would jump.
       const inBox = r.offsetTop - b.offsetTop;
       const barTop = anchoredDown.current ? height - b.offsetHeight + inBox : inBox;
-      toPage({ size: { width, height, barTop, barHeight: r.offsetHeight } });
+      // The bar's own width too, with its box's padding: the page keeps the bar inside the window
+      // by it, while the frame may be wider (the tooltips' room) and pass the window's edge.
+      toPage({
+        size: { width, height, barTop, barHeight: r.offsetHeight, barWidth: r.offsetWidth + 16 },
+      });
     };
     report.current();
   }, []);
