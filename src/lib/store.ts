@@ -147,10 +147,6 @@ export const pendingStart = storage.defineItem<{ at: number; tabId: number; url:
 export const toolkitPlace = storage.defineItem<{ dx: number; dy: number }>(
   'local:pinpoint_toolkit_left',
 );
-/** The toolkit's own choices. */
-export const toolkitUi = storage.defineItem<{ pinned?: boolean }>('local:pinpoint_toolkit_ui', {
-  fallback: {},
-});
 
 /** A storage item's value in a component, kept up to date. Undefined until read. */
 export function useStored<T>(item?: WxtStorageItem<T, Record<string, unknown>>) {

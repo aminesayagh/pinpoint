@@ -8,7 +8,7 @@ import { toolkitPlace } from '@/lib/store';
 import { connectFrame } from './connectFrame';
 
 type Place = { dx: number; dy: number }; // from the window's bottom center to the bar's left edge
-type Size = { width: number; height: number; barTop: number; barHeight: number; barWidth?: number };
+type Size = { width: number; height: number; barTop: number; barHeight: number };
 type FromFrame =
   | { size: Size }
   | 'on'
@@ -70,9 +70,7 @@ export function createToolkit() {
     if (Number.isNaN(place.dx)) place = { ...place, dx: -size.width / 2 };
     const w = document.documentElement.clientWidth;
     const h = innerHeight;
-    // Kept inside the window by the bar's width: the frame's tooltip room may pass the edge.
-    const kept = size.barWidth ?? size.width;
-    const left = Math.min(Math.max(w / 2 + place.dx, 0), Math.max(w - kept, 0));
+    const left = Math.min(Math.max(w / 2 + place.dx, 0), Math.max(w - size.width, 0));
     // A page taller than the tab (a tablet size on a laptop): its bottom is out of view, the bar
     // goes to the top of the window, which is always in view.
     const top = atTop

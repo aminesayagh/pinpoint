@@ -94,8 +94,6 @@ toolkit:
   recResume: Reprendre l'enregistrement
   recPause: Mettre l'enregistrement en pause
   recSave: Enregistrer, puis écrire le commentaire · Échap sur la page l'abandonne
-  pin: Garder la boîte à outils ouverte
-  unpin: Masquer la boîte à outils quand le pointeur s'en va
   tabRecResume: Reprendre l'enregistrement de l'onglet
   tabRecPause: Mettre en pause l'enregistrement de l'onglet
   done: Terminer la revue, puis l'envoyer depuis le panneau latéral
