@@ -106,7 +106,8 @@ const frameClass = tv({
 });
 /** Around the bar: room for its shadow; `tips`, room for the tooltips on the list's side. */
 const boxClass = tv({
-  base: 'flex w-max flex-col items-center gap-1 px-2 py-4',
+  // The bar and its lists at the left: a list wider than the collapsed bar doesn't move it.
+  base: 'flex w-max flex-col items-start gap-1 px-2 py-4',
   variants: { tips: { true: '', false: '' }, up: { true: '', false: '' } },
   compoundVariants: [
     { tips: true, up: true, class: 'pt-16' },
@@ -227,17 +228,10 @@ export function Toolkit() {
     const s = Math.floor((rec.elapsed + (rec.paused ? 0 : Math.max(0, tick - rec.at))) / 1000);
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   })();
-  // Never collapsed while something is under way: a capture or its comment box, a box recording, a
-  // list, a drag.
+  // Never collapsed while something is under way: a capture or its comment box, a box recording,
+  // the "…" list, a drag. The comments' list opens from the collapsed bar without opening it.
   const open =
-    hover ||
-    focused ||
-    pinned ||
-    listOpen ||
-    moreOpen ||
-    dragging ||
-    !!rec ||
-    capture.step !== 'idle';
+    hover || focused || pinned || moreOpen || dragging || !!rec || capture.step !== 'idle';
   // The grip: out of the bar at rest, its space too (the user's choice over the board's kept
   // space); shown on hover, collapsed, while it is used, and with the keyboard in the bar.
   const gripShown = hover || !open || dragging || !!rec || focused;
@@ -264,7 +258,8 @@ export function Toolkit() {
   // Tooltips toward the middle of the window, where the frame makes room for them.
   const tip: Placement = layout.up ? 'top' : 'bottom';
   // That room exists only while the pointer is on the bar or the keyboard in it (MAS-248).
-  const tips = open && (onBar || focused);
+  // Collapsed too: the comments' tooltip needs it as much as the open bar's.
+  const tips = onBar || focused;
   // What sits on the list's side of the bar besides the list: the box's padding (the tooltips'
   // room, or the shadow's), the gap, the list's own border and padding, and the error under the
   // bar when the list opens downward.
@@ -865,8 +860,8 @@ export function Toolkit() {
                 </Show>
               </Show>
               {/* The comments: one button, open or collapsed (next to "…" then), so it slides to its
-                    place instead of leaving and coming back. Collapsed, a tap opens their list, which
-                    opens the bar (MAS-247: for the keyboard and for touch). On a narrow page, in
+                    place instead of leaving and coming back. Collapsed, a tap opens their list and
+                    the bar stays collapsed. On a narrow page, in
                     "…" once the sizes are. */}
               <Show
                 when={!rec && (!open || hide < 2)}
