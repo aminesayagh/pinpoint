@@ -31,7 +31,12 @@ import { useLive } from '@/lib/useLive';
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
 const onViewer = viewerFrame;
 // `card`: its own height, without a menu hanging out of it: the page places it by that.
-const report = () => toPage({ size: frameHeight(PAD), card: document.body.offsetHeight });
+const report = () => {
+  // The card itself plus the body's padding (12 above, 28 below), without the room its menu takes.
+  const dialog = document.querySelector('[role="dialog"]');
+  const card = dialog ? Math.ceil(dialog.getBoundingClientRect().height) + 12 + 28 : undefined;
+  toPage({ size: frameHeight(PAD), card });
+};
 
 /** The page focuses the frame: hand it on to the first field or button, unless one has it. */
 function focusFirst() {

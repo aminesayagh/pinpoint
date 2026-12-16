@@ -28,6 +28,9 @@ export const keptMembers = (teamId: string) =>
     return api.getMembers(token, teamId);
   });
 
+/** Everything kept is asked again next time (a settings file imported). */
+export const forgetAll = () => forget();
+
 /** A team's lists are asked again next time: Linear refused one of its values. */
 export const forgetTeam = (teamId: string) => forget((key) => key.endsWith(`:${teamId}`));
 

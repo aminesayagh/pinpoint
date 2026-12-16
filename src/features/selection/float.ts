@@ -29,6 +29,9 @@ export function placeBeside(
       shift({ padding: gap - pad, crossAxis: true }),
     ],
   }).then(({ x, y, placement }) => {
+    // Placed by the box's own height, the frame (with its menu) may still pass the window's
+    // bottom: then it rises just enough for the menu to show.
+    if (height) y = Math.max(0, Math.min(y, innerHeight - frame.offsetHeight));
     Object.assign(frame.style, { left: `${x}px`, top: `${y}px` });
     return placement;
   });

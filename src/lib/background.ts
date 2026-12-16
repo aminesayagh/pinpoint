@@ -16,8 +16,6 @@ interface ToBackground {
    * error message, or nothing.
    */
   openPanel(): string | undefined;
-  /** Closes the side panel of the sender's window: a comment box opened there (MAS-263). */
-  closePanel(): void;
   /**
    * Starts the session asked for by the popup's Start session (pendingStart), once its site is
    * allowed. Also run when Chrome grants all sites, in case the prompt closed the popup.

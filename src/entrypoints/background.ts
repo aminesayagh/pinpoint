@@ -112,11 +112,6 @@ export default defineBackground(() => {
         )
       : 'no tab',
   );
-  // MAS-263: Chrome 141 and later; closing needs no press, unlike opening.
-  inBackground('closePanel', async ({ sender }) => {
-    if (sender.tab)
-      await browser.sidePanel.close?.({ windowId: sender.tab.windowId }).catch(() => {});
-  });
   inBackground('openPanel', ({ sender }) =>
     sender.tab?.windowId
       ? browser.sidePanel.open({ windowId: sender.tab.windowId }).then(

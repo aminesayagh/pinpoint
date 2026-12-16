@@ -25,6 +25,7 @@ import { SearchSelect } from './SearchSelect';
 import { firstPage, suggestedName } from '@/features/sessions/SessionList';
 import { stopRecording } from '@/features/selection/useRecording';
 import { ensureParent, finishSession, reconcile, sendBatch, type BatchResult } from './submit';
+import { useHold } from '@/lib/panelHold';
 
 type Step =
   /** Waiting for the session's settings, to know its team. */
@@ -68,6 +69,8 @@ export function SendScreen({
   const [step, setStep] = useState<Step>(() =>
     batch.length ? { name: 'start' } : { name: 'result' },
   );
+  // A sending keeps the panel open when a comment box opens on the page (MAS-263).
+  useHold(step.name === 'sending');
   // The comments sent from this screen, across rounds, to list in the result.
   const [shown, setShown] = useState<string[]>(unsureIds);
   const onBoard = session.parent?.external_id ? session.parent : undefined;
