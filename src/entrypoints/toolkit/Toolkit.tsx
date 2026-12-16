@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Circle,
   Ellipsis,
+  FoldHorizontal,
   Crop,
   GripVertical,
   Laptop,
@@ -13,6 +14,7 @@ import {
   Smartphone,
   SquareDashedMousePointer,
   Tablet,
+  UnfoldHorizontal,
   Video,
 } from 'lucide-react';
 
@@ -767,7 +769,7 @@ export function Toolkit() {
                 pop
                 className="flex items-center gap-0.5 whitespace-nowrap"
               >
-                {/* "…": hovered, it opens the bar; chosen, it keeps it open. With no room on the
+                {/* The fold icon (unfold when collapsed): hovered, it opens the bar; chosen, it keeps it open. With no room on the
                       right, it moves to the bar's right end and holds what doesn't fit. */}
                 <Show when={!(open && hide > 0)} as="span" layout="position" pop className="flex">
                   <span {...openerHover} className="flex">
@@ -777,7 +779,7 @@ export function Toolkit() {
                       isSelected={pinned}
                       onChange={(p) => saveUi({ ...ui, pinned: p })}
                     >
-                      <Ellipsis size={16} />
+                      {open ? <FoldHorizontal size={16} /> : <UnfoldHorizontal size={16} />}
                     </Tool>
                   </span>
                 </Show>
