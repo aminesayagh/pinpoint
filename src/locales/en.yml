@@ -240,6 +240,7 @@ capture:
   otherTab: another tab was shown
   notVisible: the element is not visible on screen
 menu:
+  refresh: Refresh from Linear
   issues: Manage issues
   account: Manage account
   export: Export settings
@@ -279,6 +280,7 @@ images:
   removeN: Remove image $1
   pasted: Pasted images
 card:
+  you: You
   comment: Comment
   close: Close
   readFailed: 'Could not read the comment: $1'

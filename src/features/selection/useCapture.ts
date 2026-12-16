@@ -9,6 +9,7 @@ import { fromDataUrl } from '@/features/feedback/PastedImages';
 import {
   listen,
   stayConnected,
+  toExtension,
   toTab,
   type CaptureMode,
   type FromPage,
@@ -189,7 +190,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       failed: (e: unknown) => undefined = () => undefined,
     ) {
       // Right away, the comment box: it can no longer end up in the screenshot.
-      await toPage({ type: MSG.selectStop }).catch(() => {});
+      await toPage({ type: MSG.selectStop, boxNext: true }).catch(() => {});
       // A recorded box keeps the size it was recorded at: no handles.
       const fixed = !!video.current;
       if ((await toPage({ type: MSG.compose, fixed }).catch(() => false)) !== true) {
@@ -203,6 +204,9 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         : Promise.resolve(undefined);
       setRecorded(fixed);
       go('commenting');
+      // MAS-263: while the box is open, nothing else can be done: no side panel (its Send, Review
+      // done, Back), no toolkit (hidden by the page). Nothing can end the session under it.
+      if (tab) void toExtension({ type: MSG.panelClose, windowId: tab.windowId });
     }
 
     const onMessage = (

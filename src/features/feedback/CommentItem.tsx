@@ -127,7 +127,7 @@ export function CommentItem({
   /** `tools`: shown always; `edits`: only while it is unsent. */
   const who = (time: ReactNode, edits: ReactNode, tools?: ReactNode) => (
     <div className="flex min-h-7 items-center gap-2">
-      <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+      <span className="truncate font-medium">{user?.name ?? i18n.t('card.you')}</span>
       <span className="flex-none text-xs text-muted">{time}</span>
       <span className="ml-auto flex flex-none gap-0.5">
         {tools}

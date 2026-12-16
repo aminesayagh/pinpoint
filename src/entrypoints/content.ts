@@ -25,7 +25,8 @@ export default defineContentScript({
     w.__pinpoint = true;
 
     const pins = createPins();
-    const composer = createComposer(); // before any call that may shut this script down
+    // Before any call that may shut this script down. The toolkit comes back once the box is gone.
+    const composer = createComposer(() => toolkit.hide(false));
     const toolkit = createToolkit();
     // Reloading or updating the extension cuts this copy of the script off from it: every call
     // to the extension then throws "Extension context invalidated". It stops instead, and takes
@@ -111,13 +112,18 @@ export default defineContentScript({
       if (m.type === MSG.selectStop) {
         picker.stop();
         pins.hide(false);
-        toolkit.hide(false);
+        // MAS-263: it stays hidden while the comment box is open; nothing in it is needed then.
+        if (!m.boxNext) toolkit.hide(false);
       }
       if (m.type === MSG.compose) {
         pins.hide(false);
         // The ring goes around the captured rectangle, not the element behind it; the box opens
         // even if the page replaced that element meanwhile.
-        if (!picker.area()) return void reply(false);
+        if (!picker.area()) {
+          toolkit.hide(false);
+          return void reply(false);
+        }
+        toolkit.hide(true); // also when the box comes from the right-click menu
         composer.open(
           () => {
             const a = picker.area()!;

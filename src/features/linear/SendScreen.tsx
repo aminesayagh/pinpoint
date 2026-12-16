@@ -18,12 +18,14 @@ import { stayConnected } from '@/lib/messages';
 import { SENDING_PORT } from '@/lib/store';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { sendOrder } from '@/features/feedback/organize';
-import { getMembers, getTeams, type LinearError, type Team } from './api';
+import { type LinearError, type Team } from './api';
+import { forgetTeam, getMembers, getTeams } from './linearCache';
 import { connectLinear, linearToken } from './oauth';
 import { SearchSelect } from './SearchSelect';
 import { firstPage, suggestedName } from '@/features/sessions/SessionList';
 import { stopRecording } from '@/features/selection/useRecording';
 import { ensureParent, finishSession, reconcile, sendBatch, type BatchResult } from './submit';
+import { useHold } from '@/lib/panelHold';
 
 type Step =
   /** Waiting for the session's settings, to know its team. */
@@ -67,6 +69,8 @@ export function SendScreen({
   const [step, setStep] = useState<Step>(() =>
     batch.length ? { name: 'start' } : { name: 'result' },
   );
+  // A sending keeps the panel open when a comment box opens on the page (MAS-263).
+  useHold(step.name === 'sending');
   // The comments sent from this screen, across rounds, to list in the result.
   const [shown, setShown] = useState<string[]>(unsureIds);
   const onBoard = session.parent?.external_id ? session.parent : undefined;
@@ -143,8 +147,11 @@ export function SendScreen({
       ).finally(close);
       await finish(token);
       if (result.stoppedBy) setStep({ name: 'disconnected' });
-      else if (result.failed) setStep({ name: 'resend', error: result.error });
-      else setStep({ name: 'result', result });
+      else if (result.failed) {
+        // Linear may have refused a value it no longer has: its lists are asked again next time.
+        void forgetTeam(teamId).catch(() => {});
+        setStep({ name: 'resend', error: result.error });
+      } else setStep({ name: 'result', result });
     } catch (e) {
       // Only a refused connection asks to connect again; anything else can be sent again.
       const err = e as LinearError;

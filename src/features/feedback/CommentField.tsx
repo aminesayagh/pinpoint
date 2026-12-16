@@ -19,14 +19,15 @@ const fieldClass = tv({
   base: 'flex min-w-0 rounded-[18px] border-[1.5px]',
   variants: {
     open: {
-      true: 'relative flex-col border-[#2563eb] bg-surface',
+      true: 'relative flex-col',
       false: 'items-end gap-1.5 py-[7px] pr-[7px] pl-3.5',
     },
     inCard: { true: '', false: 'shadow-lg' },
   },
+  // Inside the comment card, grey whether empty or open: typing changes only the height.
   compoundVariants: [
-    { open: false, inCard: true, class: 'border-default bg-default' },
-    { open: false, inCard: false, class: 'border-[#2563eb] bg-surface' },
+    { inCard: true, class: 'border-default bg-default' },
+    { inCard: false, class: 'border-[#2563eb] bg-surface' },
   ],
 });
 /** The open card's text: less room under it when media follow. */

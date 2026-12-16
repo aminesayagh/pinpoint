@@ -7,7 +7,6 @@ import { Button, Card, Description, Dropdown, Input, Label, TextField } from '@h
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {
-  saveUser,
   SETTING,
   updateConfigurationSettings,
   type ConfigurationSetting,
@@ -15,16 +14,9 @@ import {
   type SettingType,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
-import {
-  getTeamOptions,
-  getTeams,
-  getViewer,
-  LinearError,
-  PRIORITIES,
-  type Named,
-  type Team,
-} from './api';
+import { LinearError, PRIORITIES, type Named, type Team } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
+import { ensureUser, forgetAll, getTeamOptions, getTeams } from './linearCache';
 import { AllowedSites } from '@/features/sessions/SiteAccess';
 import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
@@ -50,10 +42,9 @@ export function LinearSettings({
     if (!board?.connected) return;
     let live = true;
     linearToken()
-      .then((t) => Promise.all([getViewer(t), getTeams(t)]))
+      .then((t) => Promise.all([ensureUser(), getTeams(t)]))
       .then(([v, t]) => {
         if (!live) return; // disconnected meanwhile: no one to save
-        void saveUser(v).catch(() => {}); // a new name or picture since last time
         setViewer(v);
         setTeams(t);
         setError(undefined);
@@ -72,7 +63,7 @@ export function LinearSettings({
   return (
     // The settings menu of the footer opens one screen or the other: no tabs (MAS-228).
     <div className="flex flex-col gap-4">
-      <ConfigurationFile config={config} teams={teams} request={file} />
+      <ConfigurationFile config={config} request={file} />
       <Variant
         value={connected ? tab : 'connect'}
         className="flex flex-col gap-4"
@@ -250,11 +241,9 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
  */
 function ConfigurationFile({
   config,
-  teams,
   request,
 }: {
   config: Config;
-  teams: Team[];
   request?: FileRequest;
 }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -280,6 +269,11 @@ function ConfigurationFile({
     setError(undefined);
     try {
       const settings = fromFile(await file.text());
+      // Checked against Linear as it is now, and kept: what it accepts is then in the kept lists,
+      // never taken for gone by the Issues tab.
+      await forgetAll();
+      const token = await linearToken();
+      const teams = await getTeams(token);
       const team = settings.find((s) => s.field === 'team')?.value as string | undefined;
       const rejected: string[] = [];
       let keep = settings;
@@ -295,7 +289,7 @@ function ConfigurationFile({
           return false;
         });
       } else {
-        const o = await getTeamOptions(await linearToken(), team);
+        const o = await getTeamOptions(token, team);
         keep = settings.filter((s) => {
           if (s.type === SETTING.title_template || s.field === 'team') return true;
           // Unknown in a partial list: kept, it may be past Linear's first page.

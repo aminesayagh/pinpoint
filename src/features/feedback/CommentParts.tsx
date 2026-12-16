@@ -15,6 +15,7 @@ import { CommentField } from './CommentField';
 import { PastedImages, useImageInput } from './PastedImages';
 import { getMedia, listCommentImages, MEDIA_TYPE, type User } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
+import { useHold } from '@/lib/panelHold';
 
 /** Editing a comment or an answer, in place: the comment field, with × and ✓. */
 export function Editor({
@@ -35,6 +36,8 @@ export function Editor({
 }) {
   const [text, setText] = useState(value);
   const [saving, setSaving] = useState(false);
+  // An edit open in the side panel keeps it open when a comment box opens on the page.
+  useHold(true);
   // Its images, to keep, remove or add to (UC-49, UC-105).
   const imgs = useImageInput();
   const { reset } = imgs;

@@ -12,7 +12,8 @@ const WIDTH = 360; // room for the emoji picker under the field
 const GAP = 8;
 const PAD = 12; // room for the box's shadow inside the frame
 
-export function createComposer() {
+/** `onClose`: the box closed, by itself (saved, Esc) or from the toolkit. */
+export function createComposer(onClose: () => void = () => {}) {
   let host: HTMLElement | undefined;
   let frame = 0;
 
@@ -32,7 +33,7 @@ export function createComposer() {
     target: () => DOMRect,
     ring?: { move: (r: DOMRect) => void; end: (r: DOMRect) => void },
   ) {
-    close();
+    remove();
     const layer = document.createElement('pinpoint-composer');
     host = layer;
     layer.setAttribute('popover', 'manual');
@@ -159,6 +160,11 @@ export function createComposer() {
   }
 
   function close() {
+    if (host) onClose();
+    remove();
+  }
+
+  function remove() {
     cancelAnimationFrame(frame);
     window.removeEventListener('keydown', onEscape, true);
     for (const type of FOCUS_EVENTS) window.removeEventListener(type, hush, true);

@@ -5,6 +5,11 @@ import { Header } from '@/components/Header';
 import { Show, Variant } from '@/components/Show';
 import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { LinearSettings, type FileRequest } from '@/features/linear/LinearSettings';
+import { refreshFromLinear } from '@/features/linear/linearCache';
+import { linearToken } from '@/features/linear/oauth';
+import { listen, type FromPage } from '@/lib/messages';
+import { MSG } from '@/lib/messageNames';
+import { held } from '@/lib/panelHold';
 import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
 import {
@@ -57,6 +62,17 @@ export default function App() {
   const [view, setView] = useState<View>();
   const [error, setError] = useState<string>();
   const [starting, setStarting] = useState(false);
+  // Bumped by each "Refresh from Linear": the settings read everything again.
+  const [refreshes, setRefreshes] = useState(0);
+  // MAS-263: a comment box opened in this window closes the panel (nothing in it is needed then),
+  // unless an edit is open here or a sending runs (panelHold).
+  useEffect(() => {
+    let windowId: number | undefined;
+    void browser.windows.getCurrent().then((w) => (windowId = w.id));
+    return listen<FromPage>((m) => {
+      if (m.type === MSG.panelClose && m.windowId === windowId && !held()) window.close();
+    });
+  }, []);
   const viewRef = useRef(view);
   useEffect(() => {
     viewRef.current = view;
@@ -162,12 +178,24 @@ export default function App() {
     }
   }
 
-  const openSettings = (key: SettingsKey) =>
+  const openSettings = (key: SettingsKey) => {
+    if (key === 'refresh') {
+      // Then the account, which shows the name and picture just read.
+      void linearToken()
+        .then(refreshFromLinear)
+        .then(() => {
+          setRefreshes((n) => n + 1);
+          setView({ name: 'settings', tab: 'account' });
+        })
+        .catch((e: Error) => setError(e.message));
+      return;
+    }
     setView({
       name: 'settings',
       tab: key === 'account' ? 'account' : 'issues',
       file: key === 'export' || key === 'import' ? { kind: key, at: Date.now() } : undefined,
     });
+  };
 
   // The same footer on the list and on the settings screens: Start session, and the settings.
   const footer = (
@@ -203,7 +231,7 @@ export default function App() {
                   title={SETTINGS_TITLE[view.tab]}
                   onBack={() => setView({ name: 'sessions' })}
                 />
-                <LinearSettings tab={view.tab} file={view.file} />
+                <LinearSettings key={refreshes} tab={view.tab} file={view.file} />
                 {footer}
               </>
             ),

@@ -20,7 +20,8 @@ export interface PageContext {
 export type ToPage =
   /** `element`: a click selects a page element (MAS-235); otherwise a rectangle is drawn. */
   | { type: typeof MSG.selectStart; mode?: CaptureMode }
-  | { type: typeof MSG.selectStop }
+  /** `boxNext`: the comment box opens next, so the toolkit stays hidden (MAS-263). */
+  | { type: typeof MSG.selectStop; boxNext?: boolean }
   /** The floating comment box next to the selection; `fixed`: a recorded box, not resizable. */
   | { type: typeof MSG.compose; fixed?: boolean }
   | { type: typeof MSG.composeClose }
@@ -86,6 +87,8 @@ export type FromPage =
   | { type: typeof MSG.shortcut; mode: CaptureMode }
   /** The comment box now holds text or images, or no longer does (MAS-259). */
   | { type: typeof MSG.composeWritten; written: boolean }
+  /** A comment box opened in that window: its side panel closes, unless it holds work (MAS-263). */
+  | { type: typeof MSG.panelClose; windowId: number }
   /** One step of the interaction trail (UC-108), kept by the background. */
   | { type: typeof MSG.step; page: PageState; step?: Step }
   /** `at`: set by the content script, never by the page (its clock may be faked). */

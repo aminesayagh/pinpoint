@@ -2,7 +2,7 @@ import { i18n } from '#i18n';
 import { Settings } from 'lucide-react';
 import { Button, ButtonGroup, Dropdown, Label } from '@heroui/react';
 
-export type SettingsKey = 'issues' | 'account' | 'export' | 'import';
+export type SettingsKey = 'issues' | 'account' | 'export' | 'import' | 'refresh';
 
 /**
  * The ⚙ joined to the footer's main button (footer.menu): everything about the settings, on the
@@ -30,6 +30,10 @@ export function SettingsMenu({ onAction }: { onAction: (key: SettingsKey) => voi
           </Dropdown.Item>
           <Dropdown.Item id="import" textValue={i18n.t('menu.import')}>
             <Label>{i18n.t('menu.import')}</Label>
+          </Dropdown.Item>
+          {/* Pinpoint keeps what it read from Linear; this asks it all again (linearCache). */}
+          <Dropdown.Item id="refresh" textValue={i18n.t('menu.refresh')}>
+            <Label>{i18n.t('menu.refresh')}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
