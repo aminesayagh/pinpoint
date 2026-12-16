@@ -62,9 +62,9 @@ export async function takeRequest<T extends { at: number }>(
   return Date.now() - request.at > 15_000 ? undefined : request;
 }
 /**
- * By source (`busyKey`), its window id: a comment being written or a box recorded on a tab (the
- * toolkit's capture), or a comment edited with unsaved changes (its card on a tab, or the side
- * panel; MAS-263). One key each, so one finishing mustn't clear another's mark. The session can't end or be left meanwhile, or it would be lost
+ * By tab id, its window id: a comment being written or a box recorded on that tab (the toolkit's
+ * capture, useCapture). Per tab, since each tab's toolkit captures on its own: one finishing
+ * mustn't clear another's mark. The session can't end or be left meanwhile, or it would be lost
  * (Done in the toolkit, Review done and Back in the panel). Never left behind: the background
  * clears it when the page goes (see `CAPTURE_PORT`), or its tab or window closes. Only the
  * background writes it, one write after another (`setBusy`): two writers would overwrite each
@@ -78,10 +78,7 @@ export const BUSY_MESSAGE = i18n.t('busy.here');
 /** The same, when it is in another browser window: this one shows no comment box. */
 export const BUSY_ELSEWHERE = i18n.t('busy.elsewhere');
 
-/**
- * A busy source's connection to the background, named `capture:<source>:<window id>`: when it
- * goes, so does its mark.
- */
+/** A busy capture's connection to the background: its tab is the port's sender. */
 export const CAPTURE_PORT = 'capture:';
 
 /**
@@ -90,7 +87,7 @@ export const CAPTURE_PORT = 'capture:';
  */
 export const SENDING_PORT = 'sending';
 
-/** Whether something is unsaved anywhere: a comment written, a box recorded, an edit. */
+/** Whether a comment is being written, or a box recorded, in any tab. */
 export const anyBusy = (all: Record<string, number> | undefined) =>
   Object.keys(all ?? {}).length > 0;
 /** Whether one is, in a tab of this window. */
@@ -110,15 +107,15 @@ export async function busyReason(windowId?: number) {
 
 /**
  * The write itself: in the background only, through its queue (see `captureBusy`). Keeps the marks
- * for which `keep` is true; `add` marks a source (`busyKey`) with its window.
+ * for which `keep` is true; `add` marks a tab with its window.
  */
 export async function setCaptureBusy(
-  keep: (key: string, windowId: number) => boolean,
-  add?: { key: string; windowId: number },
+  keep: (tabId: string, windowId: number) => boolean,
+  add?: { tabId: number; windowId: number },
 ) {
   const all = await captureBusy.getValue();
   const next = Object.fromEntries(Object.entries(all).filter(([t, w]) => keep(t, w)));
-  if (add) next[add.key] = add.windowId;
+  if (add) next[add.tabId] = add.windowId;
   if (JSON.stringify(next) !== JSON.stringify(all)) await captureBusy.setValue(next);
 }
 

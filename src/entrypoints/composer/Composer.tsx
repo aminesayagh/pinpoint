@@ -8,8 +8,7 @@ import { Show } from '@/components/Show';
 import { fromPage, toPage } from '@/lib/framePort';
 import { Button } from '@heroui/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { listen, toExtension, type FromPage } from '@/lib/messages';
-import { toBackground } from '@/lib/background';
+import { toExtension, type FromPage } from '@/lib/messages';
 import {
   CommentField,
   frameHeight,
@@ -46,24 +45,6 @@ export function Composer() {
   useEffect(() => {
     void toExtension({ type: MSG.composeWritten, written });
   }, [written]);
-  // MAS-263: Done asks directly, since the news above takes a few milliseconds. Only its own tab's
-  // toolkit: every tab's frames hear the question.
-  // Kept right after each render, before the next key or press can come.
-  const held = useRef(written);
-  useLayoutEffect(() => {
-    held.current = written;
-  });
-  useEffect(() => {
-    let tab: number | undefined;
-    void toBackground('whoami').then(
-      (t) => (tab = t?.id),
-      () => {},
-    );
-    return listen<FromPage>((m, sender, reply) => {
-      if (m.type !== MSG.composeHolds || tab === undefined || sender.tab?.id !== tab) return;
-      reply(held.current);
-    });
-  }, []);
 
   // The emoji dropdown floats past the body: measure after each change, not only on resizes.
   useLayoutEffect(report);

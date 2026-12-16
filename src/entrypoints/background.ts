@@ -8,7 +8,6 @@ import {
   pendingStart,
   setCaptureBusy,
 } from '@/lib/store';
-import { busyKey, ofTab, type BusySource } from '@/lib/busy';
 import { environment } from '@/lib/environment';
 import {
   allowGranted,
@@ -109,6 +108,11 @@ export default defineBackground(() => {
         )
       : 'no tab',
   );
+  // MAS-263: Chrome 141 and later; closing needs no press, unlike opening.
+  inBackground('closePanel', async ({ sender }) => {
+    if (sender.tab)
+      await browser.sidePanel.close?.({ windowId: sender.tab.windowId }).catch(() => {});
+  });
   inBackground('openPanel', ({ sender }) =>
     sender.tab?.windowId
       ? browser.sidePanel.open({ windowId: sender.tab.windowId }).then(
@@ -183,24 +187,19 @@ export default defineBackground(() => {
   let marks = Promise.resolve();
   const mark = (...args: Parameters<typeof setCaptureBusy>) =>
     (marks = marks.then(() => setCaptureBusy(...args)).catch(() => {}));
-  const unmarkTab = (tabId: number) => mark((t) => !ofTab(t, tabId));
-  // Answered once written: the source knows its mark is there.
-  inBackground('setBusy', async ({ sender, data: { busy, source, windowId } }) => {
+  const unmarkTab = (tabId: number) => mark((t) => t !== String(tabId));
+  // Answered once written: the capture knows its mark is there.
+  inBackground('setBusy', async ({ sender, data: busy }) => {
     const tab = sender.tab;
-    const win = tab?.windowId ?? windowId;
-    if (win === undefined) return;
-    const key = busyKey(source, tab?.id, win);
-    if (busy) await mark(() => true, { key, windowId: win });
-    else await mark((t) => t !== key);
+    if (!tab?.id) return;
+    if (busy) await mark(() => true, { tabId: tab.id, windowId: tab.windowId });
+    else await unmarkTab(tab.id);
   });
-  // A page reloaded, or the panel closed, while something was unsaved in it: its mark goes.
+  // A page closed or reloaded while a comment was open on it: its window's mark goes.
   browser.runtime.onConnect.addListener((port) => {
     if (!port.name.startsWith(CAPTURE_PORT)) return;
-    const [source, windowId] = port.name.slice(CAPTURE_PORT.length).split(':');
-    const tab = port.sender?.tab;
-    const win = tab?.windowId ?? Number(windowId);
-    const key = busyKey(source as BusySource, tab?.id, win);
-    port.onDisconnect.addListener(() => void mark((t) => t !== key));
+    const tabId = port.sender?.tab?.id;
+    if (tabId) port.onDisconnect.addListener(() => void unmarkTab(tabId));
   });
   // Sends running: once the last one's panel is gone, what it left mid-upload is a draft again.
   let sending = 0;

@@ -141,7 +141,6 @@ export function CommentItem({
     <Editor
       value={x.content.text}
       commentId={x.id}
-      where="panel"
       members={members}
       onSave={(text, images) => run(() => editComment(x.id, text, images))}
       onCancel={() => setEditing(undefined)}

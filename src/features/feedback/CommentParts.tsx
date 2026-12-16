@@ -15,7 +15,6 @@ import { CommentField } from './CommentField';
 import { PastedImages, useImageInput } from './PastedImages';
 import { getMedia, listCommentImages, MEDIA_TYPE, type User } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
-import { useBusyMark } from '@/lib/busyMark';
 
 /** Editing a comment or an answer, in place: the comment field, with × and ✓. */
 export function Editor({
@@ -25,12 +24,9 @@ export function Editor({
   onCancel,
   onViewer,
   members,
-  where,
 }: {
   value: string;
   commentId: string;
-  /** Where it is edited: its unsaved changes hold the session there (MAS-263). */
-  where: 'card' | 'panel';
   members?: Member[];
   onViewer?: (open: boolean) => void;
   /** `images` unset: they couldn't be read, leave the stored ones as they are. */
@@ -45,25 +41,10 @@ export function Editor({
   // Saving waits for them: saved before, the comment would lose them all. Unreadable: the text
   // saves alone, the stored images untouched.
   const [loaded, setLoaded] = useState<'no' | 'yes' | 'failed'>('no');
-  // The stored images, to tell an image added or removed from none touched.
-  const [stored, setStored] = useState<Blob[]>([]);
-  const changed =
-    text !== value ||
-    imgs.images.length !== stored.length ||
-    imgs.images.some((b, i) => b !== stored[i]);
-  // MAS-263: while changed, ending, leaving and sending the session wait (an open, untouched edit
-  // holds nothing).
-  useBusyMark(changed, where);
   useEffect(() => {
     let live = true;
     void listCommentImages(commentId).then(
-      (m) => {
-        if (!live) return;
-        const files = m.map((x) => x.file);
-        reset(files);
-        setStored(files);
-        setLoaded('yes');
-      },
+      (m) => live && (reset(m.map((x) => x.file)), setLoaded('yes')),
       () => live && setLoaded('failed'),
     );
     return () => void (live = false);

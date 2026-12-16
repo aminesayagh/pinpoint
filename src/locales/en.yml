@@ -315,13 +315,12 @@ view:
   lostError: 'Chrome left the $1 view: $2'
   lost: Chrome left the $1 view ($2).
 busy:
-  here: Save or cancel the comment or recording first.
+  here: Finish the comment or recording on the page first.
   elsewhere: Finish the comment or recording in your other window first.
 badge:
   idle: 'Pinpoint: review this site'
   blocked: Pinpoint can't work on this page
 footer:
-  unsaved: Save or cancel the comment you're editing first.
   sendN: Send $1
   check: Check
   send: Send

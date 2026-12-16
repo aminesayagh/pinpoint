@@ -24,7 +24,6 @@ export const MSG = {
   composeCancel: 'pinpoint:compose-cancel',
   shortcut: 'pinpoint:shortcut',
   composeWritten: 'pinpoint:compose-written',
-  composeHolds: 'pinpoint:compose-holds',
   step: 'pinpoint:step',
   log: 'pinpoint:log',
   // Side panel and background → recorder (ToRecorder)

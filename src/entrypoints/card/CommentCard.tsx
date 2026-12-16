@@ -181,7 +181,6 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             <Editor
               value={x.content.text}
               commentId={x.id}
-              where="card"
               members={members}
               onSave={(text, images) => run(() => editComment(x.id, text, images))}
               onCancel={() => go({ kind: 'view' })}

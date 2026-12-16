@@ -8,6 +8,7 @@ import { addComment as saveNewComment } from '@/lib/db';
 import { fromDataUrl } from '@/features/feedback/PastedImages';
 import {
   listen,
+  stayConnected,
   toTab,
   type CaptureMode,
   type FromPage,
@@ -16,8 +17,7 @@ import {
   type ToPage,
   type View,
 } from '@/lib/messages';
-import { contextComment, recBox, takeRequest, views } from '@/lib/store';
-import { useBusyMark } from '@/lib/busyMark';
+import { CAPTURE_PORT, contextComment, recBox, takeRequest, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
 import { cropScreenshot, type ViewportRect } from './crop';
@@ -32,6 +32,27 @@ type Shot = Awaited<ReturnType<typeof cropShot>>;
 async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: number) {
   const page = await (await fetch(dataUrl)).blob();
   return { ...(await cropScreenshot(page, rect, viewportWidth)), page };
+}
+
+/**
+ * While a comment holds something or a box is recorded, the tab is marked busy (captureBusy):
+ * ending the session would lose it. A port to the background clears the mark if this page goes
+ * (closed, reloaded) without saying so. The background sleeps after ~30 s idle and drops the port:
+ * it is made again while still busy, which wakes it.
+ */
+function useBusyMark(tab: Tab | undefined, busy: boolean) {
+  useEffect(() => {
+    if (!tab || !busy) return;
+    // Marked again at each reconnect: the background clears the mark when the old port goes.
+    const close = stayConnected(
+      CAPTURE_PORT,
+      () => void toBackground('setBusy', true).catch(() => {}),
+    );
+    return () => {
+      close();
+      void toBackground('setBusy', false).catch(() => {});
+    };
+  }, [tab, busy]);
 }
 
 export function useCapture(tab: Tab | undefined, sessionId: string | undefined) {
@@ -74,8 +95,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
 
   // An empty box loses nothing: it doesn't count, unless it holds a recording.
   const busy = step === 'recording' || (step === 'commenting' && (written || recorded));
-  // While a comment holds something or a box is recorded, ending the session would lose it.
-  useBusyMark(!!tab && busy, 'capture');
+  useBusyMark(tab, busy);
 
   // Answers undefined when there is no tab, or Pinpoint isn't on its page.
   const toPage = useCallback(
@@ -169,7 +189,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       failed: (e: unknown) => undefined = () => undefined,
     ) {
       // Right away, the comment box: it can no longer end up in the screenshot.
-      await toPage({ type: MSG.selectStop }).catch(() => {});
+      await toPage({ type: MSG.selectStop, boxNext: true }).catch(() => {});
       // A recorded box keeps the size it was recorded at: no handles.
       const fixed = !!video.current;
       if ((await toPage({ type: MSG.compose, fixed }).catch(() => false)) !== true) {
@@ -183,6 +203,9 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         : Promise.resolve(undefined);
       setRecorded(fixed);
       go('commenting');
+      // MAS-263: while the box is open, nothing else can be done: no side panel (its Send, Review
+      // done, Back), no toolkit (hidden by the page). Nothing can end the session under it.
+      void toBackground('closePanel').catch(() => {});
     }
 
     const onMessage = (
