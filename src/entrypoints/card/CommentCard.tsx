@@ -30,7 +30,8 @@ import { useLive } from '@/lib/useLive';
 
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
 const onViewer = viewerFrame;
-const report = () => toPage({ size: frameHeight(PAD) });
+// `card`: its own height, without a menu hanging out of it: the page places it by that.
+const report = () => toPage({ size: frameHeight(PAD), card: document.body.offsetHeight });
 
 /** The page focuses the frame: hand it on to the first field or button, unless one has it. */
 function focusFirst() {
@@ -192,7 +193,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
           <div className="flex flex-col gap-0.5">
             <div className="flex min-h-7 items-center gap-2.5">
               <Avatar name={user?.name} url={user?.avatar_url} />
-              <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+              <span className="truncate font-medium">{user?.name ?? i18n.t('card.you')}</span>
               <span className="flex-none text-xs text-muted">{ago(x.created_at)}</span>
               <Show when={draft} as="span" className="ml-auto flex flex-none gap-0.5">
                 {answer && (

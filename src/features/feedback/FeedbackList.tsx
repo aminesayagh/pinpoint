@@ -367,7 +367,9 @@ function Row({
                       onClick={() => setOpen('view')}
                     >
                       <Avatar name={user?.name} url={user?.avatar_url} size={24} />
-                      <span className="truncate font-medium">{user?.name ?? 'You'}</span>
+                      <span className="truncate font-medium">
+                        {user?.name ?? i18n.t('card.you')}
+                      </span>
                       <span className="flex-none text-xs text-muted">{time}</span>
                     </button>
                     {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}

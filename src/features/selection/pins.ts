@@ -29,7 +29,9 @@ export function find(selector: string) {
 
 export function createPins() {
   let pins: { pin: Pin; el: Element; button: HTMLButtonElement }[] = [];
-  let open: { id: string; frame: HTMLIFrameElement; full?: boolean; size?: number } | undefined;
+  let open:
+    | { id: string; frame: HTMLIFrameElement; full?: boolean; size?: number; card?: number }
+    | undefined;
   let hidden = false;
   let raf = 0;
 
@@ -286,7 +288,7 @@ export function createPins() {
           Math.max(r.right, box.right) - left,
           Math.max(r.bottom, box.bottom) - top,
         );
-        void placeBeside(around, open.frame, { gap: GAP, pad: PAD });
+        void placeBeside(around, open.frame, { gap: GAP, pad: PAD, height: open.card });
       }
     }
     // ponytail: follows scrolling and layout changes every frame, like the comment box. Fine for
@@ -329,7 +331,7 @@ export function createPins() {
   // From the open card's frame: its height, and "close" after Esc or a delete.
   function fromCard(frame: HTMLIFrameElement, toFrame: (m: unknown) => void, data: unknown) {
     if (open?.frame !== frame) return; // a card closed since
-    const m = data as { size: number } | 'close' | 'full' | 'fit';
+    const m = data as { size: number; card?: number } | 'close' | 'full' | 'fit';
     if (m === 'close') return close(); // the frame is gone: nothing left to size
     // The image viewer: the card's frame takes the whole window while it shows.
     if (m === 'full' || m === 'fit') {
@@ -342,7 +344,11 @@ export function createPins() {
       toFrame({ pinpointOffset: at });
       open.full = m === 'full';
       // A size measured while full counts the offset: kept for after.
-    } else if (m?.size && !open.full) open.size = m.size;
+    } else if (m?.size && !open.full) {
+      open.size = m.size;
+      // Placed by its own height: the card stays put when its menu opens below it.
+      open.card = m.card;
+    }
     open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
     open.frame.style.width = open.full ? '100vw' : '';
   }

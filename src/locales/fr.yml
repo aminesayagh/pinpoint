@@ -279,6 +279,7 @@ images:
   removeN: Retirer l'image $1
   pasted: Images collées
 card:
+  you: Vous
   comment: Commentaire
   close: Fermer
   readFailed: 'Impossible de lire le commentaire : $1'
