@@ -728,7 +728,12 @@ export function Toolkit() {
                 </button>
               </Hint>
             </Show>
-            <Toolbar aria-label={i18n.t('toolkit.name')} className="h-10 flex-nowrap gap-0.5 p-1">
+            {/* Every button 32 px high: HeroUI makes small buttons 36 px in a narrow window, and the
+                toolkit's frame is one; the bar keeps 40 px open or collapsed. */}
+            <Toolbar
+              aria-label={i18n.t('toolkit.name')}
+              className="h-10 flex-nowrap gap-0.5 p-1 [&_button]:h-8"
+            >
               {/* `layout="position"`: kept from stretching with the bar. `pop`: what leaves steps out
                   of the bar at once, so its layout animation carries the new size. */}
               <Show
