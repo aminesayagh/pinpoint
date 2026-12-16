@@ -706,7 +706,8 @@ export function Toolkit() {
             resizing.current = false;
             report.current();
           }}
-          className="border border-default bg-surface"
+          // What leaves is clipped by the shrinking bar, not left floating past it.
+          className="overflow-hidden border border-default bg-surface"
           style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
           <div {...barHover} className="flex items-center">
@@ -727,7 +728,7 @@ export function Toolkit() {
                 </button>
               </Hint>
             </Show>
-            <Toolbar aria-label={i18n.t('toolkit.name')} className="flex-nowrap gap-0.5 p-1">
+            <Toolbar aria-label={i18n.t('toolkit.name')} className="h-10 flex-nowrap gap-0.5 p-1">
               {/* `layout="position"`: kept from stretching with the bar. `pop`: what leaves steps out
                   of the bar at once, so its layout animation carries the new size. */}
               <Show
@@ -787,11 +788,6 @@ export function Toolkit() {
                       {open ? <FoldHorizontal size={16} /> : <UnfoldHorizontal size={16} />}
                     </Tool>
                   </span>
-                </Show>
-                {/* Collapsed: the comments next to "…". A tap opens their list, which opens the
-                      bar (MAS-247: for the keyboard and for touch). */}
-                <Show when={!open} as="span" layout="position" pop className="flex">
-                  {commentsTool}
                 </Show>
               </Show>
               <Show
@@ -862,12 +858,31 @@ export function Toolkit() {
                     </ToggleButtonGroup>
                   </span>
                 </Show>
-                <Show when={hide < 2} as="span" layout="position" pop className="flex">
-                  <span ref={commentsGroup} className="flex items-center gap-0.5">
+              </Show>
+              {/* The comments: one button, open or collapsed (next to "…" then), so it slides to its
+                    place instead of leaving and coming back. Collapsed, a tap opens their list, which
+                    opens the bar (MAS-247: for the keyboard and for touch). On a narrow page, in
+                    "…" once the sizes are. */}
+              <Show
+                when={!rec && (!open || hide < 2)}
+                as="span"
+                layout="position"
+                pop
+                className="flex"
+              >
+                <span ref={commentsGroup} className="flex items-center gap-0.5">
+                  <Show when={open} as="span" layout="position" pop className="flex">
                     <Separator orientation="vertical" className="h-5" />
-                    {commentsTool}
-                  </span>
-                </Show>
+                  </Show>
+                  {commentsTool}
+                </span>
+              </Show>
+              <Show
+                when={open && !rec}
+                layout="position"
+                pop
+                className="flex items-center gap-0.5 whitespace-nowrap"
+              >
                 {/* UC-51: the session recording, started from the side panel or the right-click
                       menu. Recording: a pause icon and the time in gray; paused by the reviewer, a
                       dot and the time, which resumes it. */}
