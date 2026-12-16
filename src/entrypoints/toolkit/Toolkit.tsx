@@ -43,6 +43,7 @@ import {
 import { listComments, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
 import {
   SHORTCUTS,
+  toExtension,
   toTab,
   type CaptureMode,
   type OpenSessionRequest,
@@ -75,6 +76,7 @@ import { useCapture } from '@/features/selection/useCapture';
 import { useSessionRecording } from '@/features/selection/useRecording';
 import { RECORDING_ENABLED } from '@/lib/recorder';
 import { MSG } from '@/lib/messageNames';
+import { mayEnd } from '@/lib/busy';
 
 // The toolkit's bar (MAS-232), in its frame on the reviewed page (features/selection/toolkit.ts
 // places it). Pinned at first, it stays open; unpinned, it collapses to the grip, the pin and the
@@ -355,11 +357,16 @@ export function Toolkit() {
     if (marked) return setError(busyMessage);
     setListOpen(false);
     // Ended once the panel shows it (MAS-259): a panel that can't open leaves it in progress.
-    void panel({ id: s.id }).then((opened) => {
-      if (opened)
-        void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
-          setError(i18n.t('toolkit.endFailed', [e.message])),
-        );
+    // MAS-263: a box open here is asked what it holds, since the mark takes a few milliseconds to
+    // come. Asked once the panel opened: opening it can't wait (it needs the press).
+    const boxOpen = capture.step === 'commenting';
+    void panel({ id: s.id }).then(async (opened) => {
+      if (!opened) return;
+      if (boxOpen && !mayEnd(await toExtension({ type: MSG.composeHolds })))
+        return setError(BUSY_MESSAGE);
+      void setSessionStatus(s.id, SESSION_STATUS.ended).catch((e: Error) =>
+        setError(i18n.t('toolkit.endFailed', [e.message])),
+      );
     });
   }
   // MAS-265: each capture tool's keyboard shortcut. Alt+Shift+key always works (the page hears it

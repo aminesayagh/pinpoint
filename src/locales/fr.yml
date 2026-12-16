@@ -315,12 +315,13 @@ view:
   lostError: 'Chrome a quitté la vue $1 : $2'
   lost: Chrome a quitté la vue $1 ($2).
 busy:
-  here: Terminez d'abord le commentaire ou l'enregistrement sur la page.
+  here: Enregistrez ou annulez d'abord le commentaire ou l'enregistrement.
   elsewhere: Terminez d'abord le commentaire ou l'enregistrement dans votre autre fenêtre.
 badge:
   idle: 'Pinpoint : relire ce site'
   blocked: Pinpoint ne peut pas fonctionner sur cette page
 footer:
+  unsaved: Enregistrez ou annulez d'abord le commentaire en cours.
   sendN: Envoyer $1
   check: Vérifier
   send: Envoyer

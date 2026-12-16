@@ -62,6 +62,10 @@ export function SessionFooter({
             <Show when={error} as="p" className="text-danger">
               {error}
             </Show>
+            {/* MAS-263: an unsaved comment or edit would be sent as it was, or lost. */}
+            <Show when={busy} as="p" className="text-muted">
+              {i18n.t('footer.unsaved')}
+            </Show>
             <AttachTrail session={session} connected={connected} items={items} />
             <Show when={!connected && items.length > 0} as="p" className="text-muted">
               {i18n.t('footer.connect')}
@@ -85,8 +89,12 @@ export function SessionFooter({
                   onError={setError}
                 />
                 <SendSettings session={session} connected={connected} onError={setError} />
-                {/* Nothing checked: Send waits, unless some issues wait to be checked on Linear. */}
-                <Button isDisabled={!connected || (!checked.length && !unsure)} onPress={onSend}>
+                {/* Something unsaved: Send waits. Nothing checked: it waits too, unless some issues wait
+                    to be checked on Linear. */}
+                <Button
+                  isDisabled={busy || !connected || (!checked.length && !unsure)}
+                  onPress={onSend}
+                >
                   <ButtonGroup.Separator />
                   {checked.length
                     ? i18n.t('footer.sendN', [checked.length])

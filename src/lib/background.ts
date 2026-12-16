@@ -2,6 +2,7 @@
 // and what it answers. The background answers them; the toolkit and the side panel ask.
 import { defineExtensionMessaging } from '@webext-core/messaging';
 import type { ViewChange } from './messages';
+import type { BusySource } from './busy';
 
 interface ToBackground {
   /** The sender's tab. */
@@ -21,8 +22,11 @@ interface ToBackground {
    * allowed. Also run when Chrome grants all sites, in case the prompt closed the popup.
    */
   startPending(): void;
-  /** Marks the sender's tab busy or not (captureBusy): the background writes it, one at a time. */
-  setBusy(busy: boolean): Promise<void>;
+  /**
+   * Marks a source busy or not (captureBusy): the background writes it, one at a time. The sender's
+   * tab when it has one; `windowId` for the side panel, which has none.
+   */
+  setBusy(mark: { busy: boolean; source: BusySource; windowId?: number }): Promise<void>;
 }
 
 export const { sendMessage: toBackground, onMessage: inBackground } =
