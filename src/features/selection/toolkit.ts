@@ -7,7 +7,7 @@ import { i18n } from '#i18n';
 import { toolkitPlace } from '@/lib/store';
 import { connectFrame } from './connectFrame';
 
-type Place = { dx: number; dy: number }; // from the window's bottom center to the bar's
+type Place = { dx: number; dy: number }; // from the window's bottom center to the bar's left edge
 type Size = { width: number; height: number; barTop: number; barHeight: number };
 type FromFrame =
   | { size: Size }
@@ -17,7 +17,8 @@ type FromFrame =
   | { top: boolean };
 
 export function createToolkit() {
-  let place: Place = { dx: 0, dy: 16 };
+  // Not placed yet (NaN): centered once its size is known, at the bottom.
+  let place: Place = { dx: NaN, dy: 16 };
   let size: Size | undefined;
   let on = false; // a session is in progress
   let hidden = false; // during a capture, out of the screenshot
@@ -59,16 +60,17 @@ export function createToolkit() {
     () => (toFrame = connectFrame(frame, browser.runtime.getURL('/toolkit.html'), fromFrame)),
   );
 
-  /** The bar's center and bottom in the window, kept inside it. */
+  /**
+   * The bar's left edge and bottom in the window, kept inside it. By its left edge, not its
+   * center: opening, the bar grows to the right of its opener, which stays under the pointer.
+   */
   function draw() {
     layer.style.display = on && !hidden && size ? '' : 'none';
     if (!size) return;
+    if (Number.isNaN(place.dx)) place = { ...place, dx: -size.width / 2 };
     const w = document.documentElement.clientWidth;
     const h = innerHeight;
-    const left = Math.min(
-      Math.max(w / 2 + place.dx - size.width / 2, 0),
-      Math.max(w - size.width, 0),
-    );
+    const left = Math.min(Math.max(w / 2 + place.dx, 0), Math.max(w - size.width, 0));
     // A page taller than the tab (a tablet size on a laptop): its bottom is out of view, the bar
     // goes to the top of the window, which is always in view.
     const top = atTop
@@ -78,7 +80,7 @@ export function createToolkit() {
           Math.max(h - size.height, 0),
         );
     // Where it is drawn: what is kept once dropped, so it never stays outside the window.
-    shown = { dx: left + size.width / 2 - w / 2, dy: h - top - size.barTop - size.barHeight };
+    shown = { dx: left - w / 2, dy: h - top - size.barTop - size.barHeight };
     Object.assign(frame.style, {
       left: `${left}px`,
       top: `${top}px`,

@@ -143,9 +143,9 @@ export const removedSites = storage.defineItem<string[]>('local:removed_sites', 
 export const pendingStart = storage.defineItem<{ at: number; tabId: number; url: string }>(
   'session:pinpoint_pending_start',
 );
-/** The toolkit's place on the page: from the window's bottom center to the bar's. */
+/** The toolkit's place on the page: from the window's bottom center to the bar's left edge. */
 export const toolkitPlace = storage.defineItem<{ dx: number; dy: number }>(
-  'local:pinpoint_toolkit_place',
+  'local:pinpoint_toolkit_left',
 );
 /** The toolkit's own choices. */
 export const toolkitUi = storage.defineItem<{ pinned?: boolean }>('local:pinpoint_toolkit_ui', {

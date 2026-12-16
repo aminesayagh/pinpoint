@@ -100,7 +100,8 @@ const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)
 // The bar's classes that change with its state.
 /** The whole frame: the bar on the side it is anchored to. */
 const frameClass = tv({
-  base: 'flex h-dvh w-full justify-center',
+  // The bar at the frame's left: it grows and shrinks to the right, its opener in place.
+  base: 'flex h-dvh w-full justify-start',
   variants: { up: { true: 'items-end', false: 'items-start' } },
 });
 /** Around the bar: room for its shadow; `tips`, room for the tooltips on the list's side. */
