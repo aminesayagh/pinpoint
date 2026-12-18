@@ -1,4 +1,4 @@
-import { Button, Focusable, Tooltip } from '@heroui/react';
+import { Button, Focusable, Tooltip } from '@/components/ui';
 import { Show } from './Show';
 import type { ComponentProps, DOMAttributes, ReactElement } from 'react';
 

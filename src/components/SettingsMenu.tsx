@@ -1,6 +1,6 @@
 import { i18n } from '#i18n';
 import { Settings } from 'lucide-react';
-import { Button, ButtonGroup, Dropdown, Label } from '@heroui/react';
+import { Button, ButtonGroup, Dropdown, Label } from '@/components/ui';
 
 export type SettingsKey = 'issues' | 'account' | 'export' | 'import' | 'refresh';
 

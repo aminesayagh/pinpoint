@@ -1,6 +1,6 @@
 import { i18n } from '#i18n';
 import { FileDown } from 'lucide-react';
-import { Button } from '@heroui/react';
+import { Button } from '@/components/ui';
 import { useState } from 'react';
 import { Hint } from '@/components/IconButton';
 import { listCommentMedia, type CommentView, type SessionView } from '@/lib/db';

@@ -1,6 +1,6 @@
 import { i18n } from '#i18n';
 import { Show, Variant } from '@/components/Show';
-import { Button, ButtonGroup } from '@heroui/react';
+import { Button, ButtonGroup } from '@/components/ui';
 import { useState } from 'react';
 import { SESSION_STATUS, type CommentView, type SessionView } from '@/lib/db';
 import { useBoard } from '@/features/linear/useConfiguration';

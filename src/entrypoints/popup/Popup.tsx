@@ -1,7 +1,7 @@
 import { i18n } from '#i18n';
 import { Settings } from 'lucide-react';
 import { Show, Variant } from '@/components/Show';
-import { Button } from '@heroui/react';
+import { Button } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import { Hint, IconButton } from '@/components/IconButton';
 import { commentCounts, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';

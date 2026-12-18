@@ -3,7 +3,7 @@ import { Ellipsis } from 'lucide-react';
 import { Show } from '@/components/Show';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
-import { Card, Dropdown, Label, SearchField } from '@heroui/react';
+import { Card, Dropdown, Label, SearchField } from '@/components/ui';
 import { useState } from 'react';
 import {
   commentCounts,

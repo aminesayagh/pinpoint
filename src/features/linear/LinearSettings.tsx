@@ -3,7 +3,7 @@ import { download } from '@/lib/download';
 import { LogOut, Ellipsis } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Match, Show, Switch, Variant } from '@/components/Show';
-import { Button, Card, Description, Dropdown, Input, Label, TextField } from '@heroui/react';
+import { Button, Card, Description, Dropdown, Input, Label, TextField } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TITLE_TEMPLATE, generatedTitle } from '@/features/feedback/issue';
 import {

@@ -4,7 +4,7 @@ import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
 import { Keep, Resize, Show, Variant } from '@/components/Show';
-import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@heroui/react';
+import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import { getUser, renumberComments, type CommentView, type User } from '@/lib/db';
 import { toTab } from '@/lib/messages';

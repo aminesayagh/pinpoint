@@ -11,7 +11,7 @@ import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { EmojiPicker } from 'frimousse';
 import { Show } from '@/components/Show';
-import { tv } from '@heroui/react';
+import { tv } from '@/components/ui';
 
 /** The field: one line, or open into a card; inside the comment card, flat with no shadow. */
 const fieldClass = tv({

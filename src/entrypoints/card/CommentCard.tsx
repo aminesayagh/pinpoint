@@ -10,7 +10,7 @@ import { toPage } from '@/lib/framePort';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Ellipsis, Split, X } from 'lucide-react';
-import { Dropdown, Label } from '@heroui/react';
+import { Dropdown, Label } from '@/components/ui';
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';

@@ -1,4 +1,4 @@
-import { ComboBox, Input, Label, ListBox } from '@heroui/react';
+import { ComboBox, Input, Label, ListBox } from '@/components/ui';
 import type { Named } from './api';
 
 /** Pick one item of a board list, with a search (component `select.search`). */

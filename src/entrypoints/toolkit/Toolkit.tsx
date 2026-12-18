@@ -26,7 +26,7 @@ import {
   Toolbar,
   tv,
   type Tooltip,
-} from '@heroui/react';
+} from '@/components/ui';
 import { Hint } from '@/components/IconButton';
 import { Resize, Show } from '@/components/Show';
 import {

@@ -4,7 +4,7 @@ import { i18n } from '#i18n';
 import { SlidersHorizontal } from 'lucide-react';
 import { Hint } from '@/components/IconButton';
 import { Show } from '@/components/Show';
-import { Button, ComboBox, Input, ListBox, Popover, Spinner } from '@heroui/react';
+import { Button, ComboBox, Input, ListBox, Popover, Spinner } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import {
   renameSession,

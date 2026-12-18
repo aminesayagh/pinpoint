@@ -1,0 +1,31 @@
+/*
+ * Pinpoint's UI components, from one place. Outside this folder, import them from
+ * '@/components/ui', never from '@heroui/…' (the lint fails otherwise).
+ * Today each one is HeroUI's, passed through as is. To replace one, give it its own file here,
+ * with the same name and the same parts (Dropdown.Item…), and export it below instead.
+ */
+export {
+  Button,
+  ButtonGroup,
+  Card,
+  Checkbox,
+  ComboBox,
+  Description,
+  Dropdown,
+  Focusable,
+  Header,
+  Input,
+  Label,
+  ListBox,
+  Popover,
+  SearchField,
+  Separator,
+  Spinner,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Toolbar,
+  Tooltip,
+  cn,
+  tv,
+} from '@heroui/react';

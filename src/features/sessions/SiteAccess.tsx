@@ -3,7 +3,7 @@ import { allowedSites } from '@/lib/store';
 import { CircleX } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Match, Show, Switch } from '@/components/Show';
-import { Button, Card } from '@heroui/react';
+import { Button, Card } from '@/components/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   blockedByChrome,

@@ -1,7 +1,7 @@
 import { i18n } from '#i18n';
 import { Circle, Pause } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
-import { Button, tv } from '@heroui/react';
+import { Button, tv } from '@/components/ui';
 import type { useRecording } from './useRecording';
 
 /** The time: gray while it doesn't record. */

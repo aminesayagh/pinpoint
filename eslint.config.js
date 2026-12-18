@@ -21,4 +21,19 @@ export default tseslint.config(
       ],
     },
   },
+  // HeroUI is reached only through src/components/ui, so it can be replaced one component at a time.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/components/ui/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@heroui/*'], message: "Import UI components from '@/components/ui'." },
+          ],
+        },
+      ],
+    },
+  },
 );

@@ -2,7 +2,7 @@ import { i18n } from '#i18n';
 import { Crop, Plus, SquareDashedMousePointer, Video } from 'lucide-react';
 import { Show } from '@/components/Show';
 import { IconButton } from '@/components/IconButton';
-import { Dropdown, Label } from '@heroui/react';
+import { Dropdown, Label } from '@/components/ui';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CaptureMode } from '@/lib/messages';
