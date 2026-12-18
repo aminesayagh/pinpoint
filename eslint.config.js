@@ -24,7 +24,8 @@ export default tseslint.config(
   // HeroUI is reached only through src/components/ui, so it can be replaced one component at a time.
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/components/ui/**'],
+    // The gallery shows HeroUI's original beside ours, until HeroUI is gone.
+    ignores: ['src/components/ui/**', 'src/entrypoints/gallery/**'],
     rules: {
       'no-restricted-imports': [
         'error',
