@@ -288,9 +288,15 @@ export const Checkbox = Object.assign(CheckboxRoot, { Content, Control, Indicato
 
 /* ---------- ComboBox ---------- */
 
-function ComboBoxRoot<T extends object>({ className, ...props }: ComboBoxProps<T>) {
+/** Opens its list on focus, as HeroUI's did (React Aria waits for typing by default). */
+function ComboBoxRoot<T extends object>({
+  menuTrigger = 'focus',
+  className,
+  ...props
+}: ComboBoxProps<T>) {
   return (
     <AriaComboBox
+      menuTrigger={menuTrigger}
       className={composeRenderProps(className, (className) =>
         cn(
           'flex flex-col gap-1 data-invalid:[&_[slot=description]]:hidden',
