@@ -340,3 +340,20 @@ test('the trail waits while all is sent but a recording is still here (MAS-257)'
   await db.deleteSessionVideos(s.id);
   assert.equal(await db.trailWaiting(s.id), false, 'attached, so deleted here');
 });
+
+test('MAS-227: the trail stays right when it is deleted or forgotten between steps', async () => {
+  const s = await db.createSession({ name: 'Trail tail' });
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  const types = async () =>
+    (await db.listInteractions(s.id)).map((i) => (i.step as { type: string }).type);
+  await db.addInteraction(page, { type: 'click' });
+  await db.addInteraction(page, { type: 'click' });
+  assert.deepEqual(await types(), ['setViewport', 'navigate', 'click', 'click']);
+  await db.deleteInteractions(s.id);
+  await db.addInteraction(page, { type: 'click' });
+  assert.deepEqual(await types(), ['setViewport', 'navigate', 'click'], 'starts again');
+  await db.forgetSentInteractions(s.id, await db.listInteractions(s.id));
+  await db.addInteraction({ ...page, url: 'https://shop.test/b' }, { type: 'click' });
+  await db.addInteraction({ ...page, url: 'https://shop.test/b' }, { type: 'click' });
+  assert.deepEqual(await types(), ['setViewport', 'navigate', 'click', 'click']);
+});

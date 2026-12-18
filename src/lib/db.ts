@@ -722,6 +722,14 @@ export interface PageState {
 }
 
 /**
+ * MAS-227: what addInteraction needs of a session's trail (its size, its last time, its last
+ * page), kept between steps so a step costs the same at the end of a long session as at its
+ * start. Checked against the trail's size each time: a trail sent or deleted meanwhile, here or
+ * from another page, is read again.
+ */
+const trailTail = new Map<string, { count: number; last: string; url?: string }>();
+
+/**
  * UC-108: a step goes to the session in progress (none: it's dropped). The trail starts where the
  * reviewer is: a viewport step first, and a navigate step whenever the page differs from the
  * last one. One transaction per call, so steps keep the order they came in.
@@ -733,16 +741,32 @@ export async function addInteraction(page: PageState, step?: unknown) {
   );
   if (!s) return tx.done;
   const store = tx.objectStore('session_interactions');
-  const kept = (await store.index('session_id').getAll(s.id)).sort(byCreated);
-  let last = kept.at(-1)?.created_at ?? '';
-  const add = async (x: unknown) => {
+  const count = await store.index('session_id').count(s.id);
+  const kept = trailTail.get(s.id);
+  const tail =
+    kept?.count === count
+      ? { ...kept }
+      : await store
+          .index('session_id')
+          .getAll(s.id)
+          .then((all) => {
+            const steps = all.sort(byCreated);
+            const type = (i?: (typeof steps)[number]) => i?.step as { type: string; url?: string };
+            return {
+              count,
+              last: steps.at(-1)?.created_at ?? '',
+              url: type(steps.findLast((i) => type(i).type === 'navigate'))?.url,
+            };
+          });
+  const add = async (x: { type: string; url?: string; [k: string]: unknown }) => {
     // Strictly later than the last one: two steps in one millisecond keep their order.
     const t = now();
-    last = t > last ? t : new Date(Date.parse(last) + 1).toISOString();
-    await store.add({ id: crypto.randomUUID(), session_id: s.id, step: x, created_at: last });
+    tail.last = t > tail.last ? t : new Date(Date.parse(tail.last) + 1).toISOString();
+    if (x.type === 'navigate') tail.url = x.url;
+    tail.count++;
+    await store.add({ id: crypto.randomUUID(), session_id: s.id, step: x, created_at: tail.last });
   };
-  const steps = kept.map((k) => k.step as { type: string; url?: string });
-  if (!steps.length)
+  if (!count)
     await add({
       type: 'setViewport',
       width: page.width,
@@ -752,10 +776,10 @@ export async function addInteraction(page: PageState, step?: unknown) {
       hasTouch: false,
       isLandscape: false,
     });
-  if (steps.findLast((x) => x.type === 'navigate')?.url !== page.url)
-    await add({ type: 'navigate', url: page.url });
-  if (step) await add(step);
+  if (tail.url !== page.url) await add({ type: 'navigate', url: page.url });
+  if (step) await add(step as { type: string });
   await tx.done;
+  trailTail.set(s.id, tail); // only once written: a failed step leaves it to be read again
 }
 
 const byCreated = (a: { created_at: string }, b: { created_at: string }) =>
@@ -804,24 +828,31 @@ const MAX_LOG_TEXT = 2000;
  * (paused, or no session), it's dropped. Past MAX_LOGS only errors are kept, and past twice that
  * nothing: a page that throws in a loop can't fill the browser, nor make the file too big to send.
  */
-export async function addSessionLog(
-  entry: Pick<SessionLog, 'level' | 'message' | 'page_url' | 'logged_at'>,
-) {
+export function addSessionLog(entry: LogEntry) {
+  return addSessionLogs([entry]);
+}
+
+type LogEntry = Pick<SessionLog, 'level' | 'message' | 'page_url' | 'logged_at'>;
+
+/** MAS-227: several entries in one transaction: a page that logs a lot costs one write a batch. */
+export async function addSessionLogs(entries: LogEntry[]) {
   const tx = (await db()).transaction(['sessions', 'session_logs'], 'readwrite');
   const s = (await tx.objectStore('sessions').getAll()).find(
     (x) => x.status === SESSION_STATUS.in_progress,
   );
   if (!s) return tx.done;
   const store = tx.objectStore('session_logs');
-  const count = await store.index('session_id').count(s.id);
-  if (count >= 2 * MAX_LOGS || (count >= MAX_LOGS && entry.level !== LOG_LEVEL.error))
-    return tx.done;
-  await store.add({
-    ...entry,
-    message: entry.message.slice(0, MAX_LOG_TEXT),
-    id: crypto.randomUUID(),
-    session_id: s.id,
-  });
+  let count = await store.index('session_id').count(s.id);
+  for (const entry of entries) {
+    if (count >= 2 * MAX_LOGS || (count >= MAX_LOGS && entry.level !== LOG_LEVEL.error)) continue;
+    count++;
+    await store.add({
+      ...entry,
+      message: entry.message.slice(0, MAX_LOG_TEXT),
+      id: crypto.randomUUID(),
+      session_id: s.id,
+    });
+  }
   return tx.done;
 }
 
