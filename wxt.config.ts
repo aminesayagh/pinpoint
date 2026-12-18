@@ -1,4 +1,5 @@
 import tailwindcss from '@tailwindcss/vite';
+import optimizeLocales from '@react-aria/optimize-locales-plugin';
 import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
 
@@ -6,7 +7,11 @@ export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react', '@wxt-dev/i18n/module'],
   vite: (env) => ({
-    plugins: [tailwindcss()],
+    plugins: [
+      tailwindcss(),
+      // React Aria's own texts (dates, lists) for Pinpoint's languages only, not its 35 (MAS-223).
+      { ...optimizeLocales.vite({ locales: ['en-US', 'fr-FR'] }), enforce: 'pre' },
+    ],
     // React Scan is a development tool (src/lib/scan.ts): the built extension gets a stand-in.
     resolve:
       env.mode === 'production'

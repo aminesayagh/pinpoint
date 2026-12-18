@@ -9,7 +9,6 @@ import { i18n } from '#i18n';
 import { fromPage, toPage } from '@/lib/framePort';
 import { Hint } from '@/components/IconButton';
 import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
-import { EmojiPicker } from 'frimousse';
 import { Show } from '@/components/Show';
 import { tv } from '@/components/ui';
 
@@ -48,11 +47,14 @@ const toolClass = tv({
   base: 'grid size-7 place-items-center rounded-md text-muted transition-colors hover:bg-default',
   variants: { active: { true: 'bg-default', false: '' } },
 });
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { highlightMentions, useMentions } from '@/features/linear/useMentions';
 import type { Member } from '@/features/linear/mentions';
 import { emoticonAt } from './emoticons';
 import { DropArea, IMAGE_TYPES, PastedImages, useImageInput } from './PastedImages';
+
+// Loaded when the picker first opens (MAS-223); its size held meanwhile, so it doesn't jump.
+const EmojiList = lazy(() => import('./EmojiList'));
 
 /**
  * Marks a floating part of a frame (here the emoji picker, the card's menus): the frame's height
@@ -340,12 +342,18 @@ export function CommentField({
                 box.current?.focus();
               }}
             >
-              <Emoji
-                onPick={(e) => {
-                  insert(e);
-                  setEmoji(false);
-                }}
-              />
+              <Suspense
+                fallback={
+                  <div className="h-[300px] w-[296px] max-w-[calc(100vw-48px)] rounded-xl border border-default bg-surface shadow-lg" />
+                }
+              >
+                <EmojiList
+                  onPick={(e) => {
+                    insert(e);
+                    setEmoji(false);
+                  }}
+                />
+              </Suspense>
             </Show>
           </>
         ) : (
@@ -375,63 +383,6 @@ export function CommentField({
         {(error) => error}
       </Show>
     </div>
-  );
-}
-
-/**
- * Every emoji, with a search (Frimousse). Its emoji list ships with the extension
- * (/emojibase, see wxt.config.ts), so no download from a public CDN.
- */
-function Emoji({ onPick }: { onPick: (emoji: string) => void }) {
-  return (
-    <EmojiPicker.Root
-      columns={8}
-      // The frame is an extension page: its origin is the extension's.
-      emojibaseUrl={`${location.origin}/emojibase`}
-      onEmojiSelect={({ emoji }) => onPick(emoji)}
-      // Keep the caret in the text: the picker's own search takes the focus only when clicked.
-      className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-lg"
-    >
-      <EmojiPicker.Search
-        placeholder={i18n.t('field.searchEmoji')}
-        className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-default px-2.5 py-1.5 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-[#2563eb]/40"
-      />
-      <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
-        <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-xs text-muted">
-          {i18n.t('field.loadingEmoji')}
-        </EmojiPicker.Loading>
-        <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-xs text-muted">
-          {i18n.t('field.noEmoji')}
-        </EmojiPicker.Empty>
-        <EmojiPicker.List
-          className="pb-1.5 select-none"
-          components={{
-            CategoryHeader: ({ category, ...props }) => (
-              <div
-                className="bg-surface px-3 pt-3 pb-1.5 text-xs font-medium text-muted"
-                {...props}
-              >
-                {category.label}
-              </div>
-            ),
-            Row: ({ children, ...props }) => (
-              <div className="scroll-my-1.5 px-1.5" {...props}>
-                {children}
-              </div>
-            ),
-            Emoji: ({ emoji, ...props }) => (
-              <button
-                className="flex size-8 items-center justify-center rounded-md text-lg data-[active]:bg-default"
-                onMouseDown={(e) => e.preventDefault()}
-                {...props}
-              >
-                {emoji.emoji}
-              </button>
-            ),
-          }}
-        />
-      </EmojiPicker.Viewport>
-    </EmojiPicker.Root>
   );
 }
 
