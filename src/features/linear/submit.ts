@@ -38,6 +38,13 @@ export interface Destination {
   projectId?: string;
   priority?: number;
   labelIds?: string[];
+  // MAS-243: the other fields Linear offers. One Linear refuses stops the sending with its reason.
+  assigneeId?: string;
+  stateId?: string;
+  cycleId?: string;
+  estimate?: number;
+  dueDate?: string;
+  milestoneId?: string;
   /** UC-90; the default template when unset. */
   titleTemplate?: string;
   /** The session's parent issue on the board: the comments become its sub-issues. */
@@ -174,6 +181,12 @@ export async function createIssue(
         description,
         priority: to.priority || undefined,
         labelIds: to.labelIds?.length ? to.labelIds : undefined,
+        assigneeId: to.assigneeId,
+        stateId: to.stateId,
+        cycleId: to.cycleId,
+        estimate: to.estimate,
+        dueDate: to.dueDate,
+        projectMilestoneId: to.milestoneId,
         parentId: to.parentId,
       },
     },

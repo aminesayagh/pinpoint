@@ -158,6 +158,12 @@ settings:
   aProject: un projet
   aPriority: une priorité
   aLabel: une étiquette
+  anAssignee: une personne assignée
+  aState: un statut
+  aCycle: un cycle
+  anEstimate: une estimation
+  aDueDate: une échéance
+  aMilestone: un jalon
   replaceTitle: Remplacer vos paramètres par ce fichier ?
   leftOut: "Absent de votre espace, donc écarté : $1. Choisissez un remplacement ci-dessous une fois l'import fait."
   saveFailed: "Impossible d'enregistrer : $1"
@@ -165,6 +171,13 @@ settings:
   project: Projet
   priority: Priorité
   label: Étiquette
+  assignee: Assignée à
+  state: Statut
+  cycle: Cycle
+  estimate: Estimation
+  dueDate: Échéance
+  milestone: Jalon
+  cycleNumber: Cycle $1
   change: Modifier $1
   editValue: Modifier la valeur
   field: Champ

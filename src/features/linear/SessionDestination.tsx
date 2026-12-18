@@ -160,6 +160,8 @@ function useBoardIssues(
  * This session's own settings, beside Send: the values its issues get, started from the
  * reviewer's (the session's copy, UC-124). They also filter the issues offered as its parent.
  */
+const FILTERED = new Set(['project', 'priority', 'label']);
+
 export function SendSettings({
   session,
   connected,
@@ -213,8 +215,10 @@ export function SendSettings({
                 onChange={(update) =>
                   updateConfigurationSettings(session.configuration_id, (rows) => {
                     const next = update(rows.filter(isValue).map(toValue)).map(fromValue);
-                    // A field set here also filters the parent list; the reviewer's other filters stay.
-                    const set = new Set(next.map((v) => v.field));
+                    // A project, priority or label set here also filters the parent list; the
+                    // reviewer's other filters stay. The other fields (MAS-243) don't filter.
+                    const filtering = next.filter((v) => FILTERED.has(v.field));
+                    const set = new Set(filtering.map((v) => v.field));
                     const keptFilter = (r: ConfigurationSetting) =>
                       r.type === SETTING.issue_filter && !set.has(r.field!);
                     return [
@@ -224,7 +228,7 @@ export function SendSettings({
                           (r.type !== SETTING.issue_filter || keptFilter(r) || r.field === 'team'),
                       ),
                       ...next.map((v) => ({ type: SETTING.issue_value, ...v })),
-                      ...next.map((v) => ({ type: SETTING.issue_filter, ...v })),
+                      ...filtering.map((v) => ({ type: SETTING.issue_filter, ...v })),
                     ];
                   })
                 }

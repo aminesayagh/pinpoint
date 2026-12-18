@@ -10,7 +10,19 @@ export function toFile(rows: ConfigurationSetting[]) {
   return JSON.stringify({ kind: KIND, version: 1, settings }, null, 2);
 }
 
-const FIELDS = new Set(['team', 'project', 'priority', 'label']);
+const FIELDS = new Set([
+  'team',
+  'project',
+  'priority',
+  'label',
+  // MAS-243
+  'assignee',
+  'state',
+  'cycle',
+  'estimate',
+  'dueDate',
+  'milestone',
+]);
 const TYPES = new Set<number>(Object.values(SETTING));
 
 /** The settings of a file, checked one by one. Throws when it isn't a Pinpoint configuration. */
@@ -34,6 +46,14 @@ export function fromFile(text: string): SettingInput[] {
       if (typeof field !== 'string' || !FIELDS.has(field)) return [];
       if (field === 'priority')
         return typeof value === 'number' && value >= 1 && value <= 4
+          ? [{ type: t, field, value }]
+          : [];
+      if (field === 'estimate')
+        return typeof value === 'number' && Number.isInteger(value) && value >= 0
+          ? [{ type: t, field, value }]
+          : [];
+      if (field === 'dueDate')
+        return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
           ? [{ type: t, field, value }]
           : [];
       return typeof value === 'string' && value ? [{ type: t, field, value }] : [];

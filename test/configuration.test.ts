@@ -58,6 +58,12 @@ test('version 2 starts over: old data and old settings keys are dropped', async 
     projectId: undefined,
     priority: undefined,
     labelIds: [],
+    assigneeId: undefined,
+    stateId: undefined,
+    cycleId: undefined,
+    estimate: undefined,
+    dueDate: undefined,
+    milestoneId: undefined,
     titleTemplate: undefined,
   });
   // The browser preferences stay.

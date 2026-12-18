@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { gql, issueFilter, LinearError } from '../src/features/linear/api.ts';
+import { estimateScale, gql, issueFilter, LinearError } from '../src/features/linear/api.ts';
 import { blockedByChrome, sitePattern } from '../src/lib/sites.ts';
 
 const answer = (status: number, body: unknown) =>
@@ -77,5 +77,17 @@ test('the issues list filter: the team, then each filtered field', () => {
       priority: { in: [2] },
       labels: { some: { id: { in: ['l1', 'l2'] } } },
     },
+  );
+});
+
+test("MAS-243: a team's estimate scale, as Linear shows it", () => {
+  const ids = (type: string, zero = false, extended = false) =>
+    estimateScale(type, zero, extended).map((e) => e.id);
+  assert.deepEqual(ids('fibonacci'), ['1', '2', '3', '5', '8']);
+  assert.deepEqual(ids('exponential', true, true), ['0', '1', '2', '4', '8', '16', '32', '64']);
+  assert.deepEqual(ids('notUsed'), []);
+  assert.deepEqual(
+    estimateScale('tShirt', true, true).map((e) => e.name),
+    ['0', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'],
   );
 });

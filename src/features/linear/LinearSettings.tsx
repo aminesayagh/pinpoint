@@ -154,7 +154,7 @@ type Config = NonNullable<ReturnType<typeof useConfiguration>>;
 /** The team, the values every new issue gets, the filter and the title. Each change saves on its own. */
 function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
   const { teamId } = config;
-  const [options, setOptions] = useState<{ teamId: string; projects: Named[]; labels: Named[] }>();
+  const [options, setOptions] = useState<Options & { teamId: string }>();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -168,8 +168,13 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
         setError(undefined);
         // Forget values no longer offered: an archived project, a label group chosen earlier. Only
         // from a full list: one past Linear's first page isn't gone.
+        const project = config.rows.find(
+          (r) => r.type === SETTING.issue_value && r.field === 'project',
+        )?.value as string | undefined;
         const stale = (r: ConfigurationSetting) =>
-          r.type !== SETTING.title_template && r.field !== 'team' && !isKnown(toValue(r), o);
+          r.type !== SETTING.title_template &&
+          r.field !== 'team' &&
+          !isKnown(toValue(r), o, project);
         if (o.complete && config.rows.some(stale))
           await updateConfigurationSettings(config.id, (rows) => rows.filter((r) => !stale(r)));
       })
@@ -225,6 +230,7 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
               add={i18n.t('settings.addFilter')}
               {...list(SETTING.issue_filter)}
               options={options}
+              fields={FILTER_FIELDS}
             />
           </>
         )}
@@ -278,8 +284,9 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
       } else if (!team) {
         // No team to check them against: projects and labels are left out.
         keep = settings.filter((s) => {
-          if (s.field !== 'project' && s.field !== 'label') return true;
-          rejected.push(REJECTED_NAMES[s.field]);
+          // Only a priority and a due date mean the same on any team.
+          if (!s.field || ['team', 'priority', 'dueDate'].includes(s.field)) return true;
+          rejected.push(REJECTED_NAMES[s.field as Field]);
           return false;
         });
       } else {
@@ -287,7 +294,9 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
         keep = settings.filter((s) => {
           if (s.type === SETTING.title_template || s.field === 'team') return true;
           // Unknown in a partial list: kept, it may be past Linear's first page.
-          if (!o.complete || isKnown({ field: s.field!, value: String(s.value) }, o)) return true;
+          const project = settings.find((x) => x.field === 'project')?.value as string | undefined;
+          const v = { field: s.field!, value: String(s.value) };
+          if (!o.complete || isKnown(v, o, project)) return true;
           rejected.push(REJECTED_NAMES[s.field as Field]);
           return false;
         });
@@ -350,42 +359,89 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
   );
 }
 
-type Field = 'project' | 'priority' | 'label';
+// MAS-243: every field Linear offers on a new issue. What the reviewer may set is Linear's call.
+type Field =
+  | 'project'
+  | 'priority'
+  | 'label'
+  | 'assignee'
+  | 'state'
+  | 'cycle'
+  | 'estimate'
+  | 'dueDate'
+  | 'milestone';
 const FIELD_NAMES: Record<Field, string> = {
   project: i18n.t('settings.project'),
   priority: i18n.t('settings.priority'),
   label: i18n.t('settings.label'),
+  assignee: i18n.t('settings.assignee'),
+  state: i18n.t('settings.state'),
+  cycle: i18n.t('settings.cycle'),
+  estimate: i18n.t('settings.estimate'),
+  dueDate: i18n.t('settings.dueDate'),
+  milestone: i18n.t('settings.milestone'),
 };
+/** The fields the issues list can be filtered on (UC-85); the others only set a new issue's value. */
+const FILTER_FIELDS: Field[] = ['project', 'priority', 'label'];
 /** How a value left out of an imported file is named: "Not on your board, so left out: a label". */
 const REJECTED_NAMES: Record<Field, string> = {
   project: i18n.t('settings.aProject'),
   priority: i18n.t('settings.aPriority'),
   label: i18n.t('settings.aLabel'),
+  assignee: i18n.t('settings.anAssignee'),
+  state: i18n.t('settings.aState'),
+  cycle: i18n.t('settings.aCycle'),
+  estimate: i18n.t('settings.anEstimate'),
+  dueDate: i18n.t('settings.aDueDate'),
+  milestone: i18n.t('settings.aMilestone'),
 };
 /** One setting: a field of the board and a value id (configuration_settings on the board). */
 export interface Value {
   field: string;
   value: string;
 }
-export type Options = { projects: Named[]; labels: Named[] };
+export type Options = {
+  projects: Named[];
+  labels: Named[];
+  members: Named[];
+  states: Named[];
+  cycles: Named[];
+  estimates: Named[];
+  milestones: Record<string, Named[]>;
+};
 const PRIORITY_VALUES: Named[] = PRIORITIES.filter((p) => p.value).map((p) => ({
   id: String(p.value),
   name: p.name,
 }));
-const valuesOf = (field: string, o: Options) =>
-  field === 'project' ? o.projects : field === 'priority' ? PRIORITY_VALUES : o.labels;
-function isKnown(v: Value, o: Options) {
-  return valuesOf(v.field, o).some((x) => x.id === v.value);
+/** A due date has no list: any day, shown as the reviewer's calendar writes it. */
+const dayName = (day: string) =>
+  new Date(`${day}T00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
+/** The values a field can take; a milestone's come from the project set beside it. */
+function valuesOf(field: string, o: Options, project?: string): Named[] {
+  if (field === 'project') return o.projects;
+  if (field === 'priority') return PRIORITY_VALUES;
+  if (field === 'label') return o.labels;
+  if (field === 'assignee') return o.members;
+  if (field === 'state') return o.states;
+  if (field === 'cycle') return o.cycles;
+  if (field === 'estimate') return o.estimates;
+  if (field === 'milestone') return (project && o.milestones[project]) || [];
+  return [];
+}
+function isKnown(v: Value, o: Options, project?: string) {
+  if (v.field === 'dueDate') return /^\d{4}-\d{2}-\d{2}$/.test(v.value);
+  return valuesOf(v.field, o, project).some((x) => x.id === v.value);
 }
 
-// The UI works on string values; priority is stored as a number.
+// The UI works on string values; priority and estimate are stored as numbers.
+const NUMBERS = new Set(['priority', 'estimate']);
 export const toValue = (r: ConfigurationSetting): Value => ({
   field: r.field!,
   value: String(r.value),
 });
 export const fromValue = (v: Value) => ({
   field: v.field,
-  value: v.field === 'priority' ? Number(v.value) : v.value,
+  value: NUMBERS.has(v.field) ? Number(v.value) : v.value,
 });
 
 /**
@@ -400,7 +456,9 @@ export function FieldValues({
   values,
   onChange,
   options,
+  fields = Object.keys(FIELD_NAMES) as Field[],
 }: {
+  fields?: Field[];
   heading?: string;
   empty?: string;
   add: string;
@@ -410,17 +468,27 @@ export function FieldValues({
 }) {
   const [form, setForm] = useState<{ field?: Field; value?: string; editing?: Value }>();
   const [error, setError] = useState<string>();
+  const project = values.find((v) => v.field === 'project')?.value;
   const rows = values
-    .map((v) => ({ ...v, item: valuesOf(v.field, options).find((x) => x.id === v.value) }))
+    .map((v) => ({
+      ...v,
+      item:
+        v.field === 'dueDate'
+          ? { id: v.value, name: dayName(v.value) }
+          : valuesOf(v.field, options, project).find((x) => x.id === v.value),
+    }))
     .filter((r) => r.item);
   const has = (f: string, id?: string) =>
     values.some((v) => v.field === f && (id === undefined || v.value === id));
-  // A project and a priority are single values: offered only while unset.
+  // Every field but labels takes a single value: offered only while unset.
   const choices = (field: Field, keep?: string) =>
-    valuesOf(field, options).filter((x) => x.id === keep || !has(field, x.id));
-  const addable = (Object.keys(FIELD_NAMES) as Field[]).filter(
-    (f) => !(f !== 'label' && has(f)) && choices(f).length,
+    valuesOf(field, options, project).filter((x) => x.id === keep || !has(field, x.id));
+  const addable = fields.filter(
+    (f) => !(f !== 'label' && has(f)) && (f === 'dueDate' || choices(f).length),
   );
+  // A milestone belongs to its project: it goes when the project changes or goes.
+  const withoutMilestone = (list: Value[], changed: Value) =>
+    changed.field === 'project' ? list.filter((v) => v.field !== 'milestone') : list;
   const same = (a: Value, b: Value) => a.field === b.field && a.value === b.value;
   const change = (update: (prev: Value[]) => Value[]) =>
     onChange(update).then(
@@ -431,7 +499,10 @@ export function FieldValues({
   function save() {
     const { field, value, editing } = form ?? {};
     if (!field || !value) return;
-    void change((prev) => [...prev.filter((v) => !editing || !same(v, editing)), { field, value }]);
+    void change((prev) => {
+      const kept = prev.filter((v) => !editing || !same(v, editing));
+      return [...withoutMilestone(kept, { field, value }), { field, value }];
+    });
   }
 
   return (
@@ -455,7 +526,12 @@ export function FieldValues({
                   onAction={(key) =>
                     key === 'edit'
                       ? setForm({ field: r.field as Field, value: r.value, editing: r })
-                      : void change((prev) => prev.filter((v) => !same(v, r)))
+                      : void change((prev) =>
+                          withoutMilestone(
+                            prev.filter((v) => !same(v, r)),
+                            r,
+                          ),
+                        )
                   }
                 >
                   <Dropdown.Item id="edit" textValue={i18n.t('settings.editValue')}>
@@ -495,16 +571,27 @@ export function FieldValues({
               />
             )}
             <Show when={form.field}>
-              {(field) => (
-                <SearchSelect
-                  key={field}
-                  label={i18n.t('settings.value')}
-                  placeholder={i18n.t('settings.pickValue')}
-                  items={choices(field, form.editing?.value)}
-                  selected={form.value}
-                  onChange={(id) => setForm({ ...form, value: id })}
-                />
-              )}
+              {(field) =>
+                field === 'dueDate' ? (
+                  <TextField
+                    type="date"
+                    value={form.value ?? ''}
+                    onChange={(value) => setForm({ ...form, value: value || undefined })}
+                  >
+                    <Label>{i18n.t('settings.value')}</Label>
+                    <Input />
+                  </TextField>
+                ) : (
+                  <SearchSelect
+                    key={field}
+                    label={i18n.t('settings.value')}
+                    placeholder={i18n.t('settings.pickValue')}
+                    items={choices(field, form.editing?.value)}
+                    selected={form.value}
+                    onChange={(id) => setForm({ ...form, value: id })}
+                  />
+                )
+              }
             </Show>
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="secondary" onPress={() => setForm(undefined)}>
