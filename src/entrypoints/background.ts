@@ -41,7 +41,7 @@ import {
   type FromRecorder,
   type RecorderState,
 } from '@/lib/messages';
-import { changeView, clearViews, viewShot, watchViews } from '@/lib/view';
+import { changeView, clearViews, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 import { updateBadge, updateBadges } from '@/lib/badge';
 import { MSG } from '@/lib/messageNames';
@@ -121,7 +121,6 @@ export default defineBackground(() => {
         )
       : 'no window',
   );
-  inBackground('viewShot', ({ data }) => viewShot(data).catch(() => undefined));
 
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   // MAS-300: never from a site the reviewer removed, though its page script may still be running.

@@ -32,7 +32,25 @@ export function cropBox(
 /** Cuts the element out of a viewport screenshot (PNG). */
 export async function cropScreenshot(image: Blob, rect: ViewportRect, viewportWidth: number) {
   const bitmap = await createImageBitmap(image);
-  const box = cropBox(rect, viewportWidth, bitmap.width, bitmap.height);
+  try {
+    return await cropBitmap(bitmap, bitmap.width, bitmap.height, rect, viewportWidth);
+  } finally {
+    bitmap.close();
+  }
+}
+
+/**
+ * The same, from a screenshot decoded already (MAS-223: once per capture, however many times the
+ * rectangle is resized). `width` × `height`: the part of it that shows the page, at its top left.
+ */
+export async function cropBitmap(
+  bitmap: ImageBitmap,
+  width: number,
+  height: number,
+  rect: ViewportRect,
+  viewportWidth: number,
+) {
+  const box = cropBox(rect, viewportWidth, width, height);
   if (!box) throw new Error(i18n.t('capture.notVisible'));
   const canvas = new OffscreenCanvas(box.width, box.height);
   canvas
