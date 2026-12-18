@@ -1,7 +1,7 @@
-/* The UI components' styles live with them, in src/components/ui. */
+/* The UI components' theme and styles live with them, in src/components/ui. */
 @layer theme, base, components, utilities;
 @import 'tailwindcss';
-@import '../components/ui/heroui.css';
+@import '../components/ui/theme/index.css';
 @import '../components/ui/ui.css';
 
 /* Tailwind v4 dropped the hand cursor on buttons: every clickable row and icon gets it back. */

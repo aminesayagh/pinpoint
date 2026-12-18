@@ -23,8 +23,6 @@
   "packageManager": "pnpm@11.20.0",
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
-    "@heroui/react": "^3.2.8",
-    "@heroui/styles": "^3.2.8",
     "@medv/finder": "^4.0.2",
     "@react-aria/utils": "^3.34.1",
     "@webext-core/messaging": "^4.0.2",

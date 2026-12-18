@@ -21,11 +21,9 @@ export default tseslint.config(
       ],
     },
   },
-  // HeroUI is reached only through src/components/ui, so it can be replaced one component at a time.
+  // HeroUI is gone: UI components come from src/components/ui only (React Aria inside).
   {
     files: ['src/**/*.{ts,tsx}'],
-    // The gallery shows HeroUI's original beside ours, until HeroUI is gone.
-    ignores: ['src/components/ui/**', 'src/entrypoints/gallery/**'],
     rules: {
       'no-restricted-imports': [
         'error',

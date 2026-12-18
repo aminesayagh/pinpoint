@@ -1,10 +1,8 @@
 /*
- * The UI components, each as Pinpoint uses it, twice: HeroUI's original on the left, ours
- * (@/components/ui) on the right. Replacing a component, open this page (gallery.html in the
- * extension) and compare: the right side should behave the same and look good enough.
+ * The UI components (@/components/ui), each as Pinpoint uses it, on one page: open gallery.html
+ * in the extension to check a component after changing it, in light and dark.
  * A page for the developer, never shown to reviewers: its texts stay English, outside the locales.
  */
-import * as Before from '@heroui/react';
 import * as Now from '@/components/ui';
 import { Check, Pause, Settings, SlidersHorizontal, Square, Trash2 } from 'lucide-react';
 import { Show } from '@/components/Show';
@@ -12,8 +10,6 @@ import { useState, type ReactNode } from 'react';
 import type { Selection } from 'react-aria-components';
 
 type UI = typeof Now;
-/** HeroUI's set, seen through ours: the same names and parts, so one example renders both. */
-const heroui = Before as unknown as UI;
 
 type Example = { name: string; note?: string; render: (ui: UI) => ReactNode };
 
@@ -31,10 +27,7 @@ function Cards({ ui }: { ui: UI }) {
         <strong>Connected to Linear</strong>
         <span className="text-muted">Comments are sent to the Engineering team.</span>
       </ui.Card>
-      <ui.Card
-        className="gap-1 rounded-lg p-3 text-sm" // HeroUI's Card takes no press: only ours gets one.
-        onPress={ui === heroui ? undefined : () => setPresses((n) => n + 1)}
-      >
+      <ui.Card className="gap-1 rounded-lg p-3 text-sm" onPress={() => setPresses((n) => n + 1)}>
         <strong>Home page review</strong>
         <span className="text-muted">Pressed {presses} times</span>
       </ui.Card>
@@ -309,7 +302,7 @@ const examples: Example[] = [
   },
   {
     name: 'Card',
-    note: 'a plain card, then a clickable one (ours only: onPress)',
+    note: 'a plain card, then a clickable one (onPress)',
     render: (ui) => <Cards ui={ui} />,
   },
   {
@@ -327,23 +320,17 @@ const examples: Example[] = [
 
 export function Gallery() {
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold">UI components</h1>
         <p className="text-sm text-muted">
-          Left: HeroUI's original. Right: ours, from @/components/ui. Each replacement should behave
-          the same and look good enough.
+          Pinpoint's components, from @/components/ui, as the screens use them.
         </p>
       </header>
-      <div className="grid grid-cols-[12rem_1fr_1fr] gap-x-6 text-xs font-medium text-muted">
-        <span />
-        <span>HeroUI</span>
-        <span>Ours</span>
-      </div>
       {examples.map((e) => (
         <section
           key={e.name}
-          className="grid grid-cols-[12rem_1fr_1fr] items-start gap-x-6 border-t border-separator pt-4"
+          className="grid grid-cols-[12rem_1fr] items-start gap-x-6 border-t border-separator pt-4"
         >
           <div className="flex flex-col gap-1">
             <h2 className="text-sm font-medium">{e.name}</h2>
@@ -351,7 +338,6 @@ export function Gallery() {
               {e.note}
             </Show>
           </div>
-          <div className="min-w-0">{e.render(heroui)}</div>
           <div className="min-w-0">{e.render(Now)}</div>
         </section>
       ))}

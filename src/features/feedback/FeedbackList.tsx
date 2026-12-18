@@ -423,7 +423,7 @@ function Row({
 }
 
 /**
- * A row's checkbox (HeroUI), black when checked as the panel's chosen toggles. HeroUI's change
+ * A row's checkbox, black when checked as the panel's chosen toggles. Its change
  * carries no event: the Shift key is read as the click or the key comes.
  */
 function RowCheck({
@@ -458,7 +458,7 @@ function RowCheck({
   );
 }
 
-/** HeroUI's card, as a Motion element: it animates its height when a row opens or closes. */
+/** The card, as a Motion element: it animates its height when a row opens or closes. */
 const MotionCard = motion.create(Card);
 
 /** A row's card: shaded on hover while closed. */
