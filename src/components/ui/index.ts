@@ -12,7 +12,6 @@ export {
   ComboBox,
   Description,
   Dropdown,
-  Focusable,
   Header,
   Input,
   Label,
@@ -25,8 +24,11 @@ export {
   ToggleButton,
   ToggleButtonGroup,
   Toolbar,
-  Tooltip,
 } from '@heroui/react';
+
+// Ours, on React Aria.
+export { Focusable } from 'react-aria-components';
+export { Tooltip } from './tooltip';
 
 // Class recipes and merging: tailwind-variants, the library HeroUI itself re-exports.
 export { cn, tv } from 'tailwind-variants';
