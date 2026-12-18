@@ -26,6 +26,7 @@ export {
   ToggleButtonGroup,
   Toolbar,
   Tooltip,
-  cn,
-  tv,
 } from '@heroui/react';
+
+// Class recipes and merging: tailwind-variants, the library HeroUI itself re-exports.
+export { cn, tv } from 'tailwind-variants';
