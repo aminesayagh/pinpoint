@@ -16,7 +16,7 @@ const label = tv({
   base: 'text-sm font-medium text-foreground in-data-disabled:opacity-50 in-data-invalid:text-danger',
 });
 export function Label({ className, ...props }: LabelProps) {
-  return <AriaLabel className={label({ className })} {...props} />;
+  return <AriaLabel data-slot="label" className={label({ className })} {...props} />;
 }
 
 const description = tv({ base: 'text-xs text-wrap wrap-break-word text-muted' });

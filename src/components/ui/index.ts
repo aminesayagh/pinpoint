@@ -4,20 +4,12 @@
  * Today each one is HeroUI's, passed through as is. To replace one, give it its own file here,
  * with the same name and the same parts (Dropdown.Item…), and export it below instead.
  */
-export {
-  Checkbox,
-  ComboBox,
-  Dropdown,
-  Input,
-  ListBox,
-  Popover,
-  SearchField,
-  TextField,
-} from '@heroui/react';
+export { Checkbox, ComboBox, Input, ListBox, Popover, SearchField, TextField } from '@heroui/react';
 
 // Ours, on React Aria.
 export { Focusable } from 'react-aria-components';
 export { Button, ButtonGroup, ToggleButton, ToggleButtonGroup, Toolbar } from './button';
+export { Dropdown } from './menu';
 export { Card, Description, Header, Label, Separator, Spinner } from './simple';
 export { Tooltip } from './tooltip';
 
