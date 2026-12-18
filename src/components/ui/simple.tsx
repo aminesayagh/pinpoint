@@ -1,7 +1,8 @@
 /* The small pieces: text around fields and sections, separators, the spinner, the card. */
 import { i18n } from '#i18n';
 import { LoaderCircle } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { useRef, type ComponentProps } from 'react';
+import { mergeProps, useFocusRing, useHover, usePress } from 'react-aria';
 import {
   Header as AriaHeader,
   Label as AriaLabel,
@@ -68,7 +69,37 @@ export function Spinner({ size, className }: { size?: 'sm' | 'md' | 'lg'; classN
 
 const card = tv({
   base: 'relative flex flex-col gap-3 overflow-visible rounded-[min(32px,var(--radius-3xl))] bg-surface p-4 shadow-surface',
+  variants: {
+    pressable: {
+      true: [
+        'cursor-(--cursor-interactive) outline-none select-none transition-[transform,background-color] duration-100',
+        'data-hovered:bg-surface-hover data-pressed:scale-99 data-focus-visible:status-focused',
+      ],
+    },
+  },
 });
-export function Card({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={card({ className })} {...props} />;
+
+/** A surface. With `onPress`, the whole card is a button: hover, press, keyboard focus. */
+export function Card({
+  onPress,
+  className,
+  ...props
+}: ComponentProps<'div'> & { onPress?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { pressProps, isPressed } = usePress({ onPress, isDisabled: !onPress, ref });
+  const { hoverProps, isHovered } = useHover({ isDisabled: !onPress });
+  const { focusProps, isFocusVisible } = useFocusRing();
+  if (!onPress) return <div className={card({ className })} {...props} />;
+  return (
+    <div
+      ref={ref}
+      role="button"
+      tabIndex={0}
+      data-pressed={isPressed || undefined}
+      data-hovered={isHovered || undefined}
+      data-focus-visible={isFocusVisible || undefined}
+      className={card({ pressable: true, className })}
+      {...mergeProps(props, pressProps, hoverProps, focusProps)}
+    />
+  );
 }

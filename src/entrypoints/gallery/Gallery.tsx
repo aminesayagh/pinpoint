@@ -23,6 +23,25 @@ const teams = [
   { id: 'ops', name: 'Operations' },
 ];
 
+function Cards({ ui }: { ui: UI }) {
+  const [presses, setPresses] = useState(0);
+  return (
+    <div className="flex flex-col gap-2">
+      <ui.Card className="gap-2 rounded-lg p-3 text-sm">
+        <strong>Connected to Linear</strong>
+        <span className="text-muted">Comments are sent to the Engineering team.</span>
+      </ui.Card>
+      <ui.Card
+        className="gap-1 rounded-lg p-3 text-sm" // HeroUI's Card takes no press: only ours gets one.
+        onPress={ui === heroui ? undefined : () => setPresses((n) => n + 1)}
+      >
+        <strong>Home page review</strong>
+        <span className="text-muted">Pressed {presses} times</span>
+      </ui.Card>
+    </div>
+  );
+}
+
 function Checked({ ui }: { ui: UI }) {
   const [on, setOn] = useState(true);
   return (
@@ -290,12 +309,8 @@ const examples: Example[] = [
   },
   {
     name: 'Card',
-    render: (ui) => (
-      <ui.Card className="gap-2 rounded-lg p-3 text-sm">
-        <strong>Connected to Linear</strong>
-        <span className="text-muted">Comments are sent to the Engineering team.</span>
-      </ui.Card>
-    ),
+    note: 'a plain card, then a clickable one (ours only: onPress)',
+    render: (ui) => <Cards ui={ui} />,
   },
   {
     name: 'Spinner, Separator',
