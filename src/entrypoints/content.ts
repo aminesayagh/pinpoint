@@ -147,8 +147,7 @@ export default defineContentScript({
         composer.close();
         pins.hide(false);
       }
-      if (m.type === MSG.pins)
-        return void reply({ found: pins.set(m.pins, m.current), width: innerWidth });
+      if (m.type === MSG.pins) return void reply({ found: pins.set(m.pins, m.current) });
       if (m.type === MSG.reveal) return void reply(pins.reveal(m.id, m.edit));
       reply(true); // ack, so the side panel knows the script is here
     });

@@ -6,7 +6,6 @@
 import { i18n } from '#i18n';
 import { toExtension, type Area, type Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
-import { sizeLabel } from '@/features/feedback/organize';
 import { connectFrame } from './connectFrame';
 import { follow, placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
@@ -367,20 +366,10 @@ export function createPins() {
 
   /** Draws the pins; returns, for each, whether its element is on the page. */
   // A comment made at one screen size (laptop, tablet, phone) shows its pin only at that size:
-  // the page is laid out differently at another. Drawn again when the size changes.
-  // The side panel says the emulated size; otherwise the window's width does.
-  let all: Pin[] = [];
-  let emulated: string | undefined;
-  let shownAt = sizeLabel(innerWidth);
-  window.addEventListener('resize', () => {
-    if (emulated || sizeLabel(innerWidth) === shownAt) return;
-    set(all);
-  });
-
+  // the page is laid out differently at another. `current`: the size chosen in the toolkit; none
+  // is Laptop, whatever the window's width (MAS-262).
   function set(list: Pin[], current?: string) {
-    all = list;
-    emulated = current;
-    shownAt = current ?? sizeLabel(innerWidth);
+    const shownAt = current ?? 'Desktop';
     for (const { button } of pins) button.remove();
     pins = [];
     const found = list.map((pin) => {

@@ -66,7 +66,7 @@ import {
   viewsLost,
 } from '@/lib/store';
 import type { WxtStorageItem } from 'wxt/utils/storage';
-import { pageKey, pageOf, pageTitle, screenOf, sizeLabel } from '@/features/feedback/organize';
+import { pageKey, pageOf, pageTitle, screenOf } from '@/features/feedback/organize';
 import { usePins, type PageTab } from '@/features/feedback/usePins';
 import { useCapture } from '@/features/selection/useCapture';
 import { useSessionRecording } from '@/features/selection/useRecording';
@@ -557,9 +557,7 @@ export function Toolkit() {
             // switches to it first.
             const c = comments.find((x) => x.id === id);
             const at = c && screenOf(c.metadata);
-            const now = view.screen
-              ? screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen })
-              : layout.avail && sizeLabel(layout.avail);
+            const now = screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen });
             if (!at || !now || now === at) return open();
             void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
           }}

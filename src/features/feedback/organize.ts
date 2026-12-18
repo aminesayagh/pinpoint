@@ -89,8 +89,13 @@ export const pageOf = (c: Comment) => pageKey(c.page_url ?? '');
 /** A page as the reviewer knows it: its title, or its short address when it has none. */
 export const pageTitle = (c: Comment) => c.page_title?.trim() || shortPage(pageOf(c));
 /** The screen size a comment was made at: the emulated one, or else the window's width. */
+/**
+ * MAS-262: the size chosen in the toolkit when the comment was made; none chosen is Laptop
+ * ('Desktop'), whatever the window's width was. Pins, the reveal, the grouping and the toolkit's
+ * counts all go by it.
+ */
 export const screenOf = (m: Comment['metadata']) =>
-  m.screen === 'phone' ? 'Mobile' : m.screen === 'tablet' ? 'Tablet' : sizeLabel(m.viewport_width);
+  m.screen === 'phone' ? 'Mobile' : m.screen === 'tablet' ? 'Tablet' : 'Desktop';
 const sizeOf = (c: Comment) => screenOf(c.metadata);
 
 /**

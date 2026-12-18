@@ -14,7 +14,8 @@ const item = (url: string, w: number, x?: number, y?: number) =>
   ({
     sequence_number: ++seq,
     page_url: url,
-    metadata: { viewport_width: w, viewport_height: 800 },
+    // MAS-262: the size chosen makes the screen size; a phone-wide window alone doesn't.
+    metadata: { viewport_width: w, viewport_height: 800, screen: w < 768 ? 'phone' : undefined },
     element: x === undefined ? undefined : { page_x: x, page_y: y },
   }) as Comment;
 
@@ -68,6 +69,6 @@ test('screenOf: the emulated size wins over the width (a site without a viewport
   });
   assert.equal(screenOf(m(980, 'phone')), 'Mobile');
   assert.equal(screenOf(m(980, 'tablet')), 'Tablet');
-  assert.equal(screenOf(m(980)), 'Tablet');
+  assert.equal(screenOf(m(980)), 'Desktop', 'no size chosen: Laptop, whatever the width (MAS-262)');
   assert.equal(screenOf(m(1440)), 'Desktop');
 });
