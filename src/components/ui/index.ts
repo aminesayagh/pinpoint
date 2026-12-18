@@ -5,8 +5,6 @@
  * with the same name and the same parts (Dropdown.Item…), and export it below instead.
  */
 export {
-  Button,
-  ButtonGroup,
   Checkbox,
   ComboBox,
   Dropdown,
@@ -15,13 +13,11 @@ export {
   Popover,
   SearchField,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-  Toolbar,
 } from '@heroui/react';
 
 // Ours, on React Aria.
 export { Focusable } from 'react-aria-components';
+export { Button, ButtonGroup, ToggleButton, ToggleButtonGroup, Toolbar } from './button';
 export { Card, Description, Header, Label, Separator, Spinner } from './simple';
 export { Tooltip } from './tooltip';
 
