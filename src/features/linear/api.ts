@@ -129,10 +129,10 @@ type Label = Named & { parent: (Named & { groupType: string | null }) | null };
 export async function getTeamOptions(token: string, teamId: string) {
   const d = await gql<{
     team: {
-      projects: Page<Named & { projectMilestones: { nodes: Named[] } }>;
-      members: { nodes: TeamMember[] };
-      states: { nodes: State[] };
-      cycles: { nodes: Cycle[] };
+      projects: Page<Named & { projectMilestones: Page<Named> }>;
+      members: Page<TeamMember>;
+      states: Page<State>;
+      cycles: Page<Cycle>;
       issueEstimationType: string;
       issueEstimationAllowZero: boolean;
       issueEstimationExtended: boolean;
@@ -143,12 +143,16 @@ export async function getTeamOptions(token: string, teamId: string) {
     `query($teamId: String!, $teamIdFilter: ID!) {
       team(id: $teamId) {
         projects(first: 100) {
-          nodes { id name projectMilestones(first: 50) { nodes { id name } } }
+          # ponytail: 25 milestones a project keeps the query light; past that, the list is partial.
+          nodes { id name projectMilestones(first: 25) { nodes { id name } pageInfo { hasNextPage } } }
           pageInfo { hasNextPage }
         }
-        members(first: 250) { nodes { id name active } }
-        states(first: 50) { nodes { id name position } }
-        cycles(first: 20, filter: { isPast: { eq: false } }) { nodes { id number name } }
+        members(first: 250) { nodes { id name active } pageInfo { hasNextPage } }
+        states(first: 50) { nodes { id name position } pageInfo { hasNextPage } }
+        cycles(first: 20, filter: { isPast: { eq: false } }) {
+          nodes { id number name }
+          pageInfo { hasNextPage }
+        }
         issueEstimationType
         issueEstimationAllowZero
         issueEstimationExtended
@@ -211,7 +215,15 @@ export async function getTeamOptions(token: string, teamId: string) {
     milestones: Object.fromEntries(
       projects.nodes.map((p) => [p.id, p.projectMilestones.nodes.sort(byName)]),
     ) as Record<string, Named[]>,
-    complete: !projects.pageInfo?.hasNextPage && !labels.pageInfo?.hasNextPage,
+    // Every list whole: a value missing from a cut list may still be on the board.
+    complete: [
+      projects,
+      labels,
+      members,
+      states,
+      cycles,
+      ...projects.nodes.map((p) => p.projectMilestones),
+    ].every((list) => !list.pageInfo?.hasNextPage),
   };
 }
 

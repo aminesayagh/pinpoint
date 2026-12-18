@@ -218,6 +218,8 @@ export function SendSettings({
                     const next = update(rows.filter(isValue).map(toValue)).map(fromValue);
                     // A field set here also filters the parent list; the reviewer's other filters stay.
                     const set = new Set(next.map((v) => v.field));
+                    // A milestone filter goes with its project's: a new project drops the old one.
+                    if (set.has('project')) set.add('milestone');
                     const keptFilter = (r: ConfigurationSetting) =>
                       r.type === SETTING.issue_filter && !set.has(r.field!);
                     return [

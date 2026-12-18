@@ -178,6 +178,7 @@ settings:
   dueDate: Échéance
   milestone: Jalon
   cycleNumber: Cycle $1
+  unknownValue: N’est plus sur le tableau
   change: Modifier $1
   editValue: Modifier la valeur
   field: Champ

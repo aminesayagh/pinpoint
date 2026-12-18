@@ -178,6 +178,7 @@ settings:
   dueDate: Due date
   milestone: Milestone
   cycleNumber: Cycle $1
+  unknownValue: No longer on the board
   change: Change $1
   editValue: Edit value
   field: Field

@@ -168,13 +168,14 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
         setError(undefined);
         // Forget values no longer offered: an archived project, a label group chosen earlier. Only
         // from a full list: one past Linear's first page isn't gone.
-        const project = config.rows.find(
-          (r) => r.type === SETTING.issue_value && r.field === 'project',
-        )?.value as string | undefined;
+        // A milestone is checked against the project of its own list: values, or filters.
+        const projectOf = (r: ConfigurationSetting) =>
+          config.rows.find((x) => x.type === r.type && x.field === 'project')?.value as
+            string | undefined;
         const stale = (r: ConfigurationSetting) =>
           r.type !== SETTING.title_template &&
           r.field !== 'team' &&
-          !isKnown(toValue(r), o, project);
+          !isKnown(toValue(r), o, projectOf(r));
         if (o.complete && config.rows.some(stale))
           await updateConfigurationSettings(config.id, (rows) => rows.filter((r) => !stale(r)));
       })
@@ -293,7 +294,8 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
         keep = settings.filter((s) => {
           if (s.type === SETTING.title_template || s.field === 'team') return true;
           // Unknown in a partial list: kept, it may be past Linear's first page.
-          const project = settings.find((x) => x.field === 'project')?.value as string | undefined;
+          const project = settings.find((x) => x.type === s.type && x.field === 'project')
+            ?.value as string | undefined;
           const v = { field: s.field!, value: String(s.value) };
           if (!o.complete || isKnown(v, o, project)) return true;
           rejected.push(REJECTED_NAMES[s.field as BaseField]);
@@ -493,15 +495,17 @@ export function FieldValues({
   // Labels take several values, and so does a group the board lets pick several.
   const many = (f: Field) => f === 'label' || groupOf(f, options)?.single === false;
   const project = values.find((v) => v.field === 'project')?.value;
-  const rows = values
-    .map((v) => ({
-      ...v,
-      item:
-        v.field === 'dueDate'
-          ? { id: v.value, name: dayName(v.value) }
-          : valuesOf(v.field, options, project).find((x) => x.id === v.value),
-    }))
-    .filter((r) => r.item);
+  const rows = values.map((v) => ({
+    ...v,
+    item:
+      v.field === 'dueDate'
+        ? { id: v.value, name: dayName(v.value) }
+        : // Gone from the board (an ended cycle, a member who left): shown, so it can be removed.
+          (valuesOf(v.field, options, project).find((x) => x.id === v.value) ?? {
+            id: v.value,
+            name: i18n.t('settings.unknownValue'),
+          }),
+  }));
   const has = (f: string, id?: string) =>
     values.some((v) => v.field === f && (id === undefined || v.value === id));
   // A single value is offered only while unset.
@@ -525,7 +529,9 @@ export function FieldValues({
     if (!field || !value) return;
     void change((prev) => {
       const kept = prev.filter((v) => !editing || !same(v, editing));
-      return [...withoutMilestone(kept, { field, value }), { field, value }];
+      // The same project saved again keeps its milestone.
+      const sameProject = field === 'project' && value === project;
+      return [...(sameProject ? kept : withoutMilestone(kept, { field, value })), { field, value }];
     });
   }
 
