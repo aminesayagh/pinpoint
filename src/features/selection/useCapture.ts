@@ -17,22 +17,49 @@ import {
   type RecBoxState,
   type ToPage,
   type View,
+  SCREENS,
 } from '@/lib/messages';
 import { CAPTURE_PORT, contextComment, recBox, takeRequest, views } from '@/lib/store';
 import { toBackground } from '@/lib/background';
 import { endScreencast, recordBox, type BoxRecording } from './boxRecorder';
-import { cropScreenshot, type ViewportRect } from './crop';
+import { cropBitmap, type ViewportRect } from './crop';
 import { MSG } from '@/lib/messageNames';
 
 type RecCmd = 'pause' | 'resume' | 'save' | 'discard';
 type Step = 'idle' | 'selecting' | 'recording' | 'commenting';
 type Tab = { id: number; windowId: number };
 type Shot = Awaited<ReturnType<typeof cropShot>>;
+/** The tab's screenshot, decoded once (MAS-223), and the part of it that shows the page. */
+type Source = { bitmap: ImageBitmap; width: number; height: number; page: Promise<Blob> };
 
-/** The selected element, cut out of a screenshot (data URL) of the tab. */
-async function cropShot(dataUrl: string, rect: ViewportRect, viewportWidth: number) {
-  const page = await (await fetch(dataUrl)).blob();
-  return { ...(await cropScreenshot(page, rect, viewportWidth)), page };
+/**
+ * Decodes the tab's screenshot (a PNG data URL) once. A tab shown at another screen size
+ * (MAS-237): Chrome draws the page at the window's top left, at that size; only that part is the
+ * page. It is cut and encoded for keeping while the reviewer writes, not before the box opens.
+ */
+async function readShot(
+  dataUrl: string,
+  emulated?: { width: number; height: number; tab: number },
+) {
+  const file = await (await fetch(dataUrl)).blob();
+  const bitmap = await createImageBitmap(file);
+  if (!emulated)
+    return { bitmap, width: bitmap.width, height: bitmap.height, page: Promise.resolve(file) };
+  const pixels = bitmap.width / (emulated.tab || bitmap.width); // device pixels per CSS pixel
+  const width = Math.min(bitmap.width, Math.round(emulated.width * pixels));
+  const height = Math.min(bitmap.height, Math.round(emulated.height * pixels));
+  const canvas = new OffscreenCanvas(width, height);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, width, height, 0, 0, width, height);
+  return { bitmap, width, height, page: canvas.convertToBlob({ type: 'image/png' }) };
+}
+
+/** The selected element, cut out of the tab's screenshot; with the page's, kept for recropping. */
+async function cropShot(shot: Promise<Source>, rect: ViewportRect, viewportWidth: number) {
+  const s = await shot;
+  return {
+    ...(await cropBitmap(s.bitmap, s.width, s.height, rect, viewportWidth)),
+    page: await s.page,
+  };
 }
 
 /**
@@ -74,14 +101,14 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
   // The cropped screenshot is made after the box is shown; saving waits for it.
   const shotPromise = useRef<Promise<Shot | undefined>>(Promise.resolve(undefined));
   // The raw screenshot, to cut again if the reviewer resizes the rectangle while writing.
-  const rawShot = useRef<string>(undefined);
+  const rawShot = useRef<Promise<Source>>(undefined);
   const screen = useRef<View['screen']>(undefined);
   // MAS-239: the box recording in progress, and the video it gave, saved with the comment.
   const rec = useRef<{
     recording: BoxRecording;
     rect: ViewportRect;
     context: PageContext;
-    dataUrl?: string;
+    shot?: Promise<Source>;
     state: RecBoxState;
   }>(undefined);
   const video = useRef<Blob>(undefined);
@@ -152,6 +179,12 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
     const tabId = tab.id; // for the functions below, where `tab` isn't narrowed
     const idle = () => {
       context.current = undefined;
+      // Its decoded screenshot is let go (the cropped one is saved, or not needed).
+      void rawShot.current?.then(
+        (s) => s.bitmap.close(),
+        () => {},
+      );
+      rawShot.current = undefined;
       video.current = undefined; // never another comment's
       setWritten(false);
       setRecorded(false);
@@ -184,7 +217,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
 
     /** The comment box, then the crop of the screenshot while the reviewer types. */
     async function compose(
-      dataUrl: string | undefined,
+      shot: Promise<Source> | undefined,
       rect: ViewportRect,
       ctx: PageContext,
       failed: (e: unknown) => undefined = () => undefined,
@@ -198,9 +231,9 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         return idle();
       }
       context.current = ctx;
-      rawShot.current = dataUrl;
-      shotPromise.current = dataUrl
-        ? cropShot(dataUrl, rect, ctx.viewport_width).catch(failed)
+      rawShot.current = shot;
+      shotPromise.current = shot
+        ? cropShot(shot, rect, ctx.viewport_width).catch(failed)
         : Promise.resolve(undefined);
       setRecorded(fixed);
       go('commenting');
@@ -268,20 +301,30 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
       if (m.type !== MSG.selected || stepRef.current !== 'selecting' || !sender.tab) return;
       const { windowId } = sender.tab;
       // The size the toolkit emulates on the tab, saved with the comment.
-      void views
-        .getValue()
-        .then((v) => (screen.current = v[tab.id]?.screen))
-        .catch(() => (screen.current = undefined));
+      const shown = views.getValue().then(
+        (v) => v[tab.id]?.screen,
+        () => undefined,
+      );
+      void shown.then((s) => (screen.current = s));
       void (async () => {
         const failed = (e: unknown) => {
           // A failed screenshot must not cost the comment.
           setError(i18n.t('capture.shotFailed', [(e as Error).message]));
           return undefined;
         };
-        // 1. The raw screenshot, while nothing of Pinpoint is on the page. A tab shown at another
-        // screen size (MAS-237) is taken as Chrome draws it for the page.
-        const emulated = await toBackground('viewShot', tab.id).catch(() => undefined);
-        const dataUrl = emulated ?? (await shootReviewedTab(tab.id, windowId).catch(failed));
+        // 1. The raw screenshot, while nothing of Pinpoint is on the page. Decoded (and, at an
+        // emulated size, cut) while the box opens: nothing waits for it but the saving (MAS-223).
+        const dataUrl = await shootReviewedTab(tab.id, windowId).catch(failed);
+        let shot: Promise<Source> | undefined;
+        if (dataUrl) {
+          const size = await shown;
+          const emulated = size && {
+            ...SCREENS[size],
+            tab: (await browser.tabs.get(tab.id).catch(() => undefined))?.width ?? 0,
+          };
+          shot = readShot(dataUrl, emulated);
+          shot.catch(() => {}); // a recording thrown away never reads it
+        }
         // MAS-239: the box is recorded first; Save opens the comment box (the screenshot, taken
         // before, is the comment's thumbnail).
         if (mode.current === 'record') {
@@ -289,7 +332,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
           try {
             const recording = await recordBox(tab.id, m.rect);
             const state: RecBoxState = { paused: false, elapsed: 0, at: Date.now() };
-            rec.current = { recording, rect: m.rect, context: m.context, dataUrl, state };
+            rec.current = { recording, rect: m.rect, context: m.context, shot, state };
             await recBox(tab.id).setValue(state);
             void toPage({ type: MSG.recBox, rect: m.rect }).catch(() => {});
             go('recording');
@@ -299,7 +342,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
           }
           return;
         }
-        await compose(dataUrl, m.rect, m.context, failed);
+        await compose(shot, m.rect, m.context, failed);
       })();
     };
 
@@ -331,7 +374,7 @@ export function useCapture(tab: Tab | undefined, sessionId: string | undefined) 
         return void r.recording.stop().then(
           (blob) => {
             video.current = blob;
-            return compose(r.dataUrl, r.rect, r.context);
+            return compose(r.shot, r.rect, r.context);
           },
           (e: Error) => {
             setError(i18n.t('capture.recordingNotSaved', [e.message]));

@@ -62,10 +62,16 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
       .catch(() => {});
   };
   browser.debugger.onEvent.addListener(onEvent);
+  // MAS-223: lighter images, as the computer has to encode, send and decode each one: at most twice
+  // the window's CSS size (a sharp screen stays sharp; an emulated phone, drawn at 3×, is shrunk),
+  // and at 80% quality. Every paint still comes: Chrome's everyNthFrame skips the first one, and a
+  // single change with nothing after it would never show.
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
   try {
     await browser.debugger.sendCommand(target(tabId), 'Page.startScreencast', {
       format: 'jpeg',
-      quality: 90,
+      quality: 80,
+      ...(tab?.width && tab.height && { maxWidth: tab.width * 2, maxHeight: tab.height * 2 }),
     });
   } catch (e) {
     browser.debugger.onEvent.removeListener(onEvent);
