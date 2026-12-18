@@ -13,6 +13,7 @@ import {
   type PopoverProps,
 } from 'react-aria-components';
 import { tv } from 'tailwind-variants';
+import { Ungrouped } from './button';
 
 /** What floats over the page: menus, popovers, a combo box's list. */
 export const floating = tv({
@@ -33,13 +34,17 @@ const popover = tv({
 });
 
 /** The menu's frame. Its `data-slot` lets a page frame grow to show it (CommentField's FLOATING). */
-function DropdownPopover({ className, ...props }: PopoverProps) {
+function DropdownPopover({ className, children, ...props }: PopoverProps) {
   return (
     <Popover
       data-slot="dropdown-popover"
       className={composeRenderProps(className, (className) => popover({ className }))}
       {...props}
-    />
+    >
+      {composeRenderProps(children, (children) => (
+        <Ungrouped>{children}</Ungrouped>
+      ))}
+    </Popover>
   );
 }
 

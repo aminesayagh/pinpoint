@@ -1,6 +1,6 @@
 /* Buttons, toggle buttons, their groups and the toolbar. A group passes its size and variant to
    its buttons, and joins them: rounded only at the ends. */
-import { createContext, use } from 'react';
+import { createContext, use, type ReactNode } from 'react';
 import {
   Button as AriaButton,
   composeRenderProps,
@@ -159,6 +159,18 @@ type ToggleLook = {
 };
 
 const ToggleGroupContext = createContext<{ size?: ToggleLook['size']; joined?: boolean }>({});
+
+/**
+ * Outside any group: what floats (a popover, a menu) is rendered elsewhere in the page, but React
+ * context still reaches it, so a popover opened from a joined group would join its own buttons.
+ */
+export function Ungrouped({ children }: { children: ReactNode }) {
+  return (
+    <GroupContext value={{}}>
+      <ToggleGroupContext value={{}}>{children}</ToggleGroupContext>
+    </GroupContext>
+  );
+}
 
 export function ToggleButton({
   size,

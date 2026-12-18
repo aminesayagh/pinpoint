@@ -31,6 +31,7 @@ import {
   type TextFieldProps,
 } from 'react-aria-components';
 import { cn, tv } from 'tailwind-variants';
+import { Ungrouped } from './button';
 import { floating } from './menu';
 
 /* ---------- ListBox ---------- */
@@ -90,12 +91,16 @@ const panel = tv({
   base: 'rounded-[min(32px,var(--radius-3xl))]',
 });
 
-function PopoverContent({ className, ...props }: PopoverProps) {
+function PopoverContent({ className, children, ...props }: PopoverProps) {
   return (
     <AriaPopover
       className={composeRenderProps(className, (className) => panel({ className }))}
       {...props}
-    />
+    >
+      {composeRenderProps(children, (children) => (
+        <Ungrouped>{children}</Ungrouped>
+      ))}
+    </AriaPopover>
   );
 }
 
@@ -338,12 +343,16 @@ const comboPopover = tv({
   base: 'flex min-w-(--trigger-width) flex-col overflow-hidden rounded-[min(32px,var(--radius-2xl))] p-0',
 });
 
-function ComboPopover({ className, ...props }: PopoverProps) {
+function ComboPopover({ className, children, ...props }: PopoverProps) {
   return (
     <AriaPopover
       className={composeRenderProps(className, (className) => comboPopover({ className }))}
       {...props}
-    />
+    >
+      {composeRenderProps(children, (children) => (
+        <Ungrouped>{children}</Ungrouped>
+      ))}
+    </AriaPopover>
   );
 }
 
