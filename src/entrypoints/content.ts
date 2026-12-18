@@ -108,6 +108,7 @@ export default defineContentScript({
         pins.hide(true);
         toolkit.hide(true); // out of the screenshot too
         picker.start(m.mode);
+        composer.prewarm(); // its frame loads while the reviewer picks (MAS-223)
       }
       if (m.type === MSG.selectStop) {
         picker.stop();
