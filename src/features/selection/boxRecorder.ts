@@ -44,9 +44,10 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
     void browser.debugger
       .sendCommand(target(tabId), 'Page.screencastFrameAck', { sessionId: frame.sessionId })
       .catch(() => {});
-    // Decoded straight from its bytes (MAS-223), not through a data URL fetched back.
     drawing = drawing
-      .then(() => createImageBitmap(new Blob([Uint8Array.fromBase64(frame.data)])))
+      .then(() => fetch(`data:image/jpeg;base64,${frame.data}`))
+      .then((r) => r.blob())
+      .then(createImageBitmap)
       .then((image) => {
         // The image is the viewport in device pixels: the box, scaled to it.
         const scale = image.width / frame.metadata.deviceWidth;
@@ -61,15 +62,15 @@ export async function recordBox(tabId: number, box: ViewportRect): Promise<BoxRe
       .catch(() => {});
   };
   browser.debugger.onEvent.addListener(onEvent);
-  // MAS-223: lighter images, as the computer has to encode, send and decode each one. Every other
-  // paint (up to 30 a second, what the video keeps anyway), at most twice the window's CSS size (a
-  // sharp screen stays sharp; an emulated phone, drawn at 3×, is shrunk), and at 80% quality.
+  // MAS-223: lighter images, as the computer has to encode, send and decode each one: at most twice
+  // the window's CSS size (a sharp screen stays sharp; an emulated phone, drawn at 3×, is shrunk),
+  // and at 80% quality. Every paint still comes: Chrome's everyNthFrame skips the first one, and a
+  // single change with nothing after it would never show.
   const tab = await browser.tabs.get(tabId).catch(() => undefined);
   try {
     await browser.debugger.sendCommand(target(tabId), 'Page.startScreencast', {
       format: 'jpeg',
       quality: 80,
-      everyNthFrame: 2,
       ...(tab?.width && tab.height && { maxWidth: tab.width * 2, maxHeight: tab.height * 2 }),
     });
   } catch (e) {

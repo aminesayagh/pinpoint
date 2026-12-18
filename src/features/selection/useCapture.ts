@@ -41,9 +41,7 @@ async function readShot(
   dataUrl: string,
   emulated?: { width: number; height: number; tab: number },
 ) {
-  const file = new Blob([Uint8Array.fromBase64(dataUrl.slice(dataUrl.indexOf(',') + 1))], {
-    type: 'image/png',
-  });
+  const file = await (await fetch(dataUrl)).blob();
   const bitmap = await createImageBitmap(file);
   if (!emulated)
     return { bitmap, width: bitmap.width, height: bitmap.height, page: Promise.resolve(file) };
