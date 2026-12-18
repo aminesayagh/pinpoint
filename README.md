@@ -36,7 +36,7 @@ Developer mode, click **Load unpacked** and choose `.output/chrome-mv3`.
 
 ## Stack
 
-pnpm, TypeScript, [WXT](https://wxt.dev) (Manifest V3), React, HeroUI v3, Tailwind CSS v4.
+pnpm, TypeScript, [WXT](https://wxt.dev) (Manifest V3), React, React Aria Components (Pinpoint's own UI components in src/components/ui), Tailwind CSS v4.
 
 ## Connecting Linear
 

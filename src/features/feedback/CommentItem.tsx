@@ -9,7 +9,7 @@ import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Check, ChevronUp, Ellipsis, ExternalLink, Split } from 'lucide-react';
-import { Dropdown, Label } from '@heroui/react';
+import { Dropdown, Label } from '@/components/ui';
 import { useState, type ReactNode } from 'react';
 import {
   addComment,

@@ -8,7 +8,7 @@ import { Hint } from '@/components/IconButton';
 import { MediaViewer } from '@/components/MediaViewer';
 import { Avatar } from '@/components/Avatar';
 import { Ellipsis, Play } from 'lucide-react';
-import { cn } from '@heroui/react';
+import { cn } from '@/components/ui';
 import { Show } from '@/components/Show';
 import { useEffect, useMemo, useState } from 'react';
 import { CommentField } from './CommentField';

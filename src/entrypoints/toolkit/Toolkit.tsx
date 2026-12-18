@@ -26,7 +26,7 @@ import {
   Toolbar,
   tv,
   type Tooltip,
-} from '@heroui/react';
+} from '@/components/ui';
 import { Hint } from '@/components/IconButton';
 import { Resize, Show } from '@/components/Show';
 import {
@@ -110,7 +110,7 @@ const boxClass = tv({
   variants: { up: { true: 'pt-16', false: 'pb-16' } },
 });
 /**
- * Tooltips clear the bar, not only their button: HeroUI's 3 px from the button would put them on
+ * Tooltips clear the bar, not only their button: the tooltip's default 3 px from the button would put them on
  * the bar's edge (its 4 px padding and its border).
  */
 const TIP_OFFSET = 9;
@@ -622,7 +622,7 @@ export function Toolkit() {
           style={{ borderRadius: 12, boxShadow: SHADOW }}
         >
           <div className="flex items-center">
-            {/* Every button 32 px high: HeroUI makes small buttons 36 px in a narrow window, and the
+            {/* Every button 32 px high: small buttons are 36 px in a narrow window, and the
                 toolkit's frame is one; the bar keeps 40 px. */}
             <Toolbar
               aria-label={i18n.t('toolkit.name')}
@@ -860,8 +860,8 @@ const Count = ({ n }: { n: number }) =>
   n > 0 ? <span className="text-xs tabular-nums">({n})</span> : null;
 
 /**
- * HeroUI's ghost look as it is, chosen state included (the user's choice for the toolkit), with the
- * panel's small rounding. `!`: a detached group gives its buttons HeroUI's pill rounding.
+ * The ghost look as it is, chosen state included (the user's choice for the toolkit), with the
+ * panel's small rounding. `!`: a detached group keeps its buttons' pill rounding.
  */
 const CHOSEN = 'rounded-lg!';
 

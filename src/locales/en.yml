@@ -338,3 +338,5 @@ media:
   previous: Previous image
   next: Next image
   openFull: '$1: open full screen'
+ui:
+  loading: Loading…

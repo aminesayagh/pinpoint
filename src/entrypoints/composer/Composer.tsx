@@ -6,7 +6,7 @@ import { Show } from '@/components/Show';
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
 import { fromPage, toPage } from '@/lib/framePort';
-import { Button } from '@heroui/react';
+import { Button } from '@/components/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toExtension, type FromPage } from '@/lib/messages';
 import {

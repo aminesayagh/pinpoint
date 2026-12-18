@@ -2,7 +2,7 @@ import { i18n } from '#i18n';
 import { Header } from '@/components/Header';
 import { Show, Variant } from '@/components/Show';
 import { ago } from '@/lib/time';
-import { Button } from '@heroui/react';
+import { Button } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import { SESSION_STATUS, getSession, listComments, listSessions, setSessionStatus } from '@/lib/db';
 import { useLive } from '@/lib/useLive';

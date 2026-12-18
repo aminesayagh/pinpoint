@@ -1,5 +1,5 @@
 import { i18n } from '#i18n';
-import { Button } from '@heroui/react';
+import { Button } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
 import { Show, Variant } from '@/components/Show';

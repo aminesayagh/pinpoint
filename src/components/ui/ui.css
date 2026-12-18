@@ -1,0 +1,14 @@
+/* Our components' own styles: the enter and exit of what floats (tooltip, menu, popover).
+   React Aria keeps an overlay mounted until its exit animation ends. */
+@keyframes ui-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes ui-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}

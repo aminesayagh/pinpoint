@@ -1,4 +1,4 @@
-import { Button, Focusable, Tooltip } from '@heroui/react';
+import { Button, Focusable, Tooltip } from '@/components/ui';
 import { Show } from './Show';
 import type { ComponentProps, DOMAttributes, ReactElement } from 'react';
 
@@ -6,7 +6,7 @@ type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
 
 /**
  * The name of an icon, shown on hover and focus after 300 ms. `plain`: the child is a plain
- * <button> (not HeroUI's), which needs a wrapper to receive the tooltip's events.
+ * <button> (not our Button), which needs a wrapper to receive the tooltip's events.
  */
 export function Hint({
   label,
@@ -21,7 +21,7 @@ export function Hint({
   shortcut?: string;
   plain?: boolean;
   placement?: Placement;
-  /** Gap to the trigger, in px (HeroUI's 3 by default). */
+  /** Gap to the trigger, in px (3 by default). */
   offset?: number;
   children: ReactElement;
 }) {

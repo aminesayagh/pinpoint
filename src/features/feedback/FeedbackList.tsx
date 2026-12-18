@@ -4,7 +4,7 @@ import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { Avatar } from '@/components/Avatar';
 import { Keep, Resize, Show, Variant } from '@/components/Show';
-import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@heroui/react';
+import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import { getUser, renumberComments, type CommentView, type User } from '@/lib/db';
 import { toTab } from '@/lib/messages';
@@ -423,7 +423,7 @@ function Row({
 }
 
 /**
- * A row's checkbox (HeroUI), black when checked as the panel's chosen toggles. HeroUI's change
+ * A row's checkbox, black when checked as the panel's chosen toggles. Its change
  * carries no event: the Shift key is read as the click or the key comes.
  */
 function RowCheck({
@@ -458,7 +458,7 @@ function RowCheck({
   );
 }
 
-/** HeroUI's card, as a Motion element: it animates its height when a row opens or closes. */
+/** The card, as a Motion element: it animates its height when a row opens or closes. */
 const MotionCard = motion.create(Card);
 
 /** A row's card: shaded on hover while closed. */

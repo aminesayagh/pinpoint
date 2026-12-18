@@ -21,4 +21,18 @@ export default tseslint.config(
       ],
     },
   },
+  // HeroUI is gone: UI components come from src/components/ui only (React Aria inside).
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@heroui/*'], message: "Import UI components from '@/components/ui'." },
+          ],
+        },
+      ],
+    },
+  },
 );

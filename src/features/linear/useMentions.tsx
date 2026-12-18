@@ -1,6 +1,6 @@
 import { i18n } from '#i18n';
 import { Avatar } from '@/components/Avatar';
-import { tv } from '@heroui/react';
+import { tv } from '@/components/ui';
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
