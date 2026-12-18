@@ -22,6 +22,7 @@ import {
 import {
   addInteraction,
   addSessionLogs,
+  inProgressId,
   createSession,
   DB_CHANGED,
   getSession,
@@ -140,8 +141,12 @@ export default defineBackground(() => {
     save(async () => {
       if (!(await hasSiteAccess(sender.tab?.url))) return;
       if (m.type === MSG.step) return addInteraction(m.page, m.step);
-      // UC-50: the reviewed page's console, kept for the session in progress only.
+      // UC-50: the reviewed page's console, kept for the session in progress only: the one in
+      // progress now, even if it ends before the group is written.
+      const session_id = await inProgressId();
+      if (!session_id) return;
       logs.push({
+        session_id,
         level: LOG_LEVEL[m.entry.level],
         message: m.entry.message,
         page_url: m.entry.page_url,

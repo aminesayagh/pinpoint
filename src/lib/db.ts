@@ -828,29 +828,43 @@ const MAX_LOG_TEXT = 2000;
  * (paused, or no session), it's dropped. Past MAX_LOGS only errors are kept, and past twice that
  * nothing: a page that throws in a loop can't fill the browser, nor make the file too big to send.
  */
-export function addSessionLog(entry: LogEntry) {
-  return addSessionLogs([entry]);
+export async function addSessionLog(entry: LogEntry) {
+  const session_id = await inProgressId();
+  if (session_id) await addSessionLogs([{ ...entry, session_id }]);
 }
 
 type LogEntry = Pick<SessionLog, 'level' | 'message' | 'page_url' | 'logged_at'>;
 
-/** MAS-227: several entries in one transaction: a page that logs a lot costs one write a batch. */
-export async function addSessionLogs(entries: LogEntry[]) {
+/** The session in progress now, if any. */
+export async function inProgressId() {
+  const all = await (await db()).getAll('sessions');
+  return all.find((x) => x.status === SESSION_STATUS.in_progress)?.id;
+}
+
+/**
+ * MAS-227: several entries in one transaction: a page that logs a lot costs one write a batch.
+ * Each entry names its session, the one in progress when it was printed: a session ended or
+ * paused meanwhile still gets its last lines; a session deleted meanwhile gets nothing.
+ */
+export async function addSessionLogs(entries: (LogEntry & { session_id: string })[]) {
   const tx = (await db()).transaction(['sessions', 'session_logs'], 'readwrite');
-  const s = (await tx.objectStore('sessions').getAll()).find(
-    (x) => x.status === SESSION_STATUS.in_progress,
-  );
-  if (!s) return tx.done;
   const store = tx.objectStore('session_logs');
-  let count = await store.index('session_id').count(s.id);
+  const counts = new Map<string, number>();
   for (const entry of entries) {
-    if (count >= 2 * MAX_LOGS || (count >= MAX_LOGS && entry.level !== LOG_LEVEL.error)) continue;
-    count++;
+    let count = counts.get(entry.session_id);
+    if (count === undefined) {
+      const exists = await tx.objectStore('sessions').getKey(entry.session_id);
+      count = exists ? await store.index('session_id').count(entry.session_id) : Infinity;
+    }
+    if (count >= 2 * MAX_LOGS || (count >= MAX_LOGS && entry.level !== LOG_LEVEL.error)) {
+      counts.set(entry.session_id, count);
+      continue;
+    }
+    counts.set(entry.session_id, count + 1);
     await store.add({
       ...entry,
       message: entry.message.slice(0, MAX_LOG_TEXT),
       id: crypto.randomUUID(),
-      session_id: s.id,
     });
   }
   return tx.done;

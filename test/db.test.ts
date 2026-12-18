@@ -357,3 +357,25 @@ test('MAS-227: the trail stays right when it is deleted or forgotten between ste
   await db.addInteraction({ ...page, url: 'https://shop.test/b' }, { type: 'click' });
   assert.deepEqual(await types(), ['setViewport', 'navigate', 'click', 'click']);
 });
+
+test('MAS-227: console lines go to the session in progress when printed, even if it ends before they are written', async () => {
+  const s = await db.createSession({ name: 'Logs' });
+  const session_id = (await db.inProgressId())!;
+  assert.equal(session_id, s.id);
+  const line = {
+    level: db.LOG_LEVEL.error,
+    message: 'boom',
+    page_url: 'https://a.test/',
+    logged_at: '2026-01-01T00:00:00Z',
+  };
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.ended);
+  await db.addSessionLogs([{ ...line, session_id }]);
+  assert.equal((await db.listSessionLogs(s.id)).length, 1, 'ended meanwhile: kept');
+  await db.deleteSession(s.id);
+  await db.addSessionLogs([{ ...line, session_id }]);
+  assert.equal(
+    (await db.listSessionLogs(s.id)).length,
+    0,
+    'deleted meanwhile: nothing left behind',
+  );
+});
