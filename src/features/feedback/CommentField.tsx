@@ -75,6 +75,12 @@ export function frameHeight(pad: number) {
 let viewerOpen = false;
 export function followOffset() {
   fromPage((m) => {
+    // MAS-223: the frame is kept for the next box or card: it starts without the viewer's offset.
+    if (m === 'pinpointReset') {
+      viewerOpen = false;
+      document.body.style.translate = document.body.style.width = '';
+      return;
+    }
     const o = (m as { pinpointOffset?: { x: number; y: number; width: number } })?.pinpointOffset;
     if (!o) return;
     // Only while this frame asked for the window: an answer may come after it closed.

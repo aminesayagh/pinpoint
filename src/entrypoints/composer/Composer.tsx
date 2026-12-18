@@ -22,7 +22,6 @@ import { useResizeObserver } from '@react-aria/utils';
 const BODY = { current: document.body };
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
-const RECORDED = new URLSearchParams(location.search).has('recorded');
 /**
  * Images travel to the side panel inside one message, which Chrome caps: past this together, the
  * comment would be dropped without a word.
@@ -33,7 +32,8 @@ const send = async (m: FromPage) => {
   toPage('close');
 };
 
-export function Composer() {
+/** `recorded`: a recorded box (opened without handles: composer.ts). */
+export function Composer({ recorded }: { recorded: boolean }) {
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
   const members = useTeamMembers(); // a new comment goes to the session in progress
@@ -43,7 +43,7 @@ export function Composer() {
   // The side panel keeps the session open only while something is written (MAS-259).
   // A recorded box (opened without handles: composer.ts) counts as written: its video is lost
   // if the box closes.
-  const written = RECORDED || !!text.trim() || imgs.images.length > 0;
+  const written = recorded || !!text.trim() || imgs.images.length > 0;
   useEffect(() => {
     void toExtension({ type: MSG.composeWritten, written });
   }, [written]);
@@ -104,12 +104,20 @@ export function Composer() {
       if (latest.current.confirming) setConfirming(false);
       else latest.current.cancel();
     });
+    // MAS-223: a moment later, and only if still open: the page hiding this box (closed, or
+    // replaced by a new one) blurs it too, and its "empty" message arrives just after; a cancel
+    // then would cancel the next box.
+    let later = 0;
     const leave = () => {
-      if (!latest.current.written) void send({ type: MSG.composeCancel });
+      clearTimeout(later);
+      later = window.setTimeout(() => {
+        if (!latest.current.written && !document.hasFocus()) void send({ type: MSG.composeCancel });
+      }, 150);
     };
     window.addEventListener('blur', leave);
     return () => {
       stop();
+      clearTimeout(later);
       window.removeEventListener('blur', leave);
     };
   }, []);

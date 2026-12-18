@@ -36,7 +36,7 @@ export type ToPage =
   | {
       type: typeof MSG.pins;
       pins: Pin[];
-      /** The emulated screen size (`screenOf`), when there is one: the window's width may not say it. */
+      /** The size chosen in the toolkit (`screenOf`); none is Laptop, whatever the width (MAS-262). */
       current?: string;
     }
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */

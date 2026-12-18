@@ -6,8 +6,7 @@
 import { i18n } from '#i18n';
 import { toExtension, type Area, type Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
-import { sizeLabel } from '@/features/feedback/organize';
-import { connectFrame } from './connectFrame';
+import { warmFrame } from './connectFrame';
 import { follow, placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
 import { MSG } from '@/lib/messageNames';
@@ -304,12 +303,36 @@ export function createPins() {
     }
   };
   function close() {
-    open?.frame.remove();
-    if (open)
+    if (open) {
+      warm?.hide();
+      Object.assign(open.frame.style, { height: '', width: '' });
+      open.frame.hidden = true;
       pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'false');
+    }
     open = undefined;
     poke();
     frameEl.hidden = true;
+  }
+
+  /**
+   * MAS-223: one card frame, loaded once and kept hidden while pins show: a card opens without
+   * loading and starting its code again. A new one if the page took it out (or the layer left).
+   */
+  let warm: ReturnType<typeof warmFrame> | undefined;
+  function cardFrame() {
+    if (warm?.frame.isConnected) return warm;
+    warm?.frame.remove();
+    try {
+      warm = warmFrame(browser.runtime.getURL('/card.html'), fromCard);
+    } catch {
+      return (warm = undefined); // the extension was reloaded: this copy of the script is cut off
+    }
+    warm.frame.hidden = true;
+    // Opened before it finished loading: the focus once it has.
+    const frame = warm.frame;
+    frame.addEventListener('load', () => open?.frame === frame && frame.focus());
+    root.append(frame);
+    return warm;
   }
 
   /** `edit`: the card opens with the comment being edited (the side panel's Edit). */
@@ -317,29 +340,21 @@ export function createPins() {
     close();
     const p = pins.find((x) => x.pin.id === id);
     if (!p) return;
-    const frame = document.createElement('iframe');
-    frame.title = i18n.t('pins.frame', [p.pin.n]);
-    try {
-      const toFrame = connectFrame(
-        frame,
-        browser.runtime.getURL(`/card.html?id=${encodeURIComponent(id)}${edit ? '&edit=1' : ''}`),
-        (m) => fromCard(frame, toFrame, m),
-      );
-    } catch {
-      // The extension was reloaded: this copy of the script is cut off. Its pins go.
-      set([]);
-      return;
-    }
-    root.append(frame);
+    const w = cardFrame();
+    // The extension was reloaded: this copy of the script is cut off. Its pins go.
+    if (!w) return void set([]);
+    w.frame.title = i18n.t('pins.frame', [p.pin.n]);
+    w.show({ id, edit });
+    w.frame.hidden = false;
     p.button.setAttribute('aria-expanded', 'true');
-    open = { id, frame };
+    open = { id, frame: w.frame };
     poke();
-    frame.addEventListener('load', () => frame.focus());
+    w.frame.focus(); // its card takes the focus once drawn (CommentCard)
   }
 
   // From the open card's frame: its height, and "close" after Esc or a delete.
-  function fromCard(frame: HTMLIFrameElement, toFrame: (m: unknown) => void, data: unknown) {
-    if (open?.frame !== frame) return; // a card closed since
+  function fromCard(data: unknown) {
+    if (!open || !warm) return; // a card closed since
     const m = data as { size: number; card?: number } | 'close' | 'full' | 'fit';
     if (m === 'close') return close(); // the frame is gone: nothing left to size
     // The image viewer: the card's frame takes the whole window while it shows.
@@ -350,7 +365,7 @@ export function createPins() {
         m === 'full' && !open.full
           ? { x: r.left, y: r.top, width: r.width }
           : { x: 0, y: 0, width: 0 };
-      toFrame({ pinpointOffset: at });
+      warm.send({ pinpointOffset: at });
       open.full = m === 'full';
       // A size measured while full counts the offset: kept for after.
     } else if (m?.size && !open.full) {
@@ -367,20 +382,10 @@ export function createPins() {
 
   /** Draws the pins; returns, for each, whether its element is on the page. */
   // A comment made at one screen size (laptop, tablet, phone) shows its pin only at that size:
-  // the page is laid out differently at another. Drawn again when the size changes.
-  // The side panel says the emulated size; otherwise the window's width does.
-  let all: Pin[] = [];
-  let emulated: string | undefined;
-  let shownAt = sizeLabel(innerWidth);
-  window.addEventListener('resize', () => {
-    if (emulated || sizeLabel(innerWidth) === shownAt) return;
-    set(all);
-  });
-
+  // the page is laid out differently at another. `current`: the size chosen in the toolkit; none
+  // is Laptop, whatever the window's width (MAS-262).
   function set(list: Pin[], current?: string) {
-    all = list;
-    emulated = current;
-    shownAt = current ?? sizeLabel(innerWidth);
+    const shownAt = current ?? 'Desktop';
     for (const { button } of pins) button.remove();
     pins = [];
     const found = list.map((pin) => {
@@ -408,9 +413,16 @@ export function createPins() {
       document.documentElement.append(layer);
       layer.showPopover?.();
     }
-    if (!pins.length) layer.remove();
+    if (!pins.length) {
+      layer.remove();
+      // Out of the page, the card's frame would load again on its return: a fresh one then.
+      warm?.frame.remove();
+      warm = undefined;
+    }
     if (open && !pins.some((p) => p.pin.id === open!.id)) close();
     if (open) pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'true');
+    // The card's frame loads in a quiet moment, so the first card opens at once too.
+    if (pins.length) requestIdleCallback(() => pins.length && cardFrame(), { timeout: 3000 });
     if (pins.length) watch ??= follow(place);
     else {
       watch?.stop();

@@ -30,3 +30,40 @@ export function connectFrame(
   });
   return (m: unknown) => (current ?? next).port1.postMessage(m);
 }
+
+/**
+ * MAS-223: an extension frame kept loaded between uses, so the comment box and the card open
+ * without loading and starting their code each time. `show` opens something in it (useOpened on
+ * the frame's side), `hide` empties it; what the frame sends goes to `onMessage` only while the
+ * latest opening shows, so a late message of an earlier one (a "close") can't close the next.
+ */
+export function warmFrame(url: string, onMessage: (m: unknown) => void) {
+  const frame = document.createElement('iframe');
+  let gen = 0;
+  let shown = -1;
+  let showing: unknown; // the opening shown now, if any
+  const send = connectFrame(frame, url, (m) => {
+    const s = (m as { pinpointShown?: number } | undefined)?.pinpointShown;
+    if (typeof s === 'number') shown = s;
+    else if (shown === gen) onMessage(m);
+  });
+  // Loaded again while something shows (moved by the site, or its process restarted): it starts
+  // empty, so it gets the opening again (after connectFrame's own listener has handed the line).
+  let loads = 0;
+  frame.addEventListener('load', () => {
+    if (loads++ && showing !== undefined) send({ pinpointOpen: showing, gen });
+  });
+  return {
+    frame,
+    send,
+    show(data: unknown) {
+      showing = data;
+      send({ pinpointOpen: data, gen: ++gen });
+    },
+    hide() {
+      showing = undefined;
+      gen++;
+      send('pinpointReset');
+    },
+  };
+}

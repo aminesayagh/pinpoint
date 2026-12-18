@@ -8,7 +8,7 @@ import { cropScreenshot } from '@/features/selection/crop';
 import { pinsGone, useStored, views } from '@/lib/store';
 import { listen, toTab, type FromPage } from '@/lib/messages';
 import { useLive } from '@/lib/useLive';
-import { pageOf, screenOf, sizeLabel } from './organize';
+import { pageOf, screenOf } from './organize';
 import { MSG } from '@/lib/messageNames';
 
 export type PageTab = { id: number; page: string };
@@ -79,15 +79,15 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
       recorded: recorded.has(c.id),
     }));
     const check = () =>
-      toTab<{ found: boolean[]; width: number }>(tab.id, {
+      toTab<{ found: boolean[] }>(tab.id, {
         type: MSG.pins,
         pins,
         current,
       }).then((answer) => {
         if (!answer) return void (live && setAnswer(undefined)); // Pinpoint isn't on this page
-        const { found, width } = answer;
+        const { found } = answer;
         const ids = here
-          .filter((c, i) => !found[i] && screenOf(c.metadata) === (current ?? sizeLabel(width)))
+          .filter((c, i) => !found[i] && screenOf(c.metadata) === (current ?? 'Desktop'))
           .map((c) => c.id);
         if (!live) return;
         setAnswer({ tab, ids: new Set(ids) });
