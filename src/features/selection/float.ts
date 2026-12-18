@@ -36,3 +36,47 @@ export function placeBeside(
     return placement;
   });
 }
+
+const TAIL = 300; // ms of following after the last change: a transition, smooth scrolling
+
+/**
+ * MAS-224: runs `update` at most once a frame, and only while something on the page may move: a
+ * scroll (any scroller), the window resized, the page changed (elements added, removed or
+ * restyled), an animation or transition ended, an image loaded. After each, it keeps following
+ * for TAIL, for what moves by itself just after. An idle page costs nothing. Pinpoint's own layers
+ * live in closed shadow roots, out of the observer's sight: moving a pin never wakes it.
+ * `poke`: follow now (Pinpoint's own changes: a card resized, a handle dragged).
+ */
+export function follow(update: () => void) {
+  let raf = 0;
+  let until = 0;
+  const frame = () => {
+    update();
+    raf = performance.now() < until ? requestAnimationFrame(frame) : 0;
+  };
+  const poke = () => {
+    until = performance.now() + TAIL;
+    if (!raf) raf = requestAnimationFrame(frame);
+  };
+  const opts = { capture: true, passive: true };
+  const EVENTS = ['scroll', 'transitionend', 'animationend', 'load'] as const;
+  for (const type of EVENTS) document.addEventListener(type, poke, opts);
+  window.addEventListener('resize', poke, opts);
+  const observer = new MutationObserver(poke);
+  observer.observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  return {
+    poke,
+    stop() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      for (const type of EVENTS) document.removeEventListener(type, poke, opts);
+      window.removeEventListener('resize', poke, opts);
+      observer.disconnect();
+    },
+  };
+}

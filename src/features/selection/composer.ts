@@ -5,7 +5,7 @@
 
 import { i18n } from '#i18n';
 import { connectFrame } from './connectFrame';
-import { placeBeside } from './float';
+import { follow, placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
 
 const WIDTH = 360; // room for the emoji picker under the field
@@ -15,7 +15,7 @@ const PAD = 12; // room for the box's shadow inside the frame
 /** `onClose`: the box closed, by itself (saved, Esc) or from the toolkit. */
 export function createComposer(onClose: () => void = () => {}) {
   let host: HTMLElement | undefined;
-  let frame = 0;
+  let watch: ReturnType<typeof follow> | undefined;
 
   // UC-77: an open menu or dropdown of the site often closes when the page loses the focus. While
   // the box is open, the page doesn't hear that the focus left for it.
@@ -67,11 +67,17 @@ export function createComposer(onClose: () => void = () => {}) {
     const box = root.querySelector('iframe')!;
     // Once the area is resized, the box finds its side again.
     if (ring)
-      addHandles(outline, target, ring.move, (r) => {
-        ring.end(r);
-        anchor = undefined;
-        placing = false;
-      });
+      addHandles(
+        outline,
+        target,
+        (r) => (ring.move(r), watch?.poke()),
+        (r) => {
+          ring.end(r);
+          anchor = undefined;
+          placing = false;
+          watch?.poke();
+        },
+      );
     // From the frame: its height, and "close" after it sent or cancelled the comment.
     const toFrame = connectFrame(
       box,
@@ -92,6 +98,7 @@ export function createComposer(onClose: () => void = () => {}) {
           full = m === 'full';
         } else if (m?.size && !full) size = m.size; // measured while full, it counts the offset
         box.style.height = full ? '100vh' : `${size}px`;
+        watch?.poke();
       },
     );
     for (const type of FOCUS_EVENTS) window.addEventListener(type, hush, true);
@@ -112,11 +119,10 @@ export function createComposer(onClose: () => void = () => {}) {
     const place = () => {
       if (full) {
         Object.assign(box.style, { top: '0px', left: '0px', width: '100vw' });
-        frame = requestAnimationFrame(place);
         return;
       }
+      const r = target(); // read before any write: no layout pass forced in between
       box.style.width = `${WIDTH + 2 * PAD}px`;
-      const r = target();
       // A ring just outside the element, visible on any element color.
       Object.assign(outline.style, {
         left: `${r.left - 3}px`,
@@ -147,15 +153,17 @@ export function createComposer(onClose: () => void = () => {}) {
             above,
           };
           box.classList.toggle('above', above);
+          watch?.poke();
         });
       }
-      frame = requestAnimationFrame(place); // follows scrolling and layout changes
     };
 
     const modal = [...document.querySelectorAll(':modal')].at(-1);
     (modal ?? document.documentElement).append(layer);
     layer.showPopover?.();
     place();
+    // Placed again only when the page may have moved (MAS-224), not every frame.
+    watch = follow(place);
     box.addEventListener('load', () => box.focus());
   }
 
@@ -165,7 +173,8 @@ export function createComposer(onClose: () => void = () => {}) {
   }
 
   function remove() {
-    cancelAnimationFrame(frame);
+    watch?.stop();
+    watch = undefined;
     window.removeEventListener('keydown', onEscape, true);
     for (const type of FOCUS_EVENTS) window.removeEventListener(type, hush, true);
     host?.remove();
