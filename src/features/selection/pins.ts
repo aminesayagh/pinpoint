@@ -242,6 +242,9 @@ export function createPins() {
   const place = () => {
     const width = document.documentElement.clientWidth;
     const height = document.documentElement.clientHeight;
+    // A single-page app may draw a pin's element anew: found again, or the pin stays hidden
+    // until the comments change.
+    for (const p of pins) if (!p.el.isConnected) p.el = find(p.pin.selector) ?? p.el;
     const boxes = pins.map((p) => boxOf(p));
     // Two comments on the same rectangle (an answer made its own issue) sit side by side.
     const same = new Map<string, number>();

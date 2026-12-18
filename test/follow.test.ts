@@ -56,5 +56,23 @@ test('an idle page costs nothing; a change is followed for a moment, then it sto
   run();
   assert.equal(updates, 5, 'stopped: nothing heard');
   assert.equal(observed, undefined);
+});
+
+test('it keeps following while an animation runs, past the tail', () => {
+  let updates = 0;
+  let running = true;
+  (g.document as Record<string, unknown>).getAnimations = () => [
+    { playState: running ? 'running' : 'finished' },
+  ];
+  const w = follow(() => updates++);
+  (g.document as EventTarget).dispatchEvent(new Event('animationstart'));
+  now += 10_000;
+  run();
+  run();
+  assert.equal(updates, 2, 'still running: still following');
+  running = false;
+  run();
+  assert.equal(frames.length, 0, 'finished: it stops');
+  w.stop();
   performance.now = real;
 });
