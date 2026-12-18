@@ -21,7 +21,7 @@ import {
 } from '@/lib/sites';
 import {
   addInteraction,
-  addSessionLog,
+  addSessionLogs,
   createSession,
   DB_CHANGED,
   getSession,
@@ -126,22 +126,34 @@ export default defineBackground(() => {
   // MAS-300: never from a site the reviewer removed, though its page script may still be running.
   // One after another: the trail keeps the order the steps came in, whatever each check takes.
   let saving = Promise.resolve();
+  const save = (work: () => Promise<unknown>) =>
+    (saving = saving.then(work).then(
+      () => {},
+      () => {},
+    ));
+  // MAS-227: console entries are written in groups, every half second: a page that logs a lot
+  // costs one write per group, not one per entry.
+  let logs: Parameters<typeof addSessionLogs>[0] = [];
+  let flush = 0;
   listen<FromPage>((m, sender) => {
     if (m.type !== MSG.step && m.type !== MSG.log) return;
-    saving = saving
-      .then(async () => {
-        if (!(await hasSiteAccess(sender.tab?.url))) return;
-        if (m.type === MSG.step) await addInteraction(m.page, m.step);
-        // UC-50: the reviewed page's console, kept for the session in progress only.
-        else
-          await addSessionLog({
-            level: LOG_LEVEL[m.entry.level],
-            message: m.entry.message,
-            page_url: m.entry.page_url,
-            logged_at: m.at,
-          });
-      })
-      .catch(() => {});
+    save(async () => {
+      if (!(await hasSiteAccess(sender.tab?.url))) return;
+      if (m.type === MSG.step) return addInteraction(m.page, m.step);
+      // UC-50: the reviewed page's console, kept for the session in progress only.
+      logs.push({
+        level: LOG_LEVEL[m.entry.level],
+        message: m.entry.message,
+        page_url: m.entry.page_url,
+        logged_at: m.at,
+      });
+      flush ||= self.setTimeout(() => {
+        flush = 0;
+        const batch = logs;
+        logs = [];
+        save(() => addSessionLogs(batch));
+      }, 500);
+    });
   });
 
   // UC-51: a recording never covers a site the reviewer hasn't allowed, nor a session that isn't
