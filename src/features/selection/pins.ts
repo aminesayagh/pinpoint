@@ -8,7 +8,7 @@ import { toExtension, type Area, type Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
 import { sizeLabel } from '@/features/feedback/organize';
 import { connectFrame } from './connectFrame';
-import { placeBeside } from './float';
+import { follow, placeBeside } from './float';
 import { addHandles, handleCss } from './resize';
 import { MSG } from '@/lib/messageNames';
 
@@ -28,12 +28,14 @@ export function find(selector: string) {
 }
 
 export function createPins() {
-  let pins: { pin: Pin; el: Element; button: HTMLButtonElement }[] = [];
+  let pins: { pin: Pin; el: Element; button: HTMLButtonElement; left: number; top: number }[] = [];
   let open:
     | { id: string; frame: HTMLIFrameElement; full?: boolean; size?: number; card?: number }
     | undefined;
   let hidden = false;
-  let raf = 0;
+  // Placed again only when the page may have moved (follow), not every frame.
+  let watch: ReturnType<typeof follow> | undefined;
+  const poke = () => watch?.poke();
 
   const layer = document.createElement('pinpoint-pins');
   layer.setAttribute('popover', 'manual');
@@ -124,6 +126,7 @@ export function createPins() {
     (r) => {
       const p = openPin();
       if (p) p.pin.area = areaOf(p, r);
+      poke();
     },
     () => {
       const p = openPin();
@@ -213,7 +216,8 @@ export function createPins() {
   function placePill() {
     const p = pins.find((x) => x.pin.id === over);
     if (!p || p.button.hidden) return hidePill(true);
-    const r = p.button.getBoundingClientRect();
+    // The pin's place as last written by place(): no layout read.
+    const r = new DOMRect(p.left, p.top, SIZE, SIZE);
     const width = document.documentElement.clientWidth;
     const w = pill.offsetWidth;
     const right = r.left - 7 + w > width; // no room on the right: the pill runs left
@@ -233,32 +237,39 @@ export function createPins() {
     if (id) openCard(id);
   });
 
+  // MAS-224: every position is read first, then every pin moved: a move between two reads makes
+  // the browser lay the page out again, once per pin.
   const place = () => {
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    // A single-page app may draw a pin's element anew: found again, or the pin stays hidden
+    // until the comments change.
+    for (const p of pins) if (!p.el.isConnected) p.el = find(p.pin.selector) ?? p.el;
+    const boxes = pins.map((p) => boxOf(p));
     // Two comments on the same rectangle (an answer made its own issue) sit side by side.
     const same = new Map<string, number>();
     frameEl.hidden = true;
-    for (const p of pins) {
+    pins.forEach((p, i) => {
       const { pin, el, button } = p;
+      const r = boxes[i]!;
       const key = `${pin.selector}|${JSON.stringify(pin.area ?? null)}`;
       const k = same.get(key) ?? 0;
       same.set(key, k + 1);
-      const r = boxOf(p);
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
       button.hidden = hidden || off;
       // At the center of the rectangle; on its top-right corner once its card is open. Inside
       // the window, EDGE from its sides: its width without the scrollbar (innerWidth counts it).
       // Side by side, leftward; rightward instead when the window's left edge is in the way.
-      const width = document.documentElement.clientWidth;
-      const height = document.documentElement.clientHeight;
       const isOpen = open?.id === pin.id && !button.hidden;
       // Open: just past the corner, so the corner's handle stays free to drag.
       const x = isOpen ? r.right + SIZE / 2 + 8 : r.left + r.width / 2;
       const y = isOpen ? r.top - SIZE / 2 - 8 : r.top + r.height / 2;
       const start = Math.max(EDGE, Math.min(x - SIZE / 2, width - SIZE - EDGE));
       const step = k * (SIZE + 2);
-      const left = start - step >= EDGE ? start - step : start + step;
-      button.style.left = `${left}px`;
-      button.style.top = `${Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE))}px`;
+      p.left = start - step >= EDGE ? start - step : start + step;
+      p.top = Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE));
+      button.style.left = `${p.left}px`;
+      button.style.top = `${p.top}px`;
       if (isOpen) {
         frameEl.hidden = false;
         frameEl.classList.toggle('fixed', !!pin.recorded);
@@ -269,38 +280,35 @@ export function createPins() {
           height: `${r.height}px`,
         });
       }
-    }
+    });
     if (over) placePill();
     if (open) {
-      const p = pins.find((x) => x.pin.id === open!.id);
-      const button = p?.button;
-      if (!p || !button || button.hidden) close();
+      const i = pins.findIndex((x) => x.pin.id === open!.id);
+      const p = pins[i];
+      if (!p || p.button.hidden) close();
       else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
       else {
-        // Beside the rectangle and its pin (pins of one rectangle step leftward, into it).
-        const r = button.getBoundingClientRect();
-        const box = boxOf(p);
-        const left = Math.min(r.left, box.left);
-        const top = Math.min(r.top, box.top);
+        // Beside the rectangle and its pin (pins of one rectangle step leftward, into it). The
+        // pin's place as just written: reading it back would lay the page out again.
+        const box = boxes[i]!;
+        const left = Math.min(p.left, box.left);
+        const top = Math.min(p.top, box.top);
         const around = new DOMRect(
           left,
           top,
-          Math.max(r.right, box.right) - left,
-          Math.max(r.bottom, box.bottom) - top,
+          Math.max(p.left + SIZE, box.right) - left,
+          Math.max(p.top + SIZE, box.bottom) - top,
         );
         void placeBeside(around, open.frame, { gap: GAP, pad: PAD, height: open.card });
       }
     }
-    // ponytail: follows scrolling and layout changes every frame, like the comment box. Fine for
-    // a few dozen pins; observe the elements instead if a page holds hundreds.
-    raf = pins.length ? requestAnimationFrame(place) : 0;
   };
-
   function close() {
     open?.frame.remove();
     if (open)
       pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'false');
     open = undefined;
+    poke();
     frameEl.hidden = true;
   }
 
@@ -325,6 +333,7 @@ export function createPins() {
     root.append(frame);
     p.button.setAttribute('aria-expanded', 'true');
     open = { id, frame };
+    poke();
     frame.addEventListener('load', () => frame.focus());
   }
 
@@ -351,6 +360,7 @@ export function createPins() {
     }
     open.frame.style.height = open.full ? '100vh' : `${open.size}px`;
     open.frame.style.width = open.full ? '100vw' : '';
+    poke();
   }
   // A click elsewhere on the page closes the card; clicks inside the layer don't reach here.
   document.addEventListener('pointerdown', (e) => e.target !== layer && close(), true);
@@ -391,7 +401,7 @@ export function createPins() {
       button.addEventListener('pointerenter', () => showPill({ pin, button }));
       button.addEventListener('pointerleave', () => hidePill());
       root.append(button);
-      pins.push({ pin, el, button });
+      pins.push({ pin, el, button, left: 0, top: 0 });
       return true;
     });
     if (pins.length && !layer.isConnected) {
@@ -401,7 +411,11 @@ export function createPins() {
     if (!pins.length) layer.remove();
     if (open && !pins.some((p) => p.pin.id === open!.id)) close();
     if (open) pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'true');
-    cancelAnimationFrame(raf);
+    if (pins.length) watch ??= follow(place);
+    else {
+      watch?.stop();
+      watch = undefined;
+    }
     place();
     return found;
   }
@@ -419,6 +433,7 @@ export function createPins() {
     /** Out of the way while an element is selected: the screenshot must not show them. */
     hide(value: boolean) {
       hidden = value;
+      poke();
       if (!value) return;
       close();
       hidePill(true);

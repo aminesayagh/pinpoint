@@ -36,3 +36,73 @@ export function placeBeside(
     return placement;
   });
 }
+
+const TAIL = 300; // ms of following after the last change: a transition, smooth scrolling
+
+/**
+ * MAS-224: runs `update` at most once a frame, and only while something on the page may move: a
+ * scroll (any scroller; a wheel, a touch or a key for scrollers inside a shadow root, whose scroll
+ * the page doesn't hear), the window resized, the page changed (elements added, removed or
+ * restyled), the pointer or the focus moved (`:hover`, `:focus-within`), an input changed
+ * (`:checked`), an animation or transition started or ended, an image or a font loaded. After
+ * each, it keeps following for TAIL, and as long as an animation runs (CSS or script): a long
+ * transition, a carousel. An idle page costs nothing. Pinpoint's own layers live in closed shadow
+ * roots, out of the observer's sight: moving a pin never wakes it.
+ * `poke`: follow now (Pinpoint's own changes: a card resized, a handle dragged).
+ */
+export function follow(update: () => void) {
+  let raf = 0;
+  let until = 0;
+  // ponytail: a page with an endless animation (a spinner) is followed every frame, as before.
+  const moving = () =>
+    performance.now() < until ||
+    !!document.getAnimations?.().some((a) => a.playState === 'running');
+  const frame = () => {
+    update();
+    raf = moving() ? requestAnimationFrame(frame) : 0;
+  };
+  const poke = () => {
+    until = performance.now() + TAIL;
+    if (!raf) raf = requestAnimationFrame(frame);
+  };
+  const opts = { capture: true, passive: true };
+  const EVENTS = [
+    'scroll',
+    'wheel',
+    'touchmove',
+    'keydown',
+    'pointerover',
+    'pointerout',
+    'focusin',
+    'focusout',
+    'input',
+    'change',
+    'transitionrun',
+    'transitionend',
+    'animationstart',
+    'animationend',
+    'load',
+    'loadedmetadata',
+  ] as const;
+  for (const type of EVENTS) document.addEventListener(type, poke, opts);
+  window.addEventListener('resize', poke, opts);
+  document.fonts?.addEventListener('loadingdone', poke);
+  const observer = new MutationObserver(poke);
+  observer.observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  return {
+    poke,
+    stop() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      for (const type of EVENTS) document.removeEventListener(type, poke, opts);
+      window.removeEventListener('resize', poke, opts);
+      document.fonts?.removeEventListener('loadingdone', poke);
+      observer.disconnect();
+    },
+  };
+}
