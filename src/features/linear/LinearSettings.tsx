@@ -230,7 +230,6 @@ function IssuesTab({ config, teams }: { config: Config; teams: Team[] }) {
               add={i18n.t('settings.addFilter')}
               {...list(SETTING.issue_filter)}
               options={options}
-              fields={FILTER_FIELDS}
             />
           </>
         )}
@@ -381,8 +380,6 @@ const FIELD_NAMES: Record<Field, string> = {
   dueDate: i18n.t('settings.dueDate'),
   milestone: i18n.t('settings.milestone'),
 };
-/** The fields the issues list can be filtered on (UC-85); the others only set a new issue's value. */
-const FILTER_FIELDS: Field[] = ['project', 'priority', 'label'];
 /** How a value left out of an imported file is named: "Not on your board, so left out: a label". */
 const REJECTED_NAMES: Record<Field, string> = {
   project: i18n.t('settings.aProject'),

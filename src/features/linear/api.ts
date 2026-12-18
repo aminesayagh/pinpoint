@@ -232,6 +232,17 @@ export function issueFilter(
   if (values('project').length) filter.project = { id: { in: values('project') } };
   if (values('priority').length) filter.priority = { in: values('priority') };
   if (values('label').length) filter.labels = { some: { id: { in: values('label') } } };
+  // MAS-243: every other field of the board filters too.
+  const byId: [field: string, key: string][] = [
+    ['assignee', 'assignee'],
+    ['state', 'state'],
+    ['cycle', 'cycle'],
+    ['milestone', 'projectMilestone'],
+  ];
+  for (const [field, key] of byId)
+    if (values(field).length) filter[key] = { id: { in: values(field) } };
+  if (values('estimate').length) filter.estimate = { in: values('estimate') };
+  if (values('dueDate').length) filter.dueDate = { eq: values('dueDate')[0] };
   return filter;
 }
 

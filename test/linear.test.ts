@@ -91,3 +91,25 @@ test("MAS-243: a team's estimate scale, as Linear shows it", () => {
     ['0', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'],
   );
 });
+
+test('MAS-243: the issues list filters on every field of the board', () => {
+  assert.deepEqual(
+    issueFilter('t1', [
+      { field: 'assignee', value: 'u1' },
+      { field: 'state', value: 's1' },
+      { field: 'cycle', value: 'c1' },
+      { field: 'estimate', value: 3 },
+      { field: 'dueDate', value: '2027-01-15' },
+      { field: 'milestone', value: 'm1' },
+    ]),
+    {
+      team: { id: { eq: 't1' } },
+      assignee: { id: { in: ['u1'] } },
+      state: { id: { in: ['s1'] } },
+      cycle: { id: { in: ['c1'] } },
+      projectMilestone: { id: { in: ['m1'] } },
+      estimate: { in: [3] },
+      dueDate: { eq: '2027-01-15' },
+    },
+  );
+});
