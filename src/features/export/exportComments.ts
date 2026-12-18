@@ -10,7 +10,7 @@ import {
   type SessionView,
 } from '../../lib/db.ts';
 import { titleOf } from '../feedback/issue.ts';
-import { screenOf } from '../feedback/organize.ts';
+import { layoutOf } from '../feedback/organize.ts';
 
 /** The session's destination, by name. Unknown (not connected to the board): left empty. */
 export interface DestinationNames {
@@ -94,7 +94,7 @@ export async function exportComments(
       [c.content.text, ...c.answers.map((a) => `Answer: ${a.content.text}`)].join('\n\n'),
       c.page_title ?? '',
       c.page_url ?? '',
-      screenOf(c.metadata),
+      layoutOf(c.metadata),
       `${c.metadata.viewport_width} × ${c.metadata.viewport_height}`,
       session.metadata.browser ?? '',
       session.metadata.operating_system ?? '',

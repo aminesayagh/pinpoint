@@ -234,5 +234,12 @@ export function createComposer(onClose: () => void = () => {}) {
     if (warm.layer.isConnected) warm.layer.hidePopover?.();
   }
 
-  return { open, close, prewarm };
+  /** The script stops (site removed, extension reloaded): the layer and its frame go. */
+  function dispose() {
+    close();
+    warm?.layer.remove();
+    warm = undefined;
+  }
+
+  return { open, close, prewarm, dispose };
 }

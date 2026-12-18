@@ -96,6 +96,13 @@ export const pageTitle = (c: Comment) => c.page_title?.trim() || shortPage(pageO
  */
 export const screenOf = (m: Comment['metadata']) =>
   m.screen === 'phone' ? 'Mobile' : m.screen === 'tablet' ? 'Tablet' : 'Desktop';
+
+/**
+ * The screen the page was laid out for when captured: the size chosen, else the window's width.
+ * For what a developer reads (the Linear issue, the export), next to the window's pixels.
+ */
+export const layoutOf = (m: Comment['metadata']) =>
+  m.screen ? screenOf(m) : sizeLabel(m.viewport_width);
 const sizeOf = (c: Comment) => screenOf(c.metadata);
 
 /**

@@ -104,12 +104,20 @@ export function Composer({ recorded }: { recorded: boolean }) {
       if (latest.current.confirming) setConfirming(false);
       else latest.current.cancel();
     });
+    // MAS-223: a moment later, and only if still open: the page hiding this box (closed, or
+    // replaced by a new one) blurs it too, and its "empty" message arrives just after; a cancel
+    // then would cancel the next box.
+    let later = 0;
     const leave = () => {
-      if (!latest.current.written) void send({ type: MSG.composeCancel });
+      clearTimeout(later);
+      later = window.setTimeout(() => {
+        if (!latest.current.written && !document.hasFocus()) void send({ type: MSG.composeCancel });
+      }, 150);
     };
     window.addEventListener('blur', leave);
     return () => {
       stop();
+      clearTimeout(later);
       window.removeEventListener('blur', leave);
     };
   }, []);

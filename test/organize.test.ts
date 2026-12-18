@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { Comment } from '../src/lib/db.ts';
 import {
   groupComments,
+  layoutOf,
   pageKey,
   screenOf,
   shortPage,
@@ -71,4 +72,15 @@ test('screenOf: the emulated size wins over the width (a site without a viewport
   assert.equal(screenOf(m(980, 'tablet')), 'Tablet');
   assert.equal(screenOf(m(980)), 'Desktop', 'no size chosen: Laptop, whatever the width (MAS-262)');
   assert.equal(screenOf(m(1440)), 'Desktop');
+});
+
+test('layoutOf: what the Linear issue and the export say keeps the window width when no size was chosen', () => {
+  const m = (viewport_width: number, screen?: 'tablet' | 'phone') => ({
+    viewport_width,
+    viewport_height: 800,
+    screen,
+  });
+  assert.equal(layoutOf(m(390)), 'Mobile');
+  assert.equal(layoutOf(m(1440, 'tablet')), 'Tablet');
+  assert.equal(layoutOf(m(1440)), 'Desktop');
 });

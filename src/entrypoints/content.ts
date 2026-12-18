@@ -40,7 +40,7 @@ export default defineContentScript({
       document.removeEventListener('pointerdown', check, true);
       document.removeEventListener('keydown', onShortcut, true);
       picker.stop();
-      composer.close();
+      composer.dispose();
       toolkit.remove();
       recBox.hide();
       pins.set([]);

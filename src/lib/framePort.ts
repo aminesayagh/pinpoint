@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 // The frame's side of a private line between the page script and one of its extension frames
 // (MAS-246): the toolkit, the comment box, the card. `window.postMessage` goes through the page's own window, where the
 // site's scripts listen too: they would learn that Pinpoint is there, and whether a review runs.
@@ -40,21 +40,29 @@ export function fromPage(listener: (m: unknown) => void) {
 
 /**
  * MAS-223: a frame kept loaded between uses (warmFrame in connectFrame.ts) shows what the page
- * opens in it, and nothing once it is closed. Each opening (`gen`) is told back to the page at
- * once, before anything it draws: the page then drops what an earlier opening still sends.
+ * opens in it, and nothing once it is closed. Listened to from the frame's start, not from React's
+ * first effect: an opening sent as the frame loads is never missed. Each opening (`gen`) is told
+ * back to the page at once, before anything it draws: the page then drops what an earlier opening
+ * still sends.
  */
+let opened: { gen: number; data: unknown } | undefined;
+const openWatchers = new Set<() => void>();
+if (secret)
+  fromPage((m) => {
+    if (m === 'pinpointReset') opened = undefined;
+    else {
+      const o = m as { pinpointOpen?: unknown; gen?: number } | undefined;
+      if (typeof o?.gen !== 'number' || !('pinpointOpen' in o)) return;
+      if (opened?.gen === o.gen) return; // sent again after the frame reloaded: already shown
+      toPage({ pinpointShown: o.gen });
+      opened = { gen: o.gen, data: o.pinpointOpen };
+    }
+    openWatchers.forEach((w) => w());
+  });
+
 export function useOpened<T>() {
-  const [open, setOpen] = useState<{ gen: number; data: T }>();
-  useEffect(
-    () =>
-      fromPage((m) => {
-        if (m === 'pinpointReset') return setOpen(undefined);
-        const o = m as { pinpointOpen?: T; gen?: number } | undefined;
-        if (typeof o?.gen !== 'number' || !('pinpointOpen' in o)) return;
-        toPage({ pinpointShown: o.gen });
-        setOpen({ gen: o.gen, data: o.pinpointOpen as T });
-      }),
-    [],
-  );
-  return open;
+  return useSyncExternalStore(
+    (w) => (openWatchers.add(w), () => void openWatchers.delete(w)),
+    () => opened,
+  ) as { gen: number; data: T } | undefined;
 }
