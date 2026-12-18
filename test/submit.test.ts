@@ -2,7 +2,13 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as db from '../src/lib/db.ts';
-import { ensureParent, reconcile, sendBatch, sendTrail } from '../src/features/linear/submit.ts';
+import {
+  createIssue,
+  ensureParent,
+  reconcile,
+  sendBatch,
+  sendTrail,
+} from '../src/features/linear/submit.ts';
 
 /**
  * A fake Linear: answers by operation; `create` decides what issueCreate does per call. `attach`:
@@ -610,4 +616,35 @@ test('reordering the list renumbers draft comments, never a sent one', async () 
     (await db.listComments(s.id)).map((c) => [c.content.text, c.sequence_number]),
   );
   assert.deepEqual(n, { a: 2, b: 1, sent: 3 });
+});
+
+test('MAS-243: the issue carries every field set for the session', async () => {
+  let input: Record<string, unknown> = {};
+  const fetchImpl = (async (_url: string, init?: RequestInit) => {
+    input = JSON.parse(init!.body as string).variables.input;
+    return Response.json({
+      data: { issueCreate: { success: true, issue: { id: 'i', identifier: 'T-1', url: 'u' } } },
+    });
+  }) as typeof fetch;
+  await createIssue(
+    'token',
+    { id: 'i', title: 'Price is wrong' },
+    'description',
+    {
+      teamId: 't',
+      assigneeId: 'u1',
+      stateId: 's1',
+      cycleId: 'c1',
+      estimate: 3,
+      dueDate: '2027-01-15',
+      milestoneId: 'm1',
+    },
+    fetchImpl,
+  );
+  assert.equal(input.assigneeId, 'u1');
+  assert.equal(input.stateId, 's1');
+  assert.equal(input.cycleId, 'c1');
+  assert.equal(input.estimate, 3);
+  assert.equal(input.dueDate, '2027-01-15');
+  assert.equal(input.projectMilestoneId, 'm1');
 });

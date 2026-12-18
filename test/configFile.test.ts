@@ -28,11 +28,32 @@ test('another file is refused, and settings Pinpoint does not know are left out'
     kind: 'pinpoint-configuration',
     version: 1,
     settings: [
-      { type: 1, field: 'assignee', value: 'u' },
+      { type: 1, field: 'subscriber', value: 'u' },
       { type: 1, field: 'priority', value: 9 },
       { type: 7, value: 'x' },
       { type: 1, field: 'project', value: 'p' },
     ],
   });
   assert.deepEqual(fromFile(file), [{ type: 1, field: 'project', value: 'p' }]);
+});
+
+test('MAS-243: the other issue fields come in too, each checked', () => {
+  const file = JSON.stringify({
+    kind: 'pinpoint-configuration',
+    version: 1,
+    settings: [
+      { type: 1, field: 'assignee', value: 'u1' },
+      { type: 1, field: 'estimate', value: 3 },
+      { type: 1, field: 'estimate', value: -1 },
+      { type: 1, field: 'dueDate', value: '2027-01-15' },
+      { type: 1, field: 'dueDate', value: 'soon' },
+      { type: 1, field: 'milestone', value: 'm1' },
+    ],
+  });
+  assert.deepEqual(fromFile(file), [
+    { type: 1, field: 'assignee', value: 'u1' },
+    { type: 1, field: 'estimate', value: 3 },
+    { type: 1, field: 'dueDate', value: '2027-01-15' },
+    { type: 1, field: 'milestone', value: 'm1' },
+  ]);
 });

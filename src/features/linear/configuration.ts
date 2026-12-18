@@ -3,7 +3,7 @@ import { SETTING, type ConfigurationSetting } from '../../lib/db.ts';
 
 /**
  * A configuration's settings, read as the Linear destination: team, project, priority,
- * labels and the title template. */
+ * labels, the other issue fields (MAS-243) and the title template. */
 export function readConfiguration(rows: ConfigurationSetting[] = []) {
   const values = rows.filter((r) => r.type === SETTING.issue_value);
   const one = (f: string) => values.find((r) => r.field === f)?.value;
@@ -12,6 +12,12 @@ export function readConfiguration(rows: ConfigurationSetting[] = []) {
     projectId: one('project') as string | undefined,
     priority: one('priority') as number | undefined,
     labelIds: values.filter((r) => r.field === 'label').map((r) => r.value as string),
+    assigneeId: one('assignee') as string | undefined,
+    stateId: one('state') as string | undefined,
+    cycleId: one('cycle') as string | undefined,
+    estimate: one('estimate') as number | undefined,
+    dueDate: one('dueDate') as string | undefined,
+    milestoneId: one('milestone') as string | undefined,
     titleTemplate: rows.find((r) => r.type === SETTING.title_template)?.value as string | undefined,
   };
 }

@@ -158,6 +158,12 @@ settings:
   aProject: a project
   aPriority: a priority
   aLabel: a label
+  anAssignee: an assignee
+  aState: a status
+  aCycle: a cycle
+  anEstimate: an estimate
+  aDueDate: a due date
+  aMilestone: a milestone
   replaceTitle: Replace your settings with this file?
   leftOut: 'Not on your board, so left out: $1. Pick a replacement below once it is imported.'
   saveFailed: 'Could not save: $1'
@@ -165,6 +171,14 @@ settings:
   project: Project
   priority: Priority
   label: Label
+  assignee: Assignee
+  state: Status
+  cycle: Cycle
+  estimate: Estimate
+  dueDate: Due date
+  milestone: Milestone
+  cycleNumber: Cycle $1
+  unknownValue: No longer on the board
   change: Change $1
   editValue: Edit value
   field: Field

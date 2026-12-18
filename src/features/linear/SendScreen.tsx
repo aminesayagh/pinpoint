@@ -135,6 +135,12 @@ export function SendScreen({
         projectId: config?.projectId,
         priority: config?.priority,
         labelIds: config?.labelIds,
+        assigneeId: config?.assigneeId,
+        stateId: config?.stateId,
+        cycleId: config?.cycleId,
+        estimate: config?.estimate,
+        dueDate: config?.dueDate,
+        milestoneId: config?.milestoneId,
         titleTemplate: config?.titleTemplate,
         // Without them, "@username" stays plain text: not worth stopping the send for.
         members: await getMembers(token, teamId).catch(() => []),

@@ -57,7 +57,12 @@ test('the export: one row per comment in order, answers under the text, media na
   const zip = await exportComments(
     { metadata: { browser: 'Chrome 140', operating_system: 'Windows' } },
     comments,
-    { team: 'Web', priority: 'High', labels: ['Bug', 'UI'] },
+    [
+      { column: 'Team', value: 'Web' },
+      { column: 'Priority', value: 'High' },
+      { column: 'Labels', value: 'Bug, UI' },
+      { column: 'Level', value: 'Senior' }, // a label group of the board, as its own column
+    ],
     async (id) => media[id] ?? [],
   );
   const files = unzipSync(zip);
@@ -73,12 +78,14 @@ test('the export: one row per comment in order, answers under the text, media na
   // UTF-8's byte order mark first, for Excel (the decoder drops it from the text).
   assert.deepEqual([...files['comments.csv']!.slice(0, 3)], [0xef, 0xbb, 0xbf]);
   assert.match(lines[0]!, /^"#","Title","Text"/);
+  // MAS-243: the destination's columns are the fields set on the session, read from the board.
+  assert.match(lines[0]!, /"Written at","Team","Priority","Labels","Level","Media"$/);
   assert.match(lines[1]!, /^"1","Cart · Logo blurry","Logo blurry"/, 'numbered order');
   assert.ok(csv.includes('"Price is wrong\nshows 0\n\nAnswer: Also on mobile"'));
   assert.ok(csv.includes('"Mobile","390 × 844","Chrome 140","Windows","#buy"'));
   assert.ok(
     csv.includes(
-      '"Web","","High","Bug, UI","media/2-screenshot.png\nmedia/2-image1.jpg\nmedia/2-answer1-image1.png"',
+      '"Web","High","Bug, UI","Senior","media/2-screenshot.png\nmedia/2-image1.jpg\nmedia/2-answer1-image1.png"',
     ),
   );
 });

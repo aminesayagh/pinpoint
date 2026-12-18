@@ -94,25 +94,75 @@ export async function getTeams(token: string) {
 
 type Page<T> = { nodes: T[]; pageInfo?: { hasNextPage: boolean } };
 
+/** A team's estimate scale, as Linear shows it (MAS-243): points, or t-shirt sizes for points. */
+export function estimateScale(type: string, allowZero: boolean, extended: boolean): Named[] {
+  const points: Record<string, number[]> = {
+    exponential: [1, 2, 4, 8, 16, ...(extended ? [32, 64] : [])],
+    fibonacci: [1, 2, 3, 5, 8, ...(extended ? [13, 21] : [])],
+    linear: [1, 2, 3, 4, 5, ...(extended ? [6, 7] : [])],
+    tShirt: [1, 2, 3, 5, 8, ...(extended ? [13, 21] : [])],
+  };
+  const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
+  const scale = points[type];
+  if (!scale) return []; // notUsed: the team doesn't estimate
+  return [...(allowZero ? [0] : []), ...scale].map((n) => ({
+    id: String(n),
+    name: type === 'tShirt' && n ? (sizes[scale.indexOf(n)] ?? String(n)) : String(n),
+  }));
+}
+
+type TeamMember = Named & { active: boolean };
+type State = Named & { position: number };
+type Cycle = { id: string; number: number; name: string | null };
+
+/** A label group of the board, such as "Level": Pinpoint shows it as a field of its own. */
+export type LabelGroup = Named & { single: boolean };
+type Label = Named & { parent: (Named & { groupType: string | null }) | null };
+
 /**
- * Projects of a team, and the labels usable in it: workspace and team labels, without label groups.
- * `complete`: Linear gave them all. Otherwise one missing here may still exist (past the first
- * page), so it must not be taken for gone.
+ * What a new issue of the team can be given: its projects (with their milestones), the labels usable
+ * in it (workspace and team labels, each with its group if it has one), and, since MAS-243, its active members,
+ * statuses, current and coming cycles, and estimate scale. `complete`: Linear gave all the projects
+ * and labels. Otherwise one missing here may still exist (past the first page), so it must not be
+ * taken for gone.
  */
 export async function getTeamOptions(token: string, teamId: string) {
   const d = await gql<{
-    team: { projects: Page<Named> };
-    issueLabels: Page<Named>;
+    team: {
+      projects: Page<Named & { projectMilestones: Page<Named> }>;
+      members: Page<TeamMember>;
+      states: Page<State>;
+      cycles: Page<Cycle>;
+      issueEstimationType: string;
+      issueEstimationAllowZero: boolean;
+      issueEstimationExtended: boolean;
+    };
+    issueLabels: Page<Label>;
   }>(
     token,
     `query($teamId: String!, $teamIdFilter: ID!) {
-      team(id: $teamId) { projects(first: 100) { nodes { id name } pageInfo { hasNextPage } } }
+      team(id: $teamId) {
+        projects(first: 100) {
+          # ponytail: 25 milestones a project keeps the query light; past that, the list is partial.
+          nodes { id name projectMilestones(first: 25) { nodes { id name } pageInfo { hasNextPage } } }
+          pageInfo { hasNextPage }
+        }
+        members(first: 250) { nodes { id name active } pageInfo { hasNextPage } }
+        states(first: 50) { nodes { id name position } pageInfo { hasNextPage } }
+        cycles(first: 20, filter: { isPast: { eq: false } }) {
+          nodes { id number name }
+          pageInfo { hasNextPage }
+        }
+        issueEstimationType
+        issueEstimationAllowZero
+        issueEstimationExtended
+      }
       issueLabels(
         first: 250
         # Group labels (like "Focus") only hold other labels; Linear refuses them on an issue.
         filter: { isGroup: { eq: false }, or: [{ team: { null: true } }, { team: { id: { eq: $teamIdFilter } } }] }
       ) {
-        nodes { id name }
+        nodes { id name parent { id name groupType } }
         pageInfo { hasNextPage }
       }
     }`,
@@ -120,12 +170,60 @@ export async function getTeamOptions(token: string, teamId: string) {
     { teamId, teamIdFilter: teamId },
   );
   const byName = (a: Named, b: Named) => a.name.localeCompare(b.name);
-  const { projects } = d.team;
+  const { projects, members, states, cycles } = d.team;
   const labels = d.issueLabels;
   return {
-    projects: projects.nodes.sort(byName),
-    labels: labels.nodes.sort(byName),
-    complete: !projects.pageInfo?.hasNextPage && !labels.pageInfo?.hasNextPage,
+    projects: projects.nodes.map(({ id, name }) => ({ id, name })).sort(byName),
+    // Each label with its group: "Senior" belongs to "Level".
+    labels: labels.nodes.map((l) => ({ id: l.id, name: l.name, group: l.parent?.id })).sort(byName),
+    // A group without a type picks one label, as on the board.
+    groups: [
+      ...new Map(
+        labels.nodes.flatMap((l) =>
+          l.parent
+            ? [
+                [
+                  l.parent.id,
+                  {
+                    id: l.parent.id,
+                    name: l.parent.name,
+                    single: l.parent.groupType !== 'multiSelect',
+                  },
+                ],
+              ]
+            : [],
+        ),
+      ).values(),
+    ].sort(byName) as LabelGroup[],
+    members: members.nodes
+      .filter((m) => m.active)
+      .map(({ id, name }) => ({ id, name }))
+      .sort(byName),
+    // In the board's order: Backlog, Todo, In Progress…
+    states: states.nodes
+      .sort((a, b) => a.position - b.position)
+      .map(({ id, name }) => ({ id, name })),
+    cycles: cycles.nodes
+      .sort((a, b) => a.number - b.number)
+      .map((c) => ({ id: c.id, name: c.name || i18n.t('settings.cycleNumber', [c.number]) })),
+    estimates: estimateScale(
+      d.team.issueEstimationType,
+      d.team.issueEstimationAllowZero,
+      d.team.issueEstimationExtended,
+    ),
+    // A milestone belongs to a project: offered once the issue has that project.
+    milestones: Object.fromEntries(
+      projects.nodes.map((p) => [p.id, p.projectMilestones.nodes.sort(byName)]),
+    ) as Record<string, Named[]>,
+    // Every list whole: a value missing from a cut list may still be on the board.
+    complete: [
+      projects,
+      labels,
+      members,
+      states,
+      cycles,
+      ...projects.nodes.map((p) => p.projectMilestones),
+    ].every((list) => !list.pageInfo?.hasNextPage),
   };
 }
 
@@ -163,13 +261,29 @@ export interface BoardIssue {
 export function issueFilter(
   teamId: string | undefined,
   rows: { field?: string; value: string | number }[],
+  groupOf: (labelId: string) => string | undefined = () => undefined,
 ) {
   const values = (f: string) => rows.filter((r) => r.field === f).map((r) => r.value);
   const filter: Record<string, unknown> = {};
   if (teamId) filter.team = { id: { eq: teamId } };
   if (values('project').length) filter.project = { id: { in: values('project') } };
   if (values('priority').length) filter.priority = { in: values('priority') };
-  if (values('label').length) filter.labels = { some: { id: { in: values('label') } } };
+  // Labels of one group: any of them. Of several groups ("Level" and "Type"): one of each.
+  const byGroup = Map.groupBy(values('label'), (id) => groupOf(String(id)) ?? '');
+  const some = [...byGroup.values()].map((ids) => ({ labels: { some: { id: { in: ids } } } }));
+  if (some.length === 1) Object.assign(filter, some[0]);
+  else if (some.length) filter.and = some;
+  // MAS-243: every other field of the board filters too.
+  const byId: [field: string, key: string][] = [
+    ['assignee', 'assignee'],
+    ['state', 'state'],
+    ['cycle', 'cycle'],
+    ['milestone', 'projectMilestone'],
+  ];
+  for (const [field, key] of byId)
+    if (values(field).length) filter[key] = { id: { in: values(field) } };
+  if (values('estimate').length) filter.estimate = { in: values('estimate') };
+  if (values('dueDate').length) filter.dueDate = { eq: values('dueDate')[0] };
   return filter;
 }
 

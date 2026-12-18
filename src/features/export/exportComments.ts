@@ -12,13 +12,11 @@ import {
 import { titleOf } from '../feedback/issue.ts';
 import { layoutOf } from '../feedback/organize.ts';
 
-/** The session's destination, by name. Unknown (not connected to the board): left empty. */
-export interface DestinationNames {
-  team?: string;
-  project?: string;
-  priority?: string;
-  labels: string[];
-}
+/**
+ * The session's destination: one column per field set on it, named as on the board ("Level" for a
+ * label group). A value unknown (not connected to the board): left empty.
+ */
+export type DestinationNames = { column: string; value: string }[];
 
 const COLUMNS = [
   '#',
@@ -32,11 +30,6 @@ const COLUMNS = [
   'Operating system',
   'Element',
   'Written at',
-  'Team',
-  'Project',
-  'Priority',
-  'Labels',
-  'Media',
 ];
 
 /**
@@ -71,7 +64,7 @@ export async function exportComments(
   titleTemplate?: string,
 ) {
   const files: Zippable = {};
-  const rows = [COLUMNS];
+  const rows = [[...COLUMNS, ...names.map((n) => n.column), 'Media']];
   for (const c of [...comments].sort((a, b) => a.sequence_number - b.sequence_number)) {
     const named: string[] = [];
     const add = async (of: Comment, prefix: string) => {
@@ -100,10 +93,7 @@ export async function exportComments(
       session.metadata.operating_system ?? '',
       c.element?.selector ?? '',
       c.created_at,
-      names.team ?? '',
-      names.project ?? '',
-      names.priority ?? '',
-      names.labels.join(', '),
+      ...names.map((n) => n.value),
       named.join('\n'),
     ]);
   }

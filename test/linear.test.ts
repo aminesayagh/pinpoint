@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { gql, issueFilter, LinearError } from '../src/features/linear/api.ts';
+import { estimateScale, gql, issueFilter, LinearError } from '../src/features/linear/api.ts';
 import { blockedByChrome, sitePattern } from '../src/lib/sites.ts';
 
 const answer = (status: number, body: unknown) =>
@@ -76,6 +76,61 @@ test('the issues list filter: the team, then each filtered field', () => {
       project: { id: { in: ['p1'] } },
       priority: { in: [2] },
       labels: { some: { id: { in: ['l1', 'l2'] } } },
+    },
+  );
+});
+
+test("MAS-243: a team's estimate scale, as Linear shows it", () => {
+  const ids = (type: string, zero = false, extended = false) =>
+    estimateScale(type, zero, extended).map((e) => e.id);
+  assert.deepEqual(ids('fibonacci'), ['1', '2', '3', '5', '8']);
+  assert.deepEqual(ids('exponential', true, true), ['0', '1', '2', '4', '8', '16', '32', '64']);
+  assert.deepEqual(ids('notUsed'), []);
+  assert.deepEqual(
+    estimateScale('tShirt', true, true).map((e) => e.name),
+    ['0', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'],
+  );
+});
+
+test('MAS-243: the issues list filters on every field of the board', () => {
+  assert.deepEqual(
+    issueFilter('t1', [
+      { field: 'assignee', value: 'u1' },
+      { field: 'state', value: 's1' },
+      { field: 'cycle', value: 'c1' },
+      { field: 'estimate', value: 3 },
+      { field: 'dueDate', value: '2027-01-15' },
+      { field: 'milestone', value: 'm1' },
+    ]),
+    {
+      team: { id: { eq: 't1' } },
+      assignee: { id: { in: ['u1'] } },
+      state: { id: { in: ['s1'] } },
+      cycle: { id: { in: ['c1'] } },
+      projectMilestone: { id: { in: ['m1'] } },
+      estimate: { in: [3] },
+      dueDate: { eq: '2027-01-15' },
+    },
+  );
+});
+
+test('label groups: one of each group must match, any label within a group', () => {
+  const group: Record<string, string> = { senior: 'level', junior: 'level', bug: 'type' };
+  assert.deepEqual(
+    issueFilter(
+      undefined,
+      [
+        { field: 'label', value: 'senior' },
+        { field: 'label', value: 'junior' },
+        { field: 'label', value: 'bug' },
+      ],
+      (id) => group[id],
+    ),
+    {
+      and: [
+        { labels: { some: { id: { in: ['senior', 'junior'] } } } },
+        { labels: { some: { id: { in: ['bug'] } } } },
+      ],
     },
   );
 });
