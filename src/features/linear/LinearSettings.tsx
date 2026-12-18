@@ -14,7 +14,7 @@ import {
   type SettingType,
 } from '@/lib/db';
 import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
-import { LinearError, PRIORITIES, type Named, type Team } from './api';
+import { LinearError, PRIORITIES, type LabelGroup, type Named, type Team } from './api';
 import { connectLinear, disconnectLinear, linearToken } from './oauth';
 import { ensureUser, forgetAll, getTeamOptions, getTeams } from './linearCache';
 import { AllowedSites } from '@/features/sessions/SiteAccess';
@@ -285,7 +285,7 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
         keep = settings.filter((s) => {
           // Only a priority and a due date mean the same on any team.
           if (!s.field || ['team', 'priority', 'dueDate'].includes(s.field)) return true;
-          rejected.push(REJECTED_NAMES[s.field as Field]);
+          rejected.push(REJECTED_NAMES[s.field as BaseField]);
           return false;
         });
       } else {
@@ -296,7 +296,7 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
           const project = settings.find((x) => x.field === 'project')?.value as string | undefined;
           const v = { field: s.field!, value: String(s.value) };
           if (!o.complete || isKnown(v, o, project)) return true;
-          rejected.push(REJECTED_NAMES[s.field as Field]);
+          rejected.push(REJECTED_NAMES[s.field as BaseField]);
           return false;
         });
       }
@@ -359,7 +359,7 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
 }
 
 // MAS-243: every field Linear offers on a new issue. What the reviewer may set is Linear's call.
-type Field =
+type BaseField =
   | 'project'
   | 'priority'
   | 'label'
@@ -369,7 +369,12 @@ type Field =
   | 'estimate'
   | 'dueDate'
   | 'milestone';
-const FIELD_NAMES: Record<Field, string> = {
+/**
+ * Besides, each label group of the board ("Level") is a field of its own, read from the board: a
+ * new group shows up with no change here. Its labels are still stored as labels.
+ */
+type Field = BaseField | `group:${string}`;
+const FIELD_NAMES: Record<BaseField, string> = {
   project: i18n.t('settings.project'),
   priority: i18n.t('settings.priority'),
   label: i18n.t('settings.label'),
@@ -381,7 +386,7 @@ const FIELD_NAMES: Record<Field, string> = {
   milestone: i18n.t('settings.milestone'),
 };
 /** How a value left out of an imported file is named: "Not on your board, so left out: a label". */
-const REJECTED_NAMES: Record<Field, string> = {
+const REJECTED_NAMES: Record<BaseField, string> = {
   project: i18n.t('settings.aProject'),
   priority: i18n.t('settings.aPriority'),
   label: i18n.t('settings.aLabel'),
@@ -399,7 +404,8 @@ export interface Value {
 }
 export type Options = {
   projects: Named[];
-  labels: Named[];
+  labels: (Named & { group?: string })[];
+  groups: LabelGroup[];
   members: Named[];
   states: Named[];
   cycles: Named[];
@@ -417,7 +423,8 @@ const dayName = (day: string) =>
 function valuesOf(field: string, o: Options, project?: string): Named[] {
   if (field === 'project') return o.projects;
   if (field === 'priority') return PRIORITY_VALUES;
-  if (field === 'label') return o.labels;
+  if (field === 'label') return o.labels.filter((l) => !l.group);
+  if (field.startsWith('group:')) return o.labels.filter((l) => `group:${l.group}` === field);
   if (field === 'assignee') return o.members;
   if (field === 'state') return o.states;
   if (field === 'cycle') return o.cycles;
@@ -427,8 +434,20 @@ function valuesOf(field: string, o: Options, project?: string): Named[] {
 }
 function isKnown(v: Value, o: Options, project?: string) {
   if (v.field === 'dueDate') return /^\d{4}-\d{2}-\d{2}$/.test(v.value);
+  if (v.field === 'label') return o.labels.some((l) => l.id === v.value); // in a group or not
   return valuesOf(v.field, o, project).some((x) => x.id === v.value);
 }
+
+const groupOf = (f: string, o: Options) => o.groups.find((g) => `group:${g.id}` === f);
+const fieldName = (f: Field, o: Options) =>
+  f.startsWith('group:') ? (groupOf(f, o)?.name ?? '') : FIELD_NAMES[f as BaseField];
+/** A label shows under its group's field; anything else as it is stored. */
+const shownField = (v: Value, o: Options): Value => {
+  const group = v.field === 'label' && o.labels.find((l) => l.id === v.value)?.group;
+  return group ? { ...v, field: `group:${group}` } : v;
+};
+const storedField = (v: Value): Value =>
+  v.field.startsWith('group:') ? { ...v, field: 'label' } : v;
 
 // The UI works on string values; priority and estimate are stored as numbers.
 const NUMBERS = new Set(['priority', 'estimate']);
@@ -450,12 +469,10 @@ export function FieldValues({
   heading,
   empty,
   add,
-  values,
-  onChange,
+  values: stored,
+  onChange: save_,
   options,
-  fields = Object.keys(FIELD_NAMES) as Field[],
 }: {
-  fields?: Field[];
   heading?: string;
   empty?: string;
   add: string;
@@ -465,6 +482,16 @@ export function FieldValues({
 }) {
   const [form, setForm] = useState<{ field?: Field; value?: string; editing?: Value }>();
   const [error, setError] = useState<string>();
+  // Worked on with each label under its group's field, saved back as labels.
+  const values = stored.map((v) => shownField(v, options));
+  const onChange = (update: (prev: Value[]) => Value[]) =>
+    save_((prev) => update(prev.map((v) => shownField(v, options))).map(storedField));
+  const fields: Field[] = [
+    ...(Object.keys(FIELD_NAMES) as BaseField[]),
+    ...options.groups.map((g) => `group:${g.id}` as const),
+  ];
+  // Labels take several values, and so does a group the board lets pick several.
+  const many = (f: Field) => f === 'label' || groupOf(f, options)?.single === false;
   const project = values.find((v) => v.field === 'project')?.value;
   const rows = values
     .map((v) => ({
@@ -477,11 +504,11 @@ export function FieldValues({
     .filter((r) => r.item);
   const has = (f: string, id?: string) =>
     values.some((v) => v.field === f && (id === undefined || v.value === id));
-  // Every field but labels takes a single value: offered only while unset.
+  // A single value is offered only while unset.
   const choices = (field: Field, keep?: string) =>
     valuesOf(field, options, project).filter((x) => x.id === keep || !has(field, x.id));
   const addable = fields.filter(
-    (f) => !(f !== 'label' && has(f)) && (f === 'dueDate' || choices(f).length),
+    (f) => !(!many(f) && has(f)) && (f === 'dueDate' || choices(f).length),
   );
   // A milestone belongs to its project: it goes when the project changes or goes.
   const withoutMilestone = (list: Value[], changed: Value) =>
@@ -512,7 +539,7 @@ export function FieldValues({
         {rows.map((r) => (
           <li key={r.field + r.value} className="flex items-center justify-between text-sm">
             <span>
-              {FIELD_NAMES[r.field as Field]} · {r.item!.name}
+              {fieldName(r.field as Field, options)} · {r.item!.name}
             </span>
             <Dropdown>
               <IconButton label={i18n.t('settings.change', [r.item!.name])}>
@@ -557,12 +584,12 @@ export function FieldValues({
         {(form) => (
           <Card className="gap-2 rounded-lg p-2">
             {form.editing ? (
-              <p className="text-sm">{FIELD_NAMES[form.editing.field as Field]}</p>
+              <p className="text-sm">{fieldName(form.editing.field as Field, options)}</p>
             ) : (
               <SearchSelect
                 label={i18n.t('settings.field')}
                 placeholder={i18n.t('settings.pickField')}
-                items={addable.map((f) => ({ id: f, name: FIELD_NAMES[f] }))}
+                items={addable.map((f) => ({ id: f, name: fieldName(f, options) }))}
                 selected={form.field}
                 onChange={(id) => setForm({ field: id as Field })}
               />

@@ -113,3 +113,24 @@ test('MAS-243: the issues list filters on every field of the board', () => {
     },
   );
 });
+
+test('label groups: one of each group must match, any label within a group', () => {
+  const group: Record<string, string> = { senior: 'level', junior: 'level', bug: 'type' };
+  assert.deepEqual(
+    issueFilter(
+      undefined,
+      [
+        { field: 'label', value: 'senior' },
+        { field: 'label', value: 'junior' },
+        { field: 'label', value: 'bug' },
+      ],
+      (id) => group[id],
+    ),
+    {
+      and: [
+        { labels: { some: { id: { in: ['senior', 'junior'] } } } },
+        { labels: { some: { id: { in: ['bug'] } } } },
+      ],
+    },
+  );
+});

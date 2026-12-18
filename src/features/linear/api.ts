@@ -115,9 +115,13 @@ type TeamMember = Named & { active: boolean };
 type State = Named & { position: number };
 type Cycle = { id: string; number: number; name: string | null };
 
+/** A label group of the board, such as "Level": Pinpoint shows it as a field of its own. */
+export type LabelGroup = Named & { single: boolean };
+type Label = Named & { parent: (Named & { groupType: string | null }) | null };
+
 /**
  * What a new issue of the team can be given: its projects (with their milestones), the labels usable
- * in it (workspace and team labels, without label groups), and, since MAS-243, its active members,
+ * in it (workspace and team labels, each with its group if it has one), and, since MAS-243, its active members,
  * statuses, current and coming cycles, and estimate scale. `complete`: Linear gave all the projects
  * and labels. Otherwise one missing here may still exist (past the first page), so it must not be
  * taken for gone.
@@ -133,7 +137,7 @@ export async function getTeamOptions(token: string, teamId: string) {
       issueEstimationAllowZero: boolean;
       issueEstimationExtended: boolean;
     };
-    issueLabels: Page<Named>;
+    issueLabels: Page<Label>;
   }>(
     token,
     `query($teamId: String!, $teamIdFilter: ID!) {
@@ -154,7 +158,7 @@ export async function getTeamOptions(token: string, teamId: string) {
         # Group labels (like "Focus") only hold other labels; Linear refuses them on an issue.
         filter: { isGroup: { eq: false }, or: [{ team: { null: true } }, { team: { id: { eq: $teamIdFilter } } }] }
       ) {
-        nodes { id name }
+        nodes { id name parent { id name groupType } }
         pageInfo { hasNextPage }
       }
     }`,
@@ -166,7 +170,27 @@ export async function getTeamOptions(token: string, teamId: string) {
   const labels = d.issueLabels;
   return {
     projects: projects.nodes.map(({ id, name }) => ({ id, name })).sort(byName),
-    labels: labels.nodes.sort(byName),
+    // Each label with its group: "Senior" belongs to "Level".
+    labels: labels.nodes.map((l) => ({ id: l.id, name: l.name, group: l.parent?.id })).sort(byName),
+    // A group without a type picks one label, as on the board.
+    groups: [
+      ...new Map(
+        labels.nodes.flatMap((l) =>
+          l.parent
+            ? [
+                [
+                  l.parent.id,
+                  {
+                    id: l.parent.id,
+                    name: l.parent.name,
+                    single: l.parent.groupType !== 'multiSelect',
+                  },
+                ],
+              ]
+            : [],
+        ),
+      ).values(),
+    ].sort(byName) as LabelGroup[],
     members: members.nodes
       .filter((m) => m.active)
       .map(({ id, name }) => ({ id, name }))
@@ -225,13 +249,18 @@ export interface BoardIssue {
 export function issueFilter(
   teamId: string | undefined,
   rows: { field?: string; value: string | number }[],
+  groupOf: (labelId: string) => string | undefined = () => undefined,
 ) {
   const values = (f: string) => rows.filter((r) => r.field === f).map((r) => r.value);
   const filter: Record<string, unknown> = {};
   if (teamId) filter.team = { id: { eq: teamId } };
   if (values('project').length) filter.project = { id: { in: values('project') } };
   if (values('priority').length) filter.priority = { in: values('priority') };
-  if (values('label').length) filter.labels = { some: { id: { in: values('label') } } };
+  // Labels of one group: any of them. Of several groups ("Level" and "Type"): one of each.
+  const byGroup = Map.groupBy(values('label'), (id) => groupOf(String(id)) ?? '');
+  const some = [...byGroup.values()].map((ids) => ({ labels: { some: { id: { in: ids } } } }));
+  if (some.length === 1) Object.assign(filter, some[0]);
+  else if (some.length) filter.and = some;
   // MAS-243: every other field of the board filters too.
   const byId: [field: string, key: string][] = [
     ['assignee', 'assignee'],

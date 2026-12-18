@@ -13,8 +13,9 @@ const { kept, forget } = createKept(
 );
 
 export const getTeams = (token: string) => kept('teams', () => api.getTeams(token));
+// "fields:", not "options:": lists kept before MAS-243 lack the new fields and label groups.
 export const getTeamOptions = (token: string, teamId: string) =>
-  kept(`options:${teamId}`, () => api.getTeamOptions(token, teamId));
+  kept(`fields:${teamId}`, () => api.getTeamOptions(token, teamId));
 export const getMembers = (token: string, teamId: string) =>
   kept(`members:${teamId}`, () => api.getMembers(token, teamId));
 /**

@@ -139,12 +139,15 @@ function useBoardIssues(
   useEffect(() => {
     if (!connected || !config) return;
     let live = true;
-    const filter = issueFilter(
-      config.teamId,
-      config.rows.filter((r) => r.type === SETTING.issue_filter),
-    );
+    const rows = config.rows.filter((r) => r.type === SETTING.issue_filter);
+    const { teamId } = config;
     linearToken()
-      .then((t) => getIssues(t, filter))
+      .then(async (t) => {
+        // The label groups, so that "Level: Senior" and "Type: Bug" both have to match.
+        const o = teamId ? await getTeamOptions(t, teamId).catch(() => undefined) : undefined;
+        const groupOf = (id: string) => o?.labels.find((l) => l.id === id)?.group;
+        return getIssues(t, issueFilter(teamId, rows, groupOf));
+      })
       .then(
         (list) => live && setListed({ key: filterKey, issues: list }),
         (e: Error) => live && onError(i18n.t('destination.issuesFailed', [e.message])),
