@@ -7,19 +7,13 @@
 export {
   Button,
   ButtonGroup,
-  Card,
   Checkbox,
   ComboBox,
-  Description,
   Dropdown,
-  Header,
   Input,
-  Label,
   ListBox,
   Popover,
   SearchField,
-  Separator,
-  Spinner,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -28,6 +22,7 @@ export {
 
 // Ours, on React Aria.
 export { Focusable } from 'react-aria-components';
+export { Card, Description, Header, Label, Separator, Spinner } from './simple';
 export { Tooltip } from './tooltip';
 
 // Class recipes and merging: tailwind-variants, the library HeroUI itself re-exports.
