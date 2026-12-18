@@ -1,7 +1,7 @@
 // MAS-301: the checked comments as a file, a second way out of a session besides Linear: a zip
 // holding a CSV (one row per comment, its answers under its text) and the comments' media.
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
-import { strToU8, zipSync, type Zippable } from 'fflate';
+import type { Zippable } from 'fflate';
 import {
   MEDIA_TYPE,
   type Comment,
@@ -107,6 +107,8 @@ export async function exportComments(
       named.join('\n'),
     ]);
   }
+  // The zip library loads with the first export (MAS-223), not with the side panel.
+  const { strToU8, zipSync } = await import('fflate');
   files['comments.csv'] = strToU8(toCsv(rows));
   return zipSync(files);
 }

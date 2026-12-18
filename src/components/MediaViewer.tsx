@@ -1,49 +1,20 @@
-// The full-screen viewer for a comment's media (yet-another-react-lightbox): images one after the
-// other ("2 / 4", arrows, swipe), and a recorded box's video. One viewer for the comment field,
-// the comment card and the side panel's thumbnails.
-import { i18n } from '#i18n';
-import Lightbox, { type Slide } from 'yet-another-react-lightbox';
-import Counter from 'yet-another-react-lightbox/plugins/counter';
-import Video from 'yet-another-react-lightbox/plugins/video';
-import 'yet-another-react-lightbox/styles.css';
-import 'yet-another-react-lightbox/plugins/counter.css';
+// The full-screen viewer for a comment's media (MediaLightbox.tsx), loaded the first time it opens
+// (MAS-223): the toolkit, the card and the comment box don't load it until an image is clicked.
+// Kept once loaded, so it closes with its own animation.
+import { lazy, Suspense, useState, type ComponentProps } from 'react';
+import type { Slide } from 'yet-another-react-lightbox';
 
 export type { Slide };
 
+const Lightbox = lazy(() => import('./MediaLightbox'));
+
 /** Open on slide `index`; closed while it is undefined. */
-export function MediaViewer({
-  slides,
-  index,
-  onClose,
-}: {
-  slides: Slide[];
-  index?: number;
-  onClose: () => void;
-}) {
-  const many = slides.length > 1;
-  return (
-    // Esc closes the viewer only, not the card or the comment box around it: the viewer lives in
-    // a portal, but its events still come up through here.
-    <div onKeyDown={(e) => e.key === 'Escape' && e.stopPropagation()}>
-      <Lightbox
-        open={index !== undefined}
-        index={index ?? 0}
-        close={onClose}
-        slides={slides}
-        plugins={many ? [Counter, Video] : [Video]}
-        carousel={{ finite: true }}
-        controller={{ closeOnBackdropClick: true }}
-        // One image: no arrows to nothing.
-        render={many ? undefined : { buttonPrev: () => null, buttonNext: () => null }}
-        labels={{
-          Previous: i18n.t('media.previous'),
-          Next: i18n.t('media.next'),
-          Close: i18n.t('card.close'),
-        }}
-        // On the page's root, not its body: in the card and comment box frames, the body is
-        // shifted to keep the card in place behind the viewer, and would hold the viewer to it.
-        portal={{ root: document.documentElement }}
-      />
-    </div>
-  );
+export function MediaViewer(props: ComponentProps<typeof Lightbox>) {
+  const [used, setUsed] = useState(false);
+  if (props.index !== undefined && !used) setUsed(true);
+  return used ? (
+    <Suspense fallback={null}>
+      <Lightbox {...props} />
+    </Suspense>
+  ) : null;
 }
