@@ -120,20 +120,8 @@ export function Popup() {
   // One action per state: Start when no session is in progress, Pause when one is.
   let body;
   if (!state) body = null;
-  else if (blocked)
-    // UC-03: nothing can be reviewed here; the sessions can still be listed.
-    body = (
-      <>
-        <p className="text-sm font-medium">
-          {blockedByChrome(tab?.url) ? i18n.t('popup.chromePage') : i18n.t('popup.websitesOnly')}
-        </p>
-        <p className="text-sm text-muted">{i18n.t('popup.openWebsite')}</p>
-        <div className="flex">
-          {action(i18n.t('popup.viewSessions'), i18n.t('popup.viewSessionsHint'), () => panel({}))}
-        </div>
-      </>
-    );
   else if (state.kind === 'active') {
+    // Pause works on any page, a blocked one too: the side panel opens on the session.
     const { session, total, firstPage } = state;
     // UC-149: the session in progress.
     body = (
@@ -147,7 +135,20 @@ export function Popup() {
         </div>
       </>
     );
-  } else
+  } else if (blocked)
+    // UC-03: nothing can be reviewed here; the sessions can still be listed.
+    body = (
+      <>
+        <p className="text-sm font-medium">
+          {blockedByChrome(tab?.url) ? i18n.t('popup.chromePage') : i18n.t('popup.websitesOnly')}
+        </p>
+        <p className="text-sm text-muted">{i18n.t('popup.openWebsite')}</p>
+        <div className="flex">
+          {action(i18n.t('popup.viewSessions'), i18n.t('popup.viewSessionsHint'), () => panel({}))}
+        </div>
+      </>
+    );
+  else
     body = (
       <>
         <p className="text-sm font-medium">{i18n.t('popup.reviewSite')}</p>
@@ -158,7 +159,13 @@ export function Popup() {
       </>
     );
 
-  const screen = !state ? 'loading' : blocked ? 'blocked' : state.kind;
+  const screen = !state
+    ? 'loading'
+    : state.kind === 'active'
+      ? 'active'
+      : blocked
+        ? 'blocked'
+        : state.kind;
 
   return (
     <main className="flex flex-col gap-3 p-3">

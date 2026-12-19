@@ -269,6 +269,32 @@ test('all sent once every comment is in Linear; an ended session can continue', 
   assert.ok((await db.getSession(s.id))?.ended_at);
 });
 
+test('UC-157: a paused session ends once all its comments are sent, not before', async () => {
+  const s = await db.createSession({});
+  await db.createSession({}); // pauses s
+  const a = await db.addComment({ ...page, ...text('One'), session_id: s.id });
+  const b = await db.addComment({ ...page, ...text('Two'), session_id: s.id });
+  const status = async () => (await db.getSession(s.id))?.status;
+  await db.claimComment(a.id, () => 'One');
+  await db.confirmIssue(a.id, 'WEB-1', 'u1');
+  await db.endIfAllSent(s.id);
+  assert.equal(await status(), db.SESSION_STATUS.paused, 'one is still a draft');
+  await db.claimComment(b.id, () => 'Two');
+  await db.confirmIssue(b.id, 'WEB-2', 'u2');
+  await db.endIfAllSent(s.id);
+  assert.equal(await status(), db.SESSION_STATUS.ended);
+  // A session in progress is never ended this way.
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress);
+  await db.endIfAllSent(s.id);
+  assert.equal(await status(), db.SESSION_STATUS.in_progress);
+  // Paused by another session while all is sent, with no screen showing it: it ends too.
+  await db.createSession({});
+  assert.equal(await status(), db.SESSION_STATUS.ended);
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress);
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.paused);
+  assert.equal(await status(), db.SESSION_STATUS.ended, 'paused with nothing left to send');
+});
+
 test('the connected person is kept once per board, and forgotten on disconnect', async () => {
   await db.saveBoard({ connected_at: '2026-01-01T00:00:00Z' });
   await db.saveUser({ id: 'u1', name: 'Amine', avatar_url: 'https://x/a.png' });

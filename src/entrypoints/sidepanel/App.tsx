@@ -67,15 +67,21 @@ export default function App() {
   useEffect(() => {
     let off: (() => void) | undefined;
     let live = true;
-    const take = async (item: ReturnType<typeof openSession>) => {
+    const take = async (item: ReturnType<typeof openSession>, windowId: number) => {
       const request = await takeRequest(item);
       if (!request) return;
       // Showing a session never changes its status: only Start, Pause and Play do. Pause is done
       // here, not in the popup, which closes as the panel opens.
       setError(undefined);
       if (request.pause && request.id) {
-        await setSessionStatus(request.id, SESSION_STATUS.paused, SESSION_STATUS.in_progress);
-        void holdRecording(request.id).catch(() => {});
+        // Checked again here: the popup may have read the comment marks too late.
+        const why = await busyReason(windowId);
+        if (why) return setError(why);
+        const id = request.id;
+        await setSessionStatus(id, SESSION_STATUS.paused, SESSION_STATUS.in_progress).then(
+          () => void holdRecording(id).catch(() => {}),
+          (e: Error) => setError(i18n.t('sessions.openFailed', [e.message])),
+        );
       }
       setView(
         request.settings
@@ -89,8 +95,8 @@ export default function App() {
       const id = w.id;
       if (!live || id === undefined) return;
       const item = openSession(id);
-      void take(item);
-      off = item.watch(() => void take(item));
+      void take(item, id);
+      off = item.watch(() => void take(item, id));
     });
     return () => {
       live = false;

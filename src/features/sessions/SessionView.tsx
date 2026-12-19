@@ -4,7 +4,14 @@ import { Show, Variant } from '@/components/Show';
 import { ago } from '@/lib/time';
 import { Button } from '@/components/ui';
 import { useEffect, useState } from 'react';
-import { SESSION_STATUS, getSession, listComments, listSessions, setSessionStatus } from '@/lib/db';
+import {
+  SESSION_STATUS,
+  endIfAllSent,
+  getSession,
+  listComments,
+  listSessions,
+  setSessionStatus,
+} from '@/lib/db';
 import { useLive } from '@/lib/useLive';
 import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
@@ -33,14 +40,15 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const [actions, setActions] = useState<HTMLElement | null>(null);
   // After the comments' filter, where + shows.
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
-  // Leaving the session in progress pauses it, which closes the comment box on the page, in any
-  // window, and loses what is written there. An ended or paused one stays as it is: nothing lost.
+  // Back changes no status, but leaving this screen drops the capture it holds: a comment box
+  // opened from here would lose what is written in it. So Back waits while a comment is open on a
+  // session in progress; a paused or ended one takes no comments, so nothing can be lost.
   const marks = useCaptureBusy();
   const here = marks.here;
   const busy = marks.anywhere && s?.status === SESSION_STATUS.in_progress;
   const back = () => (busy ? setError(here ? BUSY_MESSAGE : BUSY_ELSEWHERE) : onBack());
   // The comment or recording is finished: why Back waited no longer holds.
-  if (!busy && (error === BUSY_MESSAGE || error === BUSY_ELSEWHERE)) setError(undefined);
+  if (!marks.anywhere && (error === BUSY_MESSAGE || error === BUSY_ELSEWHERE)) setError(undefined);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.loading && !session.error && session.value === undefined;
@@ -54,6 +62,15 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   useEffect(() => {
     if (stopped) void holdRecording(id).catch(() => {});
   }, [stopped, id]);
+  // UC-157: a paused session with every comment on the board ends, however that came about: a
+  // sending, a later Check, or a session paused with nothing left to send.
+  const pausedAllSent =
+    s?.status === SESSION_STATUS.paused &&
+    !!items.value?.length &&
+    items.value.every((c) => c.status === 'sent');
+  useEffect(() => {
+    if (pausedAllSent) void endIfAllSent(id).catch(() => {});
+  }, [pausedAllSent, id]);
 
   if (!s)
     return (
@@ -118,7 +135,12 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                   <Button
                     size="sm"
                     variant="outline"
-                    onPress={() => change(SESSION_STATUS.in_progress)}
+                    onPress={() =>
+                      // It pauses the session in progress: not while a comment is open.
+                      marks.anywhere
+                        ? setError(here ? BUSY_MESSAGE : BUSY_ELSEWHERE)
+                        : change(SESSION_STATUS.in_progress)
+                    }
                   >
                     {i18n.t('sessions.continue')}
                   </Button>

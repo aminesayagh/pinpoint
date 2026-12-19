@@ -331,14 +331,25 @@ export async function createSession({
 /** Saves the session in progress and pauses any other: one review mode at a time. */
 async function activate(session: Session) {
   const tx = (await db()).transaction('sessions', 'readwrite');
+  const paused: string[] = [];
   for (const other of await tx.store.getAll()) {
     if (other.status === SESSION_STATUS.in_progress && other.id !== session.id) {
       await tx.store.put({ ...other, status: SESSION_STATUS.paused });
+      paused.push(other.id);
     }
   }
   await tx.store.put(session);
   await tx.done;
   changed();
+  await endPausedIfAllSent(paused);
+}
+
+/**
+ * UC-157 wherever a session is paused: one with every comment sent ends instead. A follow-up to a
+ * status already saved, so it never fails the step: a failed check leaves the session paused.
+ */
+async function endPausedIfAllSent(ids: string[]) {
+  for (const id of ids) await endIfAllSent(id).catch(() => {});
 }
 
 /**
@@ -350,10 +361,13 @@ export async function setSessionStatus(id: string, status: SessionStatus, from?:
   const tx = (await db()).transaction('sessions', 'readwrite');
   const session = await tx.store.get(id);
   if (!session || (from !== undefined && session.status !== from)) return tx.done;
+  const paused = status === SESSION_STATUS.paused ? [id] : [];
   if (status === SESSION_STATUS.in_progress)
     for (const other of await tx.store.getAll())
-      if (other.status === SESSION_STATUS.in_progress && other.id !== id)
+      if (other.status === SESSION_STATUS.in_progress && other.id !== id) {
         await tx.store.put({ ...other, status: SESSION_STATUS.paused });
+        paused.push(other.id);
+      }
   await tx.store.put({
     ...session,
     status,
@@ -361,12 +375,18 @@ export async function setSessionStatus(id: string, status: SessionStatus, from?:
   });
   await tx.done;
   changed();
+  await endPausedIfAllSent(paused);
 }
 
 /** Every comment of the session is in Linear (and there is at least one). */
 export async function allSent(id: string) {
   const comments = await listComments(id);
   return comments.length > 0 && comments.every((c) => c.status === 'sent');
+}
+
+/** A paused session ends once all its comments are sent: nothing is left to review (UC-157). */
+export async function endIfAllSent(id: string) {
+  if (await allSent(id)) await setSessionStatus(id, SESSION_STATUS.ended, SESSION_STATUS.paused);
 }
 
 /** The name is the parent issue's title: renaming changes it, or records the issue. */
