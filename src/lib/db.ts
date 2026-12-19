@@ -331,14 +331,25 @@ export async function createSession({
 /** Saves the session in progress and pauses any other: one review mode at a time. */
 async function activate(session: Session) {
   const tx = (await db()).transaction('sessions', 'readwrite');
+  const paused: string[] = [];
   for (const other of await tx.store.getAll()) {
     if (other.status === SESSION_STATUS.in_progress && other.id !== session.id) {
       await tx.store.put({ ...other, status: SESSION_STATUS.paused });
+      paused.push(other.id);
     }
   }
   await tx.store.put(session);
   await tx.done;
   changed();
+  await endPausedIfAllSent(paused);
+}
+
+/**
+ * UC-157 wherever a session is paused: one with every comment sent ends instead. A follow-up to a
+ * status already saved, so it never fails the step: a failed check leaves the session paused.
+ */
+async function endPausedIfAllSent(ids: string[]) {
+  for (const id of ids) await endIfAllSent(id).catch(() => {});
 }
 
 /**
@@ -350,10 +361,13 @@ export async function setSessionStatus(id: string, status: SessionStatus, from?:
   const tx = (await db()).transaction('sessions', 'readwrite');
   const session = await tx.store.get(id);
   if (!session || (from !== undefined && session.status !== from)) return tx.done;
+  const paused = status === SESSION_STATUS.paused ? [id] : [];
   if (status === SESSION_STATUS.in_progress)
     for (const other of await tx.store.getAll())
-      if (other.status === SESSION_STATUS.in_progress && other.id !== id)
+      if (other.status === SESSION_STATUS.in_progress && other.id !== id) {
         await tx.store.put({ ...other, status: SESSION_STATUS.paused });
+        paused.push(other.id);
+      }
   await tx.store.put({
     ...session,
     status,
@@ -361,6 +375,7 @@ export async function setSessionStatus(id: string, status: SessionStatus, from?:
   });
   await tx.done;
   changed();
+  await endPausedIfAllSent(paused);
 }
 
 /** Every comment of the session is in Linear (and there is at least one). */

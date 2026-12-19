@@ -287,6 +287,12 @@ test('UC-157: a paused session ends once all its comments are sent, not before',
   await db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress);
   await db.endIfAllSent(s.id);
   assert.equal(await status(), db.SESSION_STATUS.in_progress);
+  // Paused by another session while all is sent, with no screen showing it: it ends too.
+  await db.createSession({});
+  assert.equal(await status(), db.SESSION_STATUS.ended);
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.in_progress);
+  await db.setSessionStatus(s.id, db.SESSION_STATUS.paused);
+  assert.equal(await status(), db.SESSION_STATUS.ended, 'paused with nothing left to send');
 });
 
 test('the connected person is kept once per board, and forgotten on disconnect', async () => {
