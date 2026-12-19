@@ -198,7 +198,6 @@ destination:
   notAttached: Le parcours et les enregistrements ne sont pas joints au ticket parent.
   attach: Les joindre
   attachAgain: Les joindre à nouveau
-  unknownTeam: Équipe inconnue
 list:
   groupSort: Grouper et trier
   groupSortLong: Grouper et trier les commentaires

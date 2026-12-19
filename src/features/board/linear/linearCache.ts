@@ -2,7 +2,7 @@
 // labels and members, are kept in Chrome's local storage until "Refresh from Linear" or a
 // disconnect. The connected person and their picture are kept in the database (users).
 import * as api from './api';
-import { createKept } from './kept';
+import { createKept } from '../kept';
 import { validToken } from './oauth';
 import { getBoard, getUser, saveUser } from '@/lib/db';
 import { linearKept } from '@/lib/store';
@@ -13,21 +13,23 @@ const { kept, forget } = createKept(
 );
 
 export const getTeams = (token: string) => kept('teams', () => api.getTeams(token));
-// "fields:", not "options:": lists kept before MAS-243 lack the new fields and label groups.
+// "team:": lists kept under older keys lack the label groups and the members' usernames.
+const optionsKey = (teamId: string) => `team:${teamId}`;
 export const getTeamOptions = (token: string, teamId: string) =>
-  kept(`fields:${teamId}`, () => api.getTeamOptions(token, teamId));
+  kept(optionsKey(teamId), () => api.getTeamOptions(token, teamId));
+/** The team's active members, to mention (UC-80). */
 export const getMembers = (token: string, teamId: string) =>
-  kept(`members:${teamId}`, () => api.getMembers(token, teamId));
+  getTeamOptions(token, teamId).then((o) => o.members);
 /**
  * The members for "@" in a comment box: kept, or asked only with a token at hand. A comment box
  * never refreshes the token: it can close before that is saved.
  */
 export const keptMembers = (teamId: string) =>
-  kept(`members:${teamId}`, async () => {
+  kept(optionsKey(teamId), async () => {
     const token = await validToken();
     if (!token) throw new Error('no token');
-    return api.getMembers(token, teamId);
-  });
+    return api.getTeamOptions(token, teamId);
+  }).then((o) => o.members);
 
 /** Everything kept is asked again next time (a settings file imported). */
 export const forgetAll = () => forget();

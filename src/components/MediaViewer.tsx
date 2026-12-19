@@ -2,9 +2,6 @@
 // (MAS-223): the toolkit, the card and the comment box don't load it until an image is clicked.
 // Kept once loaded, so it closes with its own animation.
 import { lazy, Suspense, useState, type ComponentProps } from 'react';
-import type { Slide } from 'yet-another-react-lightbox';
-
-export type { Slide };
 
 const Lightbox = lazy(() => import('./MediaLightbox'));
 

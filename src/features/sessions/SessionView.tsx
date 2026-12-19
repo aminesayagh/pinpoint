@@ -15,7 +15,7 @@ import {
 import { useLive } from '@/lib/useLive';
 import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
-import { SendScreen } from '@/features/linear/SendScreen';
+import { SendScreen } from '@/features/board/SendScreen';
 import { Capture } from '@/features/selection/Capture';
 import { holdRecording } from '@/features/selection/useRecording';
 import { SiteAccess } from './SiteAccess';

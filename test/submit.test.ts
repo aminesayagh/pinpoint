@@ -2,13 +2,8 @@ import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as db from '../src/lib/db.ts';
-import {
-  createIssue,
-  ensureParent,
-  reconcile,
-  sendBatch,
-  sendTrail,
-} from '../src/features/linear/submit.ts';
+import { linearClient } from '../src/features/board/linear/client.ts';
+import { ensureParent, reconcile, sendBatch, sendTrail } from '../src/features/board/submit.ts';
 
 /**
  * A fake Linear: answers by operation; `create` decides what issueCreate does per call. `attach`:
@@ -89,14 +84,11 @@ const saved = async (id: string) => db.listComments(id);
 test('each comment becomes one issue, with its screenshot and context', async () => {
   const { s, items } = await session(2);
   const linear = fakeLinear(ok);
-  const r = await sendBatch(
-    'key',
-    s,
-    items,
-    { teamId: 'team', projectId: 'proj', priority: 3 },
-    undefined,
-    linear.fetchImpl,
-  );
+  const r = await sendBatch(linearClient('key', linear.fetchImpl), s, items, {
+    teamId: 'team',
+    projectId: 'proj',
+    priority: 3,
+  });
   assert.deepEqual(r, { created: 2, failed: 0, unknown: 0 });
   const after = await saved(s.id);
   assert.deepEqual(
@@ -139,7 +131,7 @@ test('refused, unclear and auth outcomes are kept apart', async () => {
             { status: 401 },
           ),
   );
-  const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, linear.fetchImpl);
+  const r = await sendBatch(linearClient('key', linear.fetchImpl), s, items, { teamId: 'team' });
   assert.equal(r.failed, 2);
   assert.equal(r.unknown, 1);
   assert.match(r.stoppedBy!, /ended the connection/);
@@ -171,11 +163,11 @@ test('unclear outcomes are checked in Linear, never resent blindly', async () =>
       return Response.json({ errors: [{ message: 'Entity not found: Issue' }] });
     throw new TypeError('Failed to fetch');
   }) as typeof fetch;
-  const { reconcile } = await import('../src/features/linear/submit.ts');
+  const { reconcile } = await import('../src/features/board/submit.ts');
   const now = await saved(s.id);
-  assert.equal(await reconcile('key', now[0]!, fetchImpl), 'created');
-  assert.equal(await reconcile('key', now[1]!, fetchImpl), 'missing');
-  assert.equal(await reconcile('key', now[2]!, fetchImpl), 'unclear');
+  assert.equal(await reconcile(linearClient('key', fetchImpl), now[0]!), 'created');
+  assert.equal(await reconcile(linearClient('key', fetchImpl), now[1]!), 'missing');
+  assert.equal(await reconcile(linearClient('key', fetchImpl), now[2]!), 'unclear');
   const after = await saved(s.id);
   assert.deepEqual(
     after.map((c) => c.status),
@@ -184,10 +176,31 @@ test('unclear outcomes are checked in Linear, never resent blindly', async () =>
   assert.equal(after[0]!.issue?.external_id, 'MAS-9');
 });
 
+test('a failed local write while checking leaves it not confirmed, never throws', async () => {
+  const { s, items } = await session(1);
+  await db.claimComment(items[0]!.id, () => 'x');
+  await db.requestedIssue(items[0]!.id);
+  const [c] = await saved(s.id);
+  const fetchImpl = (async () =>
+    Response.json({
+      data: { issue: { id: c!.issue_id, identifier: 'MAS-9', url: 'https://l/MAS-9' } },
+    })) as unknown as typeof fetch;
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = () => {
+    throw new DOMException('full', 'QuotaExceededError');
+  };
+  try {
+    assert.equal(await reconcile(linearClient('key', fetchImpl), c!), 'unclear');
+  } finally {
+    IDBObjectStore.prototype.put = put;
+  }
+  assert.equal((await saved(s.id))[0]!.status, 'unconfirmed');
+});
+
 test('an unreadable answer to the issue request leaves it not confirmed, never a draft', async () => {
   const { s, items } = await session(1);
   const linear = fakeLinear(() => new Response('<html>oops</html>', { status: 200 }));
-  const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, linear.fetchImpl);
+  const r = await sendBatch(linearClient('key', linear.fetchImpl), s, items, { teamId: 'team' });
   assert.equal(r.unknown, 1, 'it may exist in Linear');
   assert.equal((await saved(s.id))[0]!.status, 'unconfirmed');
 });
@@ -201,7 +214,10 @@ test('a comment still uploading is never released by a check in Linear', async (
     asked++;
     return Response.json({ errors: [{ message: 'Entity not found' }] });
   }) as typeof fetch;
-  assert.equal(await reconcile('key', { ...c, issue_id: c.id }, fetchImpl), 'unclear');
+  assert.equal(
+    await reconcile(linearClient('key', fetchImpl), { ...c, issue_id: c.id }),
+    'unclear',
+  );
   assert.equal(asked, 0, 'Linear is not even asked');
   assert.equal((await db.getComment(c.id))?.status, 'unconfirmed', 'still claimed by its send');
 });
@@ -224,7 +240,7 @@ test('a duplicate-id refusal confirms the existing issue instead of failing', as
       return Response.json({ errors: [{ message: 'Entity already exists' }] });
     return Response.json({ data: { issue: { id: variables.id, identifier: 'MAS-4', url: 'u' } } });
   }) as typeof fetch;
-  const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, fetchImpl);
+  const r = await sendBatch(linearClient('key', fetchImpl), s, items, { teamId: 'team' });
   assert.deepEqual(r, { created: 1, failed: 0, unknown: 0 });
   assert.equal((await saved(s.id))[0]!.issue?.external_id, 'MAS-4');
 });
@@ -236,7 +252,7 @@ test('a screenshot that fails to upload costs the screenshot, not the issue', as
     url.startsWith('https://storage.test/')
       ? new Response(null, { status: 500 })
       : linear.fetchImpl(url, init)) as typeof fetch;
-  const r = await sendBatch('key', s, items, { teamId: 'team' }, undefined, failingStorage);
+  const r = await sendBatch(linearClient('key', failingStorage), s, items, { teamId: 'team' });
   assert.deepEqual(r, { created: 1, failed: 0, unknown: 0, mediaFailed: 1 });
   const create = linear.calls.find((c) => c.body?.includes('issueCreate'));
   assert.doesNotMatch(create!.body!, /Screenshot of the element/, 'created without it');
@@ -260,14 +276,9 @@ test('issues go by page, then window width, then time; each with the page screen
   await add('https://shop.test/a', 1280);
   await add('https://shop.test/a', 390);
   const linear = fakeLinear(ok);
-  await sendBatch(
-    'key',
-    s,
-    await db.listComments(s.id),
-    { teamId: 't' },
-    undefined,
-    linear.fetchImpl,
-  );
+  await sendBatch(linearClient('key', linear.fetchImpl), s, await db.listComments(s.id), {
+    teamId: 't',
+  });
   const creates = linear.calls.filter((c) => c.body?.includes('issueCreate')).map((c) => c.body!);
   assert.deepEqual(
     creates.map((b) => /shop\.test\/(\w) (\d+)/.exec(b)!.slice(1).join(' ')),
@@ -288,7 +299,7 @@ test('the trail goes to the parent issue as a Recorder file, then is forgotten',
     'starts where the reviewer is, once, and keeps the order',
   );
   const linear = fakeLinear(ok);
-  await sendTrail('key', s, 'parent-1', linear.fetchImpl);
+  await sendTrail(linearClient('key', linear.fetchImpl), s, 'parent-1');
   const put = linear.calls.find((c) => c.url.startsWith('https://storage.test/'));
   assert.ok(put, 'the file was uploaded');
   const attach = linear.calls.find((c) => c.body?.includes('attachmentCreate'));
@@ -302,7 +313,7 @@ test('a refused attachment keeps the trail for the next try', async () => {
   await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
   const before = (await db.listInteractions(s.id)).length;
   const linear = fakeLinear(ok, { attach: false });
-  await assert.rejects(sendTrail('key', s, 'parent-1', linear.fetchImpl));
+  await assert.rejects(sendTrail(linearClient('key', linear.fetchImpl), s, 'parent-1'));
   assert.equal((await db.listInteractions(s.id)).length, before, 'nothing forgotten');
 });
 
@@ -312,7 +323,7 @@ test('steps recorded while the trail uploads stay for the next send', async () =
   await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
   const late = { type: 'change', selectors: [['#q']], value: 'late' };
   const linear = fakeLinear(ok, { onUpload: () => db.addInteraction(page, late) });
-  await sendTrail('key', s, 'parent-1', linear.fetchImpl);
+  await sendTrail(linearClient('key', linear.fetchImpl), s, 'parent-1');
   assert.deepEqual(
     (await db.listInteractions(s.id)).map((i) => (i.step as { type: string }).type),
     ['setViewport', 'navigate', 'change'],
@@ -325,13 +336,17 @@ test('a review without a board issue gets its parent created first, once', async
   const s = await db.createSession({ name: 'Checkout review' });
   const fresh = (await db.getSession(s.id))!;
   const linear = fakeLinear(ok);
-  const id = await ensureParent('key', fresh, { teamId: 't' }, linear.fetchImpl);
+  const id = await ensureParent(linearClient('key', linear.fetchImpl), fresh, { teamId: 't' });
   assert.equal(id, fresh.parent!.id);
   assert.equal((await db.getSession(s.id))?.parent?.external_id, 'MAS-1');
-  await ensureParent('key', (await db.getSession(s.id))!, { teamId: 't' }, linear.fetchImpl);
+  await ensureParent(linearClient('key', linear.fetchImpl), (await db.getSession(s.id))!, {
+    teamId: 't',
+  });
   assert.equal(linear.calls.filter((c) => c.body?.includes('issueCreate')).length, 1);
   await assert.rejects(
-    ensureParent('key', (await db.getSession((await db.createSession({})).id))!, { teamId: 't' }),
+    ensureParent(linearClient('key'), (await db.getSession((await db.createSession({})).id))!, {
+      teamId: 't',
+    }),
     /Name this review/,
   );
 });
@@ -340,13 +355,13 @@ test("the parent issue is a folder: it takes neither the comments' priority nor 
   const s = await db.createSession({ name: 'Folder' });
   const linear = fakeLinear(ok);
   const to = { teamId: 't', priority: 1, labelIds: ['bug'] };
-  await ensureParent('key', (await db.getSession(s.id))!, to, linear.fetchImpl);
+  await ensureParent(linearClient('key', linear.fetchImpl), (await db.getSession(s.id))!, to);
   const body = linear.calls.find((c) => c.body?.includes('issueCreate'))!.body!;
   assert.doesNotMatch(body, /"priority"|"labelIds"/);
 });
 
 test('mentions become links in the prose only, never in code or in a link', async () => {
-  const { issueDescription } = await import('../src/features/linear/submit.ts');
+  const { issueDescription } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Mentions' });
   await db.addComment({
     session_id: s.id,
@@ -368,7 +383,7 @@ test('mentions become links in the prose only, never in code or in a link', asyn
 });
 
 test('console entries: kept only for the session in progress, errors on their page in each issue, the whole log on the parent', async () => {
-  const { issueDescription, sendConsole } = await import('../src/features/linear/submit.ts');
+  const { issueDescription, sendConsole } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Console' });
   const log = (level: number, message: string, page_url: string, logged_at: string) =>
     db.addSessionLog({ level: level as 1, message, page_url, logged_at });
@@ -410,18 +425,18 @@ test('console entries: kept only for the session in progress, errors on their pa
   assert.doesNotMatch(text, /other page/);
 
   const linear = fakeLinear(ok);
-  await sendConsole('key', s, 'parent-4', linear.fetchImpl);
+  await sendConsole(linearClient('key', linear.fetchImpl), s, 'parent-4');
   const attach = linear.calls.find((x) => x.body?.includes('attachmentCreate'));
   assert.match(attach!.body!, /"title":"Console log","subtitle":"3 entries, 2 errors"/);
   assert.deepEqual(await db.listSessionLogs(s.id), []);
 });
 
 test('the tab recordings go to the parent issue, then are forgotten', async () => {
-  const { sendVideos } = await import('../src/features/linear/submit.ts');
+  const { sendVideos } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Recorded' });
   await db.addSessionVideo(s.id, new Blob(['webm'], { type: 'video/webm' }));
   const linear = fakeLinear(ok);
-  await sendVideos('key', s, 'parent-2', linear.fetchImpl);
+  await sendVideos(linearClient('key', linear.fetchImpl), s, 'parent-2');
   assert.ok(
     linear.calls.some((c) => c.url.startsWith('https://storage.test/')),
     'uploaded',
@@ -432,7 +447,7 @@ test('the tab recordings go to the parent issue, then are forgotten', async () =
 });
 
 test('a failed upload keeps only the videos not yet attached, so none is attached twice', async () => {
-  const { sendVideos } = await import('../src/features/linear/submit.ts');
+  const { sendVideos } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Two recordings' });
   await db.addSessionVideo(s.id, new Blob(['one']));
   await db.addSessionVideo(s.id, new Blob(['two']));
@@ -442,7 +457,7 @@ test('a failed upload keeps only the videos not yet attached, so none is attache
     url.startsWith('https://storage.test/') && ++puts === 2
       ? new Response(null, { status: 500 })
       : linear.fetchImpl(url, init)) as typeof fetch;
-  await assert.rejects(sendVideos('key', s, 'parent-3', secondFails));
+  await assert.rejects(sendVideos(linearClient('key', secondFails), s, 'parent-3'));
   assert.equal((await db.listSessionVideos(s.id)).length, 1, 'the first is attached and gone');
 });
 
@@ -472,7 +487,7 @@ test('pasted images keep their order and come after the element screenshot, as r
     ['one', 'two'],
   );
   const linear = fakeLinear(ok);
-  await sendBatch('key', s, [c!], { teamId: 't' }, undefined, linear.fetchImpl);
+  await sendBatch(linearClient('key', linear.fetchImpl), s, [c!], { teamId: 't' });
   const body = linear.calls.find((x) => x.body?.includes('issueCreate'))!.body!;
   const { description } = JSON.parse(body).variables.input as { description: string };
   assert.match(
@@ -507,7 +522,7 @@ test('the images of an answer go into the issue, after those of the comment', as
   );
   const [view] = await db.listComments(s.id);
   const linear = fakeLinear(ok);
-  await sendBatch('key', s, [view!], { teamId: 't' }, undefined, linear.fetchImpl);
+  await sendBatch(linearClient('key', linear.fetchImpl), s, [view!], { teamId: 't' });
   const body = linear.calls.find((x) => x.body?.includes('issueCreate'))!.body!;
   const { description } = JSON.parse(body).variables.input as { description: string };
   assert.match(description, /!\[Reference image 1\][^]*!\[Reference image 2\]/);
@@ -544,7 +559,7 @@ test('while a comment is sent, its answers can no longer be split, edited or add
       );
     },
   });
-  await sendBatch('key', s, [view!], { teamId: 't' }, undefined, linear.fetchImpl);
+  await sendBatch(linearClient('key', linear.fetchImpl), s, [view!], { teamId: 't' });
   for (const t of tried) assert.match(String(await t), /being sent/);
   const body = linear.calls.find((x) => x.body?.includes('issueCreate'))!.body!;
   const { description } = JSON.parse(body).variables.input as { description: string };
@@ -564,7 +579,7 @@ test('while a comment is sent, its answers can no longer be split, edited or add
 });
 
 test('MAS-239: a recorded comment keeps its video, and its issue links it', async () => {
-  const { issueDescription } = await import('../src/features/linear/submit.ts');
+  const { issueDescription } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Recorded' });
   const c = await db.addComment(
     {
@@ -626,8 +641,7 @@ test('MAS-243: the issue carries every field set for the session', async () => {
       data: { issueCreate: { success: true, issue: { id: 'i', identifier: 'T-1', url: 'u' } } },
     });
   }) as typeof fetch;
-  await createIssue(
-    'token',
+  await linearClient('token', fetchImpl).createIssue(
     { id: 'i', title: 'Price is wrong' },
     'description',
     {
@@ -639,7 +653,6 @@ test('MAS-243: the issue carries every field set for the session', async () => {
       dueDate: '2027-01-15',
       milestoneId: 'm1',
     },
-    fetchImpl,
   );
   assert.equal(input.assigneeId, 'u1');
   assert.equal(input.stateId, 's1');
@@ -647,4 +660,139 @@ test('MAS-243: the issue carries every field set for the session', async () => {
   assert.equal(input.estimate, 3);
   assert.equal(input.dueDate, '2027-01-15');
   assert.equal(input.projectMilestoneId, 'm1');
+});
+
+test('the settings rows reach the issue as the send screen builds them; filters never do', async () => {
+  const { readConfiguration } = await import('../src/features/board/configuration.ts');
+  const v = (field: string, value: string | number) => ({
+    id: field,
+    configuration_id: 'c',
+    type: db.SETTING.issue_value,
+    field,
+    value,
+  });
+  const rows = [
+    v('team', 't'),
+    v('project', 'p1'),
+    v('priority', 2),
+    v('label', 'l1'),
+    v('label', 'l2'),
+    v('assignee', 'u1'),
+    v('state', 's1'),
+    v('cycle', 'c1'),
+    v('estimate', 3),
+    v('dueDate', '2027-01-15'),
+    v('milestone', 'm1'),
+    { ...v('project', 'other'), id: 'f', type: db.SETTING.issue_filter },
+  ];
+  let input: Record<string, unknown> = {};
+  const fetchImpl = (async (_url: string, init?: RequestInit) => {
+    input = JSON.parse(init!.body as string).variables.input;
+    return Response.json({
+      data: { issueCreate: { success: true, issue: { id: 'i', identifier: 'T-1', url: 'u' } } },
+    });
+  }) as typeof fetch;
+  // As SendScreen: the session's settings, then its team.
+  const to = { ...readConfiguration(rows), teamId: 't' };
+  await linearClient('token', fetchImpl).createIssue(
+    { id: 'i', title: 'Price is wrong' },
+    'text',
+    to,
+  );
+  assert.deepEqual(
+    {
+      teamId: input.teamId,
+      projectId: input.projectId,
+      priority: input.priority,
+      labelIds: input.labelIds,
+      assigneeId: input.assigneeId,
+      stateId: input.stateId,
+      cycleId: input.cycleId,
+      estimate: input.estimate,
+      dueDate: input.dueDate,
+      projectMilestoneId: input.projectMilestoneId,
+    },
+    {
+      teamId: 't',
+      projectId: 'p1',
+      priority: 2,
+      labelIds: ['l1', 'l2'],
+      assigneeId: 'u1',
+      stateId: 's1',
+      cycleId: 'c1',
+      estimate: 3,
+      dueDate: '2027-01-15',
+      projectMilestoneId: 'm1',
+    },
+  );
+});
+
+test('a parent created by an earlier attempt is picked up, and renamed if the review was', async () => {
+  const s = await db.createSession({ name: 'New name' });
+  const linear = fakeLinear((n) =>
+    n === 1
+      ? Response.json({ errors: [{ message: 'Entity already exists' }] }, { status: 400 })
+      : n === 2
+        ? Response.json({
+            data: { issue: { id: 'x', identifier: 'MAS-9', url: 'https://l/MAS-9', title: 'Old' } },
+          })
+        : Response.json({ data: { issueUpdate: { success: true } } }),
+  );
+  await ensureParent(linearClient('key', linear.fetchImpl), (await db.getSession(s.id))!, {
+    teamId: 't',
+  });
+  assert.equal((await db.getSession(s.id))?.parent?.external_id, 'MAS-9', 'its key is kept');
+  const update = linear.calls.find((c) => c.body?.includes('issueUpdate'));
+  assert.match(update!.body!, /"title":"New name"/);
+});
+
+test('ending a send attaches the trail, then the console log, then the recordings', async () => {
+  const { finishSession } = await import('../src/features/board/submit.ts');
+  const { s, items } = await session(1);
+  await sendBatch(linearClient('key', fakeLinear(ok).fetchImpl), s, items, { teamId: 't' });
+  const parent = (await db.getSession(s.id))!.parent!;
+  await db.confirmIssue(parent.id, 'MAS-1', 'https://l/MAS-1');
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  await db.addSessionLog({
+    level: db.LOG_LEVEL.error,
+    message: 'boom',
+    page_url: 'https://shop.test/',
+    logged_at: '2026-01-01T00:00:01Z',
+  });
+  await db.addSessionVideo(s.id, new Blob(['webm'], { type: 'video/webm' }));
+  const linear = fakeLinear(ok);
+  const real = globalThis.fetch;
+  globalThis.fetch = linear.fetchImpl;
+  let stopped = false;
+  try {
+    assert.equal(
+      await finishSession(linearClient('key'), s.id, async () => (stopped = true)),
+      true,
+    );
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.ok(stopped, 'a recording still running stops first');
+  const titles = linear.calls
+    .filter((c) => c.body?.includes('attachmentCreate'))
+    .map((c) => JSON.parse(c.body!).variables.input.title);
+  assert.deepEqual(titles, ['Interaction trail', 'Console log', 'Screen recording']);
+  assert.equal(await db.trailWaiting(s.id), false, 'all attached, nothing waits');
+});
+
+test('ending a send without a parent on the board forgets the trail, log and recordings', async () => {
+  const { finishSession } = await import('../src/features/board/submit.ts');
+  const { s, items } = await session(1); // named, but its parent never reached the board
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  await db.addSessionVideo(s.id, new Blob(['webm']));
+  let stopped = false;
+  const stop = async () => (stopped = true);
+  assert.equal(await finishSession(linearClient('key'), s.id, stop), false, 'not all sent yet');
+  assert.ok(!stopped, 'nothing stops before all is sent');
+  await sendBatch(linearClient('key', fakeLinear(ok).fetchImpl), s, items, { teamId: 't' });
+  assert.equal(await finishSession(linearClient('key'), s.id, stop), true);
+  assert.deepEqual(await db.listInteractions(s.id), []);
+  assert.deepEqual(await db.listSessionVideos(s.id), []);
 });

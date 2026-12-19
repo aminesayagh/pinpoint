@@ -5,8 +5,8 @@ import { useState } from 'react';
 import { Hint } from '@/components/IconButton';
 import { listCommentMedia, type CommentView, type SessionView } from '@/lib/db';
 import { download } from '@/lib/download';
-import { destinationNames } from '@/features/linear/destinationNames';
-import { useConfiguration } from '@/features/linear/useConfiguration';
+import { destinationNames } from '@/features/board/linear/destinationNames';
+import { useConfiguration } from '@/features/board/useConfiguration';
 import { exportComments } from './exportComments';
 
 /** The file's name: the review's, then the day, as "pinpoint-checkout-review-2026-12-15.zip". */

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getBoard, saveBoard } from '../src/lib/db.ts';
 
-const { linearToken, pkceChallenge } = await import('../src/features/linear/oauth.ts');
+const { linearToken, pkceChallenge } = await import('../src/features/board/linear/oauth.ts');
 
 // The tokens live on the board record.
 type Auth = { access_token: string; refresh_token: string; expires_at: number };
@@ -78,7 +78,7 @@ test('a rate limit on the token endpoint is not a lost connection', async () => 
 });
 
 test('a disconnect during a refresh shows at once, and the refresh does not undo it', async () => {
-  const { disconnectLinear } = await import('../src/features/linear/oauth.ts');
+  const { disconnectLinear } = await import('../src/features/board/linear/oauth.ts');
   await setAuth({ access_token: 'old', refresh_token: 'r8', expires_at: 0 });
   let disconnected: Promise<void> | undefined;
   globalThis.fetch = (async (url: string) => {

@@ -3,9 +3,9 @@ import { Avatar } from '@/components/Avatar';
 import { tv } from '@/components/ui';
 import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from 'react';
 import { listSessions, SESSION_STATUS } from '@/lib/db';
-import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
+import { useBoard, useConfiguration } from '@/features/board/useConfiguration';
 import { useLive } from '@/lib/useLive';
-import { keptMembers } from './linearCache';
+import { keptMembers } from './linear/linearCache';
 import { insertMention, matching, mentionAt, type Member } from './mentions';
 
 /** A member in the mention list: shaded when chosen by the arrows or the pointer. */

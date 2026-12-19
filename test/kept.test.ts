@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createKept, type Kept } from '../src/features/linear/kept.ts';
+import { createKept, type Kept } from '../src/features/board/kept.ts';
 
 function setup() {
   let stored: Kept = { values: {} };

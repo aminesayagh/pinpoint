@@ -1,14 +1,15 @@
 // Minimal Linear GraphQL client: an OAuth access token (oauth.ts) and fetch, no SDK.
 const ENDPOINT = 'https://api.linear.app/graphql';
 import { i18n } from '#i18n';
-import type { Member } from './mentions.ts';
+import type { Member } from '../mentions.ts';
 
 /**
  * auth: the connection expired or was revoked.
  * rejected: Linear answered and refused; nothing was created.
  * network / server: no clear answer; a write may or may not have happened.
+ * exists: refused because an earlier attempt already created it.
  */
-export type LinearErrorKind = 'auth' | 'rejected' | 'network' | 'server';
+export type LinearErrorKind = 'auth' | 'rejected' | 'network' | 'server' | 'exists';
 
 export const ENDED = i18n.t('linear.ended');
 
@@ -111,7 +112,7 @@ export function estimateScale(type: string, allowZero: boolean, extended: boolea
   }));
 }
 
-type TeamMember = Named & { active: boolean };
+type TeamMember = Member & { active: boolean; avatarUrl: string | null };
 type State = Named & { position: number };
 type Cycle = { id: string; number: number; name: string | null };
 
@@ -147,7 +148,10 @@ export async function getTeamOptions(token: string, teamId: string) {
           nodes { id name projectMilestones(first: 25) { nodes { id name } pageInfo { hasNextPage } } }
           pageInfo { hasNextPage }
         }
-        members(first: 250) { nodes { id name active } pageInfo { hasNextPage } }
+        members(first: 250) {
+          nodes { id name displayName url avatarUrl active }
+          pageInfo { hasNextPage }
+        }
         states(first: 50) { nodes { id name position } pageInfo { hasNextPage } }
         cycles(first: 20, filter: { isPast: { eq: false } }) {
           nodes { id number name }
@@ -179,25 +183,25 @@ export async function getTeamOptions(token: string, teamId: string) {
     // A group without a type picks one label, as on the board.
     groups: [
       ...new Map(
-        labels.nodes.flatMap((l) =>
-          l.parent
-            ? [
-                [
-                  l.parent.id,
-                  {
-                    id: l.parent.id,
-                    name: l.parent.name,
-                    single: l.parent.groupType !== 'multiSelect',
-                  },
-                ],
-              ]
-            : [],
-        ),
+        labels.nodes
+          .map((l) => l.parent)
+          .filter((g) => g !== null)
+          .map(
+            (g) =>
+              [g.id, { id: g.id, name: g.name, single: g.groupType !== 'multiSelect' }] as const,
+          ),
       ).values(),
-    ].sort(byName) as LabelGroup[],
+    ].sort(byName),
+    // Also the members to mention (UC-80): their username and profile link.
     members: members.nodes
       .filter((m) => m.active)
-      .map(({ id, name }) => ({ id, name }))
+      .map(({ id, name, displayName, url, avatarUrl }): Member => ({
+        id,
+        name,
+        displayName,
+        url,
+        avatarUrl: avatarUrl ?? undefined,
+      }))
       .sort(byName),
     // In the board's order: Backlog, Todo, In Progress…
     states: states.nodes
@@ -225,29 +229,6 @@ export async function getTeamOptions(token: string, teamId: string) {
       ...projects.nodes.map((p) => p.projectMilestones),
     ].every((list) => !list.pageInfo?.hasNextPage),
   };
-}
-
-/** The active members of a team, to mention (UC-80). */
-export async function getMembers(token: string, teamId: string): Promise<Member[]> {
-  const d = await gql<{
-    team: { members: { nodes: (Member & { active: boolean; avatarUrl: string | null })[] } };
-  }>(
-    token,
-    `query($teamId: String!) {
-      team(id: $teamId) { members(first: 250) { nodes { id name displayName url avatarUrl active } } }
-    }`,
-    { teamId },
-  );
-  return d.team.members.nodes
-    .filter((m) => m.active)
-    .map(({ id, name, displayName, url, avatarUrl }) => ({
-      id,
-      name,
-      displayName,
-      url,
-      avatarUrl: avatarUrl ?? undefined,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export interface BoardIssue {

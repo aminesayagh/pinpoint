@@ -1,5 +1,5 @@
 import { i18n } from '#i18n';
-import type { Member } from '@/features/linear/mentions';
+import type { Member } from '@/features/board/mentions';
 // The pieces of an open comment, shared by the comment card on the page (an extension frame) and
 // the comment opened in place in the side panel (comment-item, MAS-255): the editor, the reply
 // row, and the media saved with a comment. In a frame, `onViewer` lets the frame take the whole
