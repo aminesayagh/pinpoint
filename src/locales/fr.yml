@@ -121,23 +121,18 @@ common:
   justNow: à l'instant
   back: Retour
 popup:
-  allowFirst: Pinpoint pourra relire ce site une fois que vous l'aurez autorisé.
+  allowFirst: Autorisez d'abord ce site.
   startFailed: 'Impossible de démarrer la revue : $1'
   chromePage: Chrome ne laisse aucune extension fonctionner sur cette page.
   websitesOnly: Pinpoint ne relit que des sites web.
   openWebsite: Ouvrez un site web pour le relire.
   viewSessions: Voir les revues
   viewSessionsHint: Lister vos revues dans le panneau latéral
-  viewComments: Voir les commentaires
-  viewCommentsHint: Lire les commentaires dans le panneau latéral
   reviewDone: Revue terminée
-  reviewDoneHint: Terminer la revue, puis envoyer ses commentaires
-  ended: Revue terminée.
+  pause: Mettre en pause
+  pauseHint: Ne plus prendre de commentaires, puis les relire et les envoyer dans le panneau latéral
   start: Démarrer une revue
   startHint: Démarrer une revue de ce site
-  startNewHint: Démarrer une nouvelle revue de ce site
-  send: Envoyer les commentaires
-  sendHint: Les envoyer depuis le panneau latéral
   reviewSite: Relire ce site.
   reviewSiteHint: Démarrez une revue, puis cliquez sur ce qui doit changer.
 settings:
@@ -229,6 +224,9 @@ sessions:
   moreFor: Plus d'actions pour $1
   thisSession: cette revue
   openFailed: "Impossible d'ouvrir la revue : $1"
+  paused: En pause
+  play: Reprendre la revue
+  playFor: Reprendre $1
   continue: Reprendre la revue
 comment:
   sentAs: Envoyé · $1

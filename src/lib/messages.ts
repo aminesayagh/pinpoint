@@ -165,6 +165,8 @@ export interface OpenSessionRequest {
   at: number;
   id?: string;
   settings?: boolean;
+  /** The popup's Pause: the panel pauses the session in progress, then shows it to review. */
+  pause?: boolean;
 }
 
 /** A comment of another page, chosen in the toolkit's list: that page's toolkit opens its pin. */

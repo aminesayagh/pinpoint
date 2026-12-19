@@ -121,23 +121,18 @@ common:
   justNow: just now
   back: Back
 popup:
-  allowFirst: Pinpoint can review this site once you allow it.
+  allowFirst: Allow this site first.
   startFailed: 'Could not start the session: $1'
   chromePage: Chrome doesn't let extensions work on this page.
   websitesOnly: Pinpoint reviews websites only.
   openWebsite: Open a website to review it.
   viewSessions: View sessions
   viewSessionsHint: List your sessions in the side panel
-  viewComments: View comments
-  viewCommentsHint: Read the comments in the side panel
   reviewDone: Review done
-  reviewDoneHint: End the review, then send its comments
-  ended: Review done.
+  pause: Pause session
+  pauseHint: Stop taking comments, then review and send them in the side panel
   start: Start session
   startHint: Start a review of this site
-  startNewHint: Start a new review of this site
-  send: Send comments
-  sendHint: Send them from the side panel
   reviewSite: Review this site.
   reviewSiteHint: Start a session, then click what needs a change.
 settings:
@@ -229,6 +224,9 @@ sessions:
   moreFor: More actions for $1
   thisSession: this session
   openFailed: 'Could not open the session: $1'
+  paused: Paused
+  play: Continue session
+  playFor: Continue $1
   continue: Continue review
 comment:
   sentAs: Sent · $1

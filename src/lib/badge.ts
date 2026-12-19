@@ -1,14 +1,13 @@
 // Pinpoint's icon on every tab (MAS-289 part 4, UC-153): the comment count while a session is in
-// progress, "!" when the last session's comments wait to be sent, a grayed icon where Pinpoint
-// can't work. Set per tab, from the background, whenever the review or the tab's page changes.
+// progress, a grayed icon where Pinpoint can't work. Set per tab, from the background, whenever the review or the tab's page changes.
 import { i18n } from '#i18n';
 import { commentCounts, listSessions } from './db';
 import { badgeText, reviewState, suggestedName, type ReviewState } from './reviewState';
 import { blockedByChrome, sitePattern } from './sites';
 
 const ICON = { 16: '/icon/16.png', 32: '/icon/32.png' } as const;
-/** Dark gray while in progress, black when comments wait (the board's grays until the design). */
-const COLOR = { active: '#495057', ended: '#000000' } as const;
+/** Dark gray while in progress (the board's gray until the design). */
+const COLOR = '#495057';
 
 /** The icon, grayed and faded: made once from the icon itself, no other image to keep. */
 let grayIcon: Promise<Record<number, ImageData>> | undefined;
@@ -33,7 +32,6 @@ const gray = () =>
 function title(state: ReviewState) {
   if (state.kind === 'active')
     return `${state.session.name || suggestedName(state.session, state.firstPage)}: ${i18n.t('common.comments', state.total)}`;
-  if (state.kind === 'ended') return i18n.t('common.notSentYet', state.unsent);
   return i18n.t('badge.idle');
 }
 
@@ -48,7 +46,7 @@ async function showOn(tab: { id?: number; url?: string }, state: ReviewState) {
       : a.setIcon({ tabId, path: ICON }),
     a.setTitle({ tabId, title: blocked ? i18n.t('badge.blocked') : title(state) }),
     a.setBadgeText({ tabId, text: blocked ? '' : badgeText(state) }),
-    state.kind !== 'none' && a.setBadgeBackgroundColor({ tabId, color: COLOR[state.kind] }),
+    state.kind === 'active' && a.setBadgeBackgroundColor({ tabId, color: COLOR }),
     a.setBadgeTextColor({ tabId, color: '#ffffff' }),
   ]);
 }

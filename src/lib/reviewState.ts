@@ -5,11 +5,10 @@ import { SESSION_STATUS, type SessionView } from './db.ts';
 
 export type Counts = Map<string, { total: number; sent: number; firstPage?: string }>;
 
+// One action each in the popup: none starts a session, active pauses it. A paused or ended session
+// is reviewed and sent from the side panel.
 export type ReviewState =
-  | { kind: 'none' }
-  | { kind: 'active'; session: SessionView; total: number; firstPage?: string }
-  /** The session ended last has comments not sent yet. */
-  | { kind: 'ended'; session: SessionView; unsent: number };
+  { kind: 'none' } | { kind: 'active'; session: SessionView; total: number; firstPage?: string };
 
 /** `sessions`: newest first, as listSessions gives them. */
 export function reviewState(sessions: SessionView[], counts: Counts): ReviewState {
@@ -18,21 +17,12 @@ export function reviewState(sessions: SessionView[], counts: Counts): ReviewStat
     const n = counts.get(active.id);
     return { kind: 'active', session: active, total: n?.total ?? 0, firstPage: n?.firstPage };
   }
-  // The session ended last, not the newest: a newer one may have been paused meanwhile.
-  const last = sessions
-    .filter((s) => s.status === SESSION_STATUS.ended)
-    .sort((a, b) => (b.ended_at ?? '').localeCompare(a.ended_at ?? ''))[0];
-  const n = last && counts.get(last.id);
-  const unsent = n ? n.total - n.sent : 0;
-  if (last && unsent > 0) return { kind: 'ended', session: last, unsent };
   return { kind: 'none' };
 }
 
-/** What the badge shows: the comment count in progress, "!" when comments wait to be sent. */
+/** What the badge shows: the comment count of the session in progress. */
 export function badgeText(state: ReviewState) {
-  if (state.kind === 'active') return String(state.total);
-  if (state.kind === 'ended') return '!';
-  return '';
+  return state.kind === 'active' ? String(state.total) : '';
 }
 
 /**

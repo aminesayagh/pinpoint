@@ -47,24 +47,13 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   useEffect(() => {
     if (gone) onBack();
   }, [gone, onBack]);
-  // No pause (MAS-228): the session shown in the panel is the one in progress, the one that takes
-  // the comments, the right-click menu and the console. Opening it makes it so.
-  // Once, when it opens: a panel in another window that opens another session takes the role then,
-  // and the two windows must not take it back from each other.
+  // Opening a session shows it, nothing more: a paused one stays paused, to read and send its
+  // comments (Play in the list continues it). MAS-253: the recording waits whenever the session
+  // isn't in progress (paused from the popup, ended from the toolkit).
+  const stopped = !!s && s.status !== SESSION_STATUS.in_progress;
   useEffect(() => {
-    void getSession(id)
-      .then((x) => {
-        if (x?.status === SESSION_STATUS.paused)
-          return setSessionStatus(id, SESSION_STATUS.in_progress);
-      })
-      .catch((e: Error) => setError(i18n.t('sessions.openFailed', [e.message])));
-  }, [id]);
-  // MAS-253: the recording waits whenever the session isn't in progress (ended from the toolkit
-  // too, where the capture tools are no longer here to hold it).
-  const ended = s?.status === SESSION_STATUS.ended;
-  useEffect(() => {
-    if (ended) void holdRecording(id).catch(() => {});
-  }, [ended, id]);
+    if (stopped) void holdRecording(id).catch(() => {});
+  }, [stopped, id]);
 
   if (!s)
     return (
@@ -114,14 +103,18 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                   </span>
                 )
               }
-              subtitle={ended && s.ended_at && i18n.t('sessions.endedAgo', [ago(s.ended_at)])}
+              subtitle={
+                s.status === SESSION_STATUS.ended &&
+                s.ended_at &&
+                i18n.t('sessions.endedAgo', [ago(s.ended_at)])
+              }
               onBack={back}
               action={
                 <Show
-                  when={ended}
+                  when={stopped}
                   fallback={<div ref={setActions} className="flex items-center gap-1" />}
                 >
-                  {/* MAS-253: back in progress; another session in progress is paused. */}
+                  {/* MAS-253: back in progress (paused or ended); another one in progress is paused. */}
                   <Button
                     size="sm"
                     variant="outline"
@@ -135,7 +128,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
             <Show when={error} as="p" role="alert" className="text-sm text-danger">
               {error}
             </Show>
-            <Show when={!ended} className="flex flex-col gap-4">
+            <Show when={!stopped} className="flex flex-col gap-4">
               <SiteAccess>
                 {(allowed) => (
                   <Capture
@@ -161,7 +154,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                           ? 'draw'
                           : 'none'
                     }
-                    select={ended ? { checked, onChange: setChecked } : undefined}
+                    select={stopped ? { checked, onChange: setChecked } : undefined}
                   />
                   <SessionFooter
                     session={s}
