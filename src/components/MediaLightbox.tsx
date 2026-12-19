@@ -8,8 +8,6 @@ import Video from 'yet-another-react-lightbox/plugins/video';
 import 'yet-another-react-lightbox/styles.css';
 import 'yet-another-react-lightbox/plugins/counter.css';
 
-export type { Slide };
-
 /** Open on slide `index`; closed while it is undefined. Loaded by MediaViewer.tsx on first use. */
 export default function MediaLightbox({
   slides,
