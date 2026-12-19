@@ -3,9 +3,9 @@ import { Show, Variant } from '@/components/Show';
 import { Button, ButtonGroup } from '@/components/ui';
 import { useState } from 'react';
 import { SESSION_STATUS, type CommentView, type SessionView } from '@/lib/db';
-import { useBoard } from '@/features/linear/useConfiguration';
+import { useBoard } from '@/features/board/useConfiguration';
 import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
-import { AttachTrail, NameField, SendSettings } from '@/features/linear/SessionDestination';
+import { AttachTrail, NameField, SendSettings } from '@/features/board/SessionDestination';
 import { ExportButton } from '@/features/export/ExportButton';
 
 const BAR = 'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1 text-sm';

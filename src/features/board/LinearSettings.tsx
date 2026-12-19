@@ -13,10 +13,10 @@ import {
   type SettingInput,
   type SettingType,
 } from '@/lib/db';
-import { useBoard, useConfiguration } from '@/features/linear/useConfiguration';
-import { LinearError, PRIORITIES, type LabelGroup, type Named, type Team } from './api';
-import { connectLinear, disconnectLinear, linearToken } from './oauth';
-import { ensureUser, forgetAll, getTeamOptions, getTeams } from './linearCache';
+import { useBoard, useConfiguration } from '@/features/board/useConfiguration';
+import { LinearError, PRIORITIES, type LabelGroup, type Named, type Team } from './linear/api';
+import { connectLinear, disconnectLinear, linearToken } from './linear/oauth';
+import { ensureUser, forgetAll, getTeamOptions, getTeams } from './linear/linearCache';
 import { AllowedSites } from '@/features/sessions/SiteAccess';
 import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';

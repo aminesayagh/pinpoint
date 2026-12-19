@@ -1,5 +1,5 @@
 import { i18n } from '#i18n';
-import { useTeamMembers } from '@/features/linear/useMentions';
+import { useTeamMembers } from '@/features/board/useMentions';
 // The comment card, opened from a pin on the reviewed page (MAS-202: UC-75 open, UC-81 time,
 // UC-32 edit, UC-33 delete; MAS-203: UC-15 answer, UC-76 make an answer its own issue), drawn as
 // comment-card on the board (MAS-222): a header, then each comment and answer with the person's

@@ -13,15 +13,15 @@ import {
   type CommentView,
   type SessionView,
 } from '@/lib/db';
-import { useConfiguration } from '@/features/linear/useConfiguration';
+import { useConfiguration } from '@/features/board/useConfiguration';
 import { readConfiguration } from './configuration';
 import { stayConnected } from '@/lib/messages';
 import { SENDING_PORT } from '@/lib/store';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { sendOrder } from '@/features/feedback/organize';
-import { type LinearError, type Team } from './api';
-import { forgetTeam, getMembers, getTeams } from './linearCache';
-import { connectLinear, linearToken } from './oauth';
+import { type LinearError, type Team } from './linear/api';
+import { forgetTeam, getMembers, getTeams } from './linear/linearCache';
+import { connectLinear, linearToken } from './linear/oauth';
 import { SearchSelect } from './SearchSelect';
 import { firstPage, suggestedName } from '@/features/sessions/SessionList';
 import { stopRecording } from '@/features/selection/useRecording';

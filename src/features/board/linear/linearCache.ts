@@ -2,7 +2,7 @@
 // labels and members, are kept in Chrome's local storage until "Refresh from Linear" or a
 // disconnect. The connected person and their picture are kept in the database (users).
 import * as api from './api';
-import { createKept } from './kept';
+import { createKept } from '../kept';
 import { validToken } from './oauth';
 import { getBoard, getUser, saveUser } from '@/lib/db';
 import { linearKept } from '@/lib/store';

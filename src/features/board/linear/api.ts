@@ -1,7 +1,7 @@
 // Minimal Linear GraphQL client: an OAuth access token (oauth.ts) and fetch, no SDK.
 const ENDPOINT = 'https://api.linear.app/graphql';
 import { i18n } from '#i18n';
-import type { Member } from './mentions.ts';
+import type { Member } from '../mentions.ts';
 
 /**
  * auth: the connection expired or was revoked.

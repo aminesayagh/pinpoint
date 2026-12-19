@@ -1,5 +1,5 @@
 import { i18n } from '#i18n';
-import { useTeamMembers } from '@/features/linear/useMentions';
+import { useTeamMembers } from '@/features/board/useMentions';
 // The comment box itself, in an extension frame on the reviewed page (MAS-75). Keys typed here
 import { Show } from '@/components/Show';
 // never reach the page, so no site can take the focus or react to them. It sends the text to the

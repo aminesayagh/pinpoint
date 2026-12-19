@@ -8,7 +8,7 @@ import {
   reconcile,
   sendBatch,
   sendTrail,
-} from '../src/features/linear/submit.ts';
+} from '../src/features/board/submit.ts';
 
 /**
  * A fake Linear: answers by operation; `create` decides what issueCreate does per call. `attach`:
@@ -171,7 +171,7 @@ test('unclear outcomes are checked in Linear, never resent blindly', async () =>
       return Response.json({ errors: [{ message: 'Entity not found: Issue' }] });
     throw new TypeError('Failed to fetch');
   }) as typeof fetch;
-  const { reconcile } = await import('../src/features/linear/submit.ts');
+  const { reconcile } = await import('../src/features/board/submit.ts');
   const now = await saved(s.id);
   assert.equal(await reconcile('key', now[0]!, fetchImpl), 'created');
   assert.equal(await reconcile('key', now[1]!, fetchImpl), 'missing');
@@ -346,7 +346,7 @@ test("the parent issue is a folder: it takes neither the comments' priority nor 
 });
 
 test('mentions become links in the prose only, never in code or in a link', async () => {
-  const { issueDescription } = await import('../src/features/linear/submit.ts');
+  const { issueDescription } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Mentions' });
   await db.addComment({
     session_id: s.id,
@@ -368,7 +368,7 @@ test('mentions become links in the prose only, never in code or in a link', asyn
 });
 
 test('console entries: kept only for the session in progress, errors on their page in each issue, the whole log on the parent', async () => {
-  const { issueDescription, sendConsole } = await import('../src/features/linear/submit.ts');
+  const { issueDescription, sendConsole } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Console' });
   const log = (level: number, message: string, page_url: string, logged_at: string) =>
     db.addSessionLog({ level: level as 1, message, page_url, logged_at });
@@ -417,7 +417,7 @@ test('console entries: kept only for the session in progress, errors on their pa
 });
 
 test('the tab recordings go to the parent issue, then are forgotten', async () => {
-  const { sendVideos } = await import('../src/features/linear/submit.ts');
+  const { sendVideos } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Recorded' });
   await db.addSessionVideo(s.id, new Blob(['webm'], { type: 'video/webm' }));
   const linear = fakeLinear(ok);
@@ -432,7 +432,7 @@ test('the tab recordings go to the parent issue, then are forgotten', async () =
 });
 
 test('a failed upload keeps only the videos not yet attached, so none is attached twice', async () => {
-  const { sendVideos } = await import('../src/features/linear/submit.ts');
+  const { sendVideos } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Two recordings' });
   await db.addSessionVideo(s.id, new Blob(['one']));
   await db.addSessionVideo(s.id, new Blob(['two']));
@@ -564,7 +564,7 @@ test('while a comment is sent, its answers can no longer be split, edited or add
 });
 
 test('MAS-239: a recorded comment keeps its video, and its issue links it', async () => {
-  const { issueDescription } = await import('../src/features/linear/submit.ts');
+  const { issueDescription } = await import('../src/features/board/submit.ts');
   const s = await db.createSession({ name: 'Recorded' });
   const c = await db.addComment(
     {
@@ -650,7 +650,7 @@ test('MAS-243: the issue carries every field set for the session', async () => {
 });
 
 test('the settings rows reach the issue as the send screen builds them; filters never do', async () => {
-  const { readConfiguration } = await import('../src/features/linear/configuration.ts');
+  const { readConfiguration } = await import('../src/features/board/configuration.ts');
   const v = (field: string, value: string | number) => ({
     id: field,
     configuration_id: 'c',
@@ -728,7 +728,7 @@ test('a parent created by an earlier attempt is picked up, and renamed if the re
 });
 
 test('ending a send attaches the trail, then the console log, then the recordings', async () => {
-  const { finishSession } = await import('../src/features/linear/submit.ts');
+  const { finishSession } = await import('../src/features/board/submit.ts');
   const { s, items } = await session(1);
   await sendBatch('key', s, items, { teamId: 't' }, undefined, fakeLinear(ok).fetchImpl);
   const parent = (await db.getSession(s.id))!.parent!;
@@ -760,7 +760,7 @@ test('ending a send attaches the trail, then the console log, then the recording
 });
 
 test('ending a send without a parent on the board forgets the trail, log and recordings', async () => {
-  const { finishSession } = await import('../src/features/linear/submit.ts');
+  const { finishSession } = await import('../src/features/board/submit.ts');
   const { s, items } = await session(1); // named, but its parent never reached the board
   const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
   await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });

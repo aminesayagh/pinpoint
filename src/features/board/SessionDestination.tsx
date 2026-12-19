@@ -20,10 +20,10 @@ import { useConfiguration } from './useConfiguration';
 import { useLive } from '@/lib/useLive';
 import { finishSession } from './submit';
 import { stopRecording } from '@/features/selection/useRecording';
-import { getIssues, issueFilter, type BoardIssue } from './api';
-import { getTeamOptions } from './linearCache';
+import { getIssues, issueFilter, type BoardIssue } from './linear/api';
+import { getTeamOptions } from './linear/linearCache';
 import { FieldValues, fromValue, toValue, type Options } from './LinearSettings';
-import { linearToken } from './oauth';
+import { linearToken } from './linear/oauth';
 import { NAME_OPTION } from '@/lib/messageNames';
 
 /** Typing offers "Name it …" first, then the board's issues that match (filtered as typed). */

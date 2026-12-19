@@ -31,7 +31,7 @@ import { inProse, linkify, titleOf } from '../feedback/issue.ts';
 import { withMentions, type Member } from './mentions.ts';
 import { layoutOf, pageKey, sendOrder } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
-import { gql, LinearError } from './api.ts';
+import { gql, LinearError } from './linear/api.ts';
 import type { readConfiguration } from './configuration.ts';
 
 /** Where and how issues are created: the session's settings (readConfiguration), with its team. */

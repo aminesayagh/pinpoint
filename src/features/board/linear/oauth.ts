@@ -2,7 +2,7 @@
 // PKCE needs no client secret: an extension can't hide one. Tokens stay on the board record
 // of the local database (MAS-211).
 import { i18n } from '#i18n';
-import { deleteUsers, getBoard, saveBoard, saveUser } from '../../lib/db.ts';
+import { deleteUsers, getBoard, saveBoard, saveUser } from '../../../lib/db.ts';
 import { ENDED, getViewer, LinearError } from './api.ts';
 
 /** The Pinpoint OAuth application in Linear (Settings → API). Public, not a secret. */

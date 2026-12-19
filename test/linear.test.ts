@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { estimateScale, gql, issueFilter, LinearError } from '../src/features/linear/api.ts';
+import { estimateScale, gql, issueFilter, LinearError } from '../src/features/board/linear/api.ts';
 import { blockedByChrome, sitePattern } from '../src/lib/sites.ts';
 
 const answer = (status: number, body: unknown) =>
@@ -136,7 +136,7 @@ test('label groups: one of each group must match, any label within a group', () 
 });
 
 test("a team's options: label groups, milestones per project, active members to mention", async () => {
-  const { getTeamOptions } = await import('../src/features/linear/api.ts');
+  const { getTeamOptions } = await import('../src/features/board/linear/api.ts');
   const page = <T>(nodes: T[], more = false) => ({ nodes, pageInfo: { hasNextPage: more } });
   const team = (labelsMore: boolean) => ({
     data: {

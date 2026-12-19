@@ -45,7 +45,7 @@ import { changeView, clearViews, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 import { updateBadge, updateBadges } from '@/lib/badge';
 import { MSG } from '@/lib/messageNames';
-import { ensureUser } from '@/features/linear/linearCache';
+import { ensureUser } from '@/features/board/linear/linearCache';
 
 const MENU = 'pinpoint-comment';
 const menuTitle = (session: boolean) => (session ? i18n.t('menu.comment') : i18n.t('menu.start'));

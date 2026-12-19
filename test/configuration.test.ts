@@ -46,7 +46,7 @@ await v1.put('review_sessions', {
 v1.close();
 
 const db = await import('../src/lib/db.ts');
-const { readConfiguration } = await import('../src/features/linear/configuration.ts');
+const { readConfiguration } = await import('../src/features/board/configuration.ts');
 const config = async (id?: string) =>
   readConfiguration(await db.listConfigurationSettings(id ?? (await db.defaultConfigurationId())));
 

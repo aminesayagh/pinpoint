@@ -1,5 +1,5 @@
 import { i18n } from '#i18n';
-import { useTeamMembers } from '@/features/linear/useMentions';
+import { useTeamMembers } from '@/features/board/useMentions';
 // A comment opened in place in the side panel's list (board: comment-item, MAS-255). Its page may
 // be gone by now: everything shows here, without it. The header (its pin's number, the picture,
 // the name, the time, ⋯), the whole text, the screenshot and the pasted images as small squares,

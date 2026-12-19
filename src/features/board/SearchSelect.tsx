@@ -1,5 +1,5 @@
 import { ComboBox, Input, Label, ListBox } from '@/components/ui';
-import type { Named } from './api';
+import type { Named } from './linear/api';
 
 /** Pick one item of a board list, with a search (component `select.search`). */
 export function SearchSelect({
