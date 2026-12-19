@@ -198,7 +198,6 @@ destination:
   notAttached: The trail and recordings aren't attached to the parent issue.
   attach: Attach them
   attachAgain: Attach them again
-  unknownTeam: Unknown team
 list:
   groupSort: Group and sort
   groupSortLong: Group and sort the comments

@@ -2,6 +2,7 @@
 // settings: never the Linear connection, which lives on the board record.
 import { i18n } from '#i18n';
 import { SETTING, type ConfigurationSetting, type SettingInput } from '../../lib/db.ts';
+import { BASE_FIELDS } from './configuration.ts';
 
 const KIND = 'pinpoint-configuration';
 
@@ -10,19 +11,7 @@ export function toFile(rows: ConfigurationSetting[]) {
   return JSON.stringify({ kind: KIND, version: 1, settings }, null, 2);
 }
 
-const FIELDS = new Set([
-  'team',
-  'project',
-  'priority',
-  'label',
-  // MAS-243
-  'assignee',
-  'state',
-  'cycle',
-  'estimate',
-  'dueDate',
-  'milestone',
-]);
+const FIELDS = new Set<string>(['team', ...BASE_FIELDS]);
 const TYPES = new Set<number>(Object.values(SETTING));
 
 /** The settings of a file, checked one by one. Throws when it isn't a Pinpoint configuration. */

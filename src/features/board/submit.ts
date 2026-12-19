@@ -1,6 +1,6 @@
-// Comments → Linear issues (MAS-67). One issue per comment, created one after the other.
-// The local issue's id is also Linear's issue id: Linear refuses a second issue with the same id,
-// so a retry after an unclear outcome can never create a twin.
+// Comments → issues on the board (MAS-67). One issue per comment, created one after the other,
+// through the board's client (BoardClient: Linear's is linear/client.ts). Each local issue's id
+// lets the board tell a retry from a new issue, so a retry never creates a twin.
 import { i18n } from '#i18n';
 import {
   confirmIssue,
@@ -31,76 +31,44 @@ import { inProse, linkify, titleOf } from '../feedback/issue.ts';
 import { withMentions, type Member } from './mentions.ts';
 import { layoutOf, pageKey, sendOrder } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
-import { gql, LinearError } from './api.ts';
+import type { LinearError } from './linear/api.ts';
 
-export interface Destination {
-  teamId: string;
-  projectId?: string;
-  priority?: number;
-  labelIds?: string[];
-  // MAS-243: the other fields Linear offers. One Linear refuses stops the sending with its reason.
-  assigneeId?: string;
-  stateId?: string;
-  cycleId?: string;
-  estimate?: number;
-  dueDate?: string;
-  milestoneId?: string;
+/** What every board's destination carries, besides its own fields. */
+export interface Target {
   /** UC-90; the default template when unset. */
   titleTemplate?: string;
   /** The session's parent issue on the board: the comments become its sub-issues. */
   parentId?: string;
-  /** The team's members: their "@username" becomes a mention (UC-80). */
+  /** The members: their "@username" becomes a mention (UC-80). */
   members?: Member[];
+}
+
+/**
+ * What the sending asks of a board. Errors are LinearError kinds: `auth` stops the sending,
+ * `rejected` makes the comment a draft again, `network`/`server` leave it not confirmed, and
+ * `exists` from createIssue means an earlier attempt created it.
+ */
+export interface BoardClient<D extends Target = Target> {
+  /** Stores a file on the board; its URL. */
+  upload(file: Blob, name: string): Promise<string>;
+  /** A parent is the review's folder: the comments' own fields don't apply to it. */
+  createIssue(
+    issue: { id: string; title: string },
+    description: string,
+    to: D,
+    asParent?: boolean,
+  ): Promise<CreatedIssue>;
+  /** The issue created under this local id, or null when the board has none. Throws when unclear. */
+  findIssue(id: string): Promise<(CreatedIssue & { title: string }) | null>;
+  renameIssue(id: string, title: string): Promise<void>;
+  /** Links an uploaded file to an issue. Throws unless the board confirms it. */
+  attach(issueId: string, url: string, title: string, subtitle: string): Promise<void>;
 }
 
 export interface CreatedIssue {
   id: string;
   identifier: string;
   url: string;
-}
-
-/** Puts a file (a screenshot, the trail) in Linear's storage; returns its URL. */
-export async function uploadFile(
-  token: string,
-  file: Blob,
-  name: string,
-  fetchImpl: typeof fetch = fetch,
-) {
-  const d = await gql<{
-    fileUpload: {
-      success: boolean;
-      uploadFile?: {
-        uploadUrl: string;
-        assetUrl: string;
-        headers: { key: string; value: string }[];
-      };
-    };
-  }>(
-    token,
-    `mutation($contentType: String!, $filename: String!, $size: Int!) {
-      fileUpload(contentType: $contentType, filename: $filename, size: $size) {
-        success uploadFile { uploadUrl assetUrl headers { key value } }
-      }
-    }`,
-    { contentType: file.type || 'image/png', filename: name, size: file.size },
-    fetchImpl,
-  );
-  const upload = d.fileUpload.uploadFile;
-  if (!d.fileUpload.success || !upload)
-    throw new LinearError(i18n.t('send.uploadRefused'), 'rejected');
-  const headers = new Headers({
-    'Content-Type': file.type || 'image/png',
-    'Cache-Control': 'public, max-age=31536000',
-  });
-  upload.headers.forEach(({ key, value }) => headers.set(key, value));
-  let res: Response;
-  try {
-    res = await fetchImpl(upload.uploadUrl, { method: 'PUT', headers, body: file });
-  } catch (e) {
-    throw new LinearError(i18n.t('send.uploadFailed', [(e as Error).message]), 'network');
-  }
-  if (!res.ok) throw new LinearError(i18n.t('send.uploadHttp', [res.status]), 'rejected');
-  return upload.assetUrl;
 }
 
 const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
@@ -160,44 +128,6 @@ export function issueDescription(
     .join('\n\n');
 }
 
-export async function createIssue(
-  token: string,
-  issue: { id: string; title: string },
-  description: string,
-  to: Destination,
-  fetchImpl: typeof fetch = fetch,
-): Promise<CreatedIssue> {
-  const d = await gql<{ issueCreate: { success: boolean; issue?: CreatedIssue } }>(
-    token,
-    `mutation($input: IssueCreateInput!) {
-      issueCreate(input: $input) { success issue { id identifier url } }
-    }`,
-    {
-      input: {
-        id: issue.id,
-        teamId: to.teamId,
-        projectId: to.projectId,
-        title: issue.title,
-        description,
-        priority: to.priority || undefined,
-        labelIds: to.labelIds?.length ? to.labelIds : undefined,
-        assigneeId: to.assigneeId,
-        stateId: to.stateId,
-        cycleId: to.cycleId,
-        estimate: to.estimate,
-        dueDate: to.dueDate,
-        projectMilestoneId: to.milestoneId,
-        parentId: to.parentId,
-      },
-    },
-    fetchImpl,
-  );
-  if (!d.issueCreate.success || !d.issueCreate.issue) {
-    throw new LinearError(i18n.t('send.notCreated'), 'rejected');
-  }
-  return d.issueCreate.issue;
-}
-
 export interface BatchResult {
   created: number;
   failed: number;
@@ -213,45 +143,30 @@ export interface BatchResult {
  * UC-06: the session's parent issue, created in Linear before its comments if it isn't there
  * yet. It keeps the session's own id, so a retry never makes a twin. Returns its id.
  */
-export async function ensureParent(
-  token: string,
+export async function ensureParent<D extends Target>(
+  board: BoardClient<D>,
   session: Pick<SessionView, 'parent' | 'created_at'>,
-  to: Destination,
-  fetchImpl: typeof fetch = fetch,
+  to: D,
 ) {
   const p = session.parent;
   if (!p) throw new Error(i18n.t('send.nameFirst'));
   if (p.external_id) return p.id;
   let created: CreatedIssue;
   try {
-    created = await createIssue(
-      token,
+    created = await board.createIssue(
       p,
       `Review made with Pinpoint on ${new Date(session.created_at).toLocaleDateString()}. Each comment is a sub-issue.`,
-      // A folder for the review, not a problem: no priority or labels of the comments.
-      { teamId: to.teamId, projectId: to.projectId },
-      fetchImpl,
+      to,
+      true,
     );
   } catch (e) {
-    const err = e as LinearError;
-    if (err.kind !== 'rejected' || !/already exists/i.test(err.message)) throw e;
+    if ((e as LinearError).kind !== 'exists') throw e;
     // Created by an earlier attempt: pick up its key and link.
-    const d = await gql<{ issue: (CreatedIssue & { title: string }) | null }>(
-      token,
-      'query($id: String!) { issue(id: $id) { id identifier url title } }',
-      { id: p.id },
-      fetchImpl,
-    );
-    if (!d.issue) throw e;
-    created = d.issue;
-    // Renamed after that attempt: Linear gets the new name too.
-    if (d.issue.title !== p.title)
-      await gql(
-        token,
-        'mutation($id: String!, $title: String!) { issueUpdate(id: $id, input: { title: $title }) { success } }',
-        { id: p.id, title: p.title },
-        fetchImpl,
-      );
+    const found = await board.findIssue(p.id);
+    if (!found) throw e;
+    created = found;
+    // Renamed after that attempt: the board gets the new name too.
+    if (found.title !== p.title) await board.renameIssue(p.id, p.title);
   }
   await confirmIssue(p.id, created.identifier, created.url);
   return p.id;
@@ -264,7 +179,7 @@ export async function ensureParent(
  * attached.
  */
 export async function finishSession(
-  token: string,
+  board: BoardClient,
   sessionId: string,
   /** Run first, only once all is sent: a recording still running stops (UC-51). */
   stopRecording: () => Promise<unknown> = async () => {},
@@ -280,13 +195,13 @@ export async function finishSession(
     await deleteInteractions(sessionId);
     return true;
   }
-  await sendTrail(token, s, parentId).catch((e: Error) => {
+  await sendTrail(board, s, parentId).catch((e: Error) => {
     throw new Error(i18n.t('send.trailNotAttached', [e.message]));
   });
-  await sendConsole(token, s, parentId).catch((e: Error) => {
+  await sendConsole(board, s, parentId).catch((e: Error) => {
     throw new Error(i18n.t('send.logNotAttached', [e.message]));
   });
-  await sendVideos(token, s, parentId).catch((e: Error) => {
+  await sendVideos(board, s, parentId).catch((e: Error) => {
     throw new Error(i18n.t('send.recordingNotAttached', [e.message]));
   });
   return true;
@@ -298,10 +213,9 @@ const LEVEL_NAME: Record<number, string> = Object.fromEntries(
 
 /** UC-50: the whole console log of the session goes to its parent issue as one file. */
 export async function sendConsole(
-  token: string,
+  board: BoardClient,
   session: Pick<SessionView, 'id'>,
   issueId: string,
-  fetchImpl: typeof fetch = fetch,
 ) {
   const logs = await listSessionLogs(session.id);
   if (!logs.length) return;
@@ -309,52 +223,43 @@ export async function sendConsole(
   const lines = logs.map(
     (l) => `${l.logged_at} ${LEVEL_NAME[l.level]?.padEnd(5)} ${l.page_url}\n  ${l.message}`,
   );
-  const file = new Blob([lines.join('\n')], { type: 'text/plain' });
-  const url = await uploadFile(token, file, 'pinpoint-console.log', fetchImpl);
-  await attach(
-    token,
-    {
-      issueId,
-      url,
-      title: 'Console log',
-      subtitle: `${logs.length} entries, ${errors} ${errors === 1 ? 'error' : 'errors'}`,
-    },
-    fetchImpl,
-  );
+  await attachFile(board, issueId, {
+    file: new Blob([lines.join('\n')], { type: 'text/plain' }),
+    name: 'pinpoint-console.log',
+    title: 'Console log',
+    subtitle: `${logs.length} entries, ${errors} ${errors === 1 ? 'error' : 'errors'}`,
+  });
   // Only those sent: entries printed during the upload stay for the next try.
   await deleteLogs(logs.map((l) => l.id));
 }
 
 /**
- * Attaches an uploaded file to an issue. Throws unless Linear confirms it, so the caller keeps
- * what it would otherwise forget here (the logs, videos and trail are deleted only after this).
+ * Uploads a file and attaches it to an issue. Throws unless the board confirms it, so the caller
+ * keeps what it would otherwise forget here (the logs, videos and trail are deleted only after this).
  */
-async function attach(token: string, input: Record<string, unknown>, fetchImpl: typeof fetch) {
-  const d = await gql<{ attachmentCreate?: { success: boolean } }>(
-    token,
-    `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
-    { input },
-    fetchImpl,
-  );
-  if (!d.attachmentCreate?.success) throw new Error(i18n.t('send.notAttached'));
+async function attachFile(
+  board: BoardClient,
+  issueId: string,
+  { file, name, title, subtitle }: { file: Blob; name: string; title: string; subtitle: string },
+) {
+  await board.attach(issueId, await board.upload(file, name), title, subtitle);
 }
 
 /** UC-51: the session's tab recordings go to its parent issue, then are forgotten here. */
 export async function sendVideos(
-  token: string,
+  board: BoardClient,
   session: Pick<SessionView, 'id'>,
   issueId: string,
-  fetchImpl: typeof fetch = fetch,
 ) {
   const videos = await listSessionVideos(session.id);
   for (const [i, v] of videos.entries()) {
     const n = videos.length > 1 ? ` ${i + 1}` : '';
-    const url = await uploadFile(token, v.file, `pinpoint-recording${n}.webm`, fetchImpl);
-    await attach(
-      token,
-      { issueId, url, title: `Screen recording${n}`, subtitle: 'The review tab, as seen' },
-      fetchImpl,
-    );
+    await attachFile(board, issueId, {
+      file: v.file,
+      name: `pinpoint-recording${n}.webm`,
+      title: `Screen recording${n}`,
+      subtitle: 'The review tab, as seen',
+    });
     // Each one as soon as it is attached: a retry after a failure never attaches it twice.
     await deleteMedia(v.id);
   }
@@ -365,31 +270,20 @@ export async function sendVideos(
  * Recorder file, then forgets it here. Nothing recorded: nothing attached.
  */
 export async function sendTrail(
-  token: string,
+  board: BoardClient,
   session: Pick<SessionView, 'id' | 'name'>,
   issueId: string,
-  fetchImpl: typeof fetch = fetch,
 ) {
   const kept = await listInteractions(session.id);
   const steps = kept.map((i) => i.step);
   if (!steps.length) return;
-  const file = new Blob(
-    [JSON.stringify({ title: session.name || 'Pinpoint review', steps }, null, 2)],
-    {
-      type: 'application/json',
-    },
-  );
-  const url = await uploadFile(token, file, 'pinpoint-trail.json', fetchImpl);
-  await attach(
-    token,
-    {
-      issueId,
-      url,
-      title: 'Interaction trail',
-      subtitle: 'Replay it in Chrome DevTools › Recorder › Import',
-    },
-    fetchImpl,
-  );
+  const trail = JSON.stringify({ title: session.name || 'Pinpoint review', steps }, null, 2);
+  await attachFile(board, issueId, {
+    file: new Blob([trail], { type: 'application/json' }),
+    name: 'pinpoint-trail.json',
+    title: 'Interaction trail',
+    subtitle: 'Replay it in Chrome DevTools › Recorder › Import',
+  });
   // Only those sent: steps recorded during the upload stay for the next try.
   await forgetSentInteractions(session.id, kept);
 }
@@ -402,13 +296,12 @@ export async function sendTrail(
  * - not confirmed: no clear answer after the request; the issue may exist (see MAS-65).
  * A refused connection stops the batch: the remaining comments stay drafts.
  */
-export async function sendBatch(
-  token: string,
+export async function sendBatch<D extends Target>(
+  board: BoardClient<D>,
   session: Pick<SessionView, 'name' | 'created_at' | 'metadata'>,
   comments: CommentView[],
-  to: Destination,
+  to: D,
   onProgress?: (done: number, total: number) => void,
-  fetchImpl: typeof fetch = fetch,
 ): Promise<BatchResult> {
   const result: BatchResult = { created: 0, failed: 0, unknown: 0 };
   comments = [...comments].sort(sendOrder); // UC-109: sub-issues come in this order
@@ -433,49 +326,39 @@ export async function sendBatch(
       result.failed++;
       return { ...result, stoppedBy: (e as Error).message };
     };
-    const urls: string[] = [];
-    for (const [type, name] of [
-      [MEDIA_TYPE.element_screenshot, 'element.png'],
-      [MEDIA_TYPE.page_screenshot, 'page.png'],
-      [MEDIA_TYPE.video, 'recording.webm'], // MAS-239: the recorded box
-    ] as const) {
-      const shot = media.find((m) => m.comment_id === c.id && m.type === type);
-      if (!shot) continue;
+    /** Uploaded once, then kept; a failure costs only this media (UC-87). Throws on a lost connection. */
+    const upload = async (m: (typeof media)[number], name: string) => {
       try {
-        const url =
-          shot.url ??
-          (await uploadFile(token, shot.file, `pinpoint-${c.sequence_number}-${name}`, fetchImpl));
-        urls[type] = url;
-        if (!shot.url) await saveMedia({ ...shot, url }).catch(() => {});
+        const url = m.url ?? (await board.upload(m.file, `pinpoint-${c.sequence_number}-${name}`));
+        if (!m.url) await saveMedia({ ...m, url }).catch(() => {});
+        return url;
       } catch (e) {
-        if ((e as LinearError).kind === 'auth') return stop(e);
-        // UC-87: any other failure costs the screenshot, not the issue.
+        if ((e as LinearError).kind === 'auth') throw e;
         result.mediaFailed = (result.mediaFailed ?? 0) + 1;
       }
-    }
-    // UC-49: the pasted images, the same way: kept once uploaded, a failure costs only that one.
-    // The comment's first, then its answers', in order: they all go in the one issue.
+    };
+    const urls: (string | undefined)[] = [];
     const imageUrls: string[] = [];
-    const images = media.filter((m) => m.type === MEDIA_TYPE.image);
-    for (const [i, image] of images.entries()) {
-      try {
-        const ext = image.file.type.split('/')[1] ?? 'png';
-        const url =
-          image.url ??
-          (await uploadFile(
-            token,
-            image.file,
-            `pinpoint-${c.sequence_number}-image-${i + 1}.${ext}`,
-            fetchImpl,
-          ));
-        imageUrls.push(url);
-        if (!image.url) await saveMedia({ ...image, url }).catch(() => {});
-      } catch (e) {
-        if ((e as LinearError).kind === 'auth') return stop(e);
-        result.mediaFailed = (result.mediaFailed ?? 0) + 1;
+    try {
+      for (const [type, name] of [
+        [MEDIA_TYPE.element_screenshot, 'element.png'],
+        [MEDIA_TYPE.page_screenshot, 'page.png'],
+        [MEDIA_TYPE.video, 'recording.webm'], // MAS-239: the recorded box
+      ] as const) {
+        const shot = media.find((m) => m.comment_id === c.id && m.type === type);
+        if (shot) urls[type] = await upload(shot, name);
       }
+      // UC-49: the pasted images, the comment's first, then its answers', in order: they all go
+      // in the one issue.
+      const images = media.filter((m) => m.type === MEDIA_TYPE.image);
+      for (const [i, image] of images.entries()) {
+        const url = await upload(image, `image-${i + 1}.${image.file.type.split('/')[1] ?? 'png'}`);
+        if (url) imageUrls.push(url);
+      }
+    } catch (e) {
+      return stop(e);
     }
-    // The board is asked now: from here a check in Linear may find it. Released meanwhile (the
+    // The board is asked now: from here a check on the board may find it. Released meanwhile (the
     // background thought this send was gone): nothing is asked, it is a draft already.
     if (!(await requestedIssue(issue.id))) {
       result.failed++;
@@ -484,8 +367,7 @@ export async function sendBatch(
     }
     let created: CreatedIssue;
     try {
-      created = await createIssue(
-        token,
+      created = await board.createIssue(
         issue,
         issueDescription(
           c,
@@ -503,14 +385,13 @@ export async function sendBatch(
           urls[MEDIA_TYPE.video],
         ),
         to,
-        fetchImpl,
       );
     } catch (e) {
       const err = e as LinearError;
-      if (err.kind === 'rejected' && /already exists/i.test(err.message)) {
+      if (err.kind === 'exists') {
         // The same id was created before (an earlier attempt): pick up its link. It exists, so
         // it is never dropped: without a clear answer it stays "not confirmed".
-        if ((await reconcile(token, c, fetchImpl)) === 'created') result.created++;
+        if ((await reconcile(board, c)) === 'created') result.created++;
         else result.unknown++;
         continue;
       }
@@ -533,7 +414,7 @@ export async function sendBatch(
   return result;
 }
 
-/** Sent: the media of the comment and of its answers are in Linear, forgotten here. */
+/** Sent: the media of the comment and of its answers are on the board, forgotten here. */
 async function forgetMedia(c: { id: string; answers?: { id: string }[] }) {
   for (const id of [c.id, ...(c.answers ?? []).map((a) => a.id)])
     await deleteCommentMedia(id).catch(() => {});
@@ -545,31 +426,24 @@ async function forgetMedia(c: { id: string; answers?: { id: string }[] }) {
  * No clear answer: it stays "not confirmed". Never creates anything itself.
  */
 export async function reconcile(
-  token: string,
+  board: BoardClient,
   c: Pick<CommentView, 'id' | 'issue_id'> & { answers?: { id: string }[] },
-  fetchImpl: typeof fetch = fetch,
 ) {
   if (!c.issue_id) return 'missing' as const;
   // Still uploading its media: the board was never asked, so it can't be there yet. Its send
   // goes on (or the background releases it): never dropped from here.
   if (!(await getIssue(c.issue_id))?.requested_at) return 'unclear' as const;
+  // A failed answer or local write leaves it "not confirmed": a send in progress never throws here.
   try {
-    const d = await gql<{ issue: CreatedIssue | null }>(
-      token,
-      'query($id: String!) { issue(id: $id) { id identifier url } }',
-      { id: c.issue_id },
-      fetchImpl,
-    );
-    if (!d.issue) throw new LinearError('Entity not found', 'rejected');
-    await confirmIssue(c.issue_id, d.issue.identifier, d.issue.url);
-    await forgetMedia(c);
-    return 'created' as const;
-  } catch (e) {
-    const err = e as LinearError;
-    if (err.kind === 'rejected' && /not found/i.test(err.message)) {
+    const found = await board.findIssue(c.issue_id);
+    if (!found) {
       await dropIssue(c.id);
       return 'missing' as const;
     }
+    await confirmIssue(c.issue_id, found.identifier, found.url);
+    await forgetMedia(c);
+    return 'created' as const;
+  } catch {
     return 'unclear' as const;
   }
 }

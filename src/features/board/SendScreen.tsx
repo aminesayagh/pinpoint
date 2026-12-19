@@ -13,14 +13,16 @@ import {
   type CommentView,
   type SessionView,
 } from '@/lib/db';
-import { useConfiguration } from '@/features/linear/useConfiguration';
+import { useConfiguration } from '@/features/board/useConfiguration';
+import { readConfiguration } from './configuration';
 import { stayConnected } from '@/lib/messages';
 import { SENDING_PORT } from '@/lib/store';
 import { titleOf, toSend } from '@/features/feedback/issue';
 import { sendOrder } from '@/features/feedback/organize';
-import { type LinearError, type Team } from './api';
-import { forgetTeam, getMembers, getTeams } from './linearCache';
-import { connectLinear, linearToken } from './oauth';
+import { type LinearError, type Team } from './linear/api';
+import { forgetTeam, getMembers, getTeams } from './linear/linearCache';
+import { connectLinear, linearToken } from './linear/oauth';
+import { linearClient } from './linear/client';
 import { SearchSelect } from './SearchSelect';
 import { firstPage, suggestedName } from '@/features/sessions/SessionList';
 import { stopRecording } from '@/features/selection/useRecording';
@@ -116,8 +118,8 @@ export function SendScreen({
    * parent issue (UC-51). Not yet all sent: nothing stops.
    */
   const finish = (token: string) =>
-    finishSession(token, session.id, () => stopRecording(session.id)).catch((e: Error) =>
-      setError(e.message),
+    finishSession(linearClient(token), session.id, () => stopRecording(session.id)).catch(
+      (e: Error) => setError(e.message),
     );
 
   async function send() {
@@ -131,24 +133,16 @@ export function SendScreen({
       const fresh = await getSession(session.id);
       if (!fresh) return onDone();
       const to = {
+        ...readConfiguration(config?.rows),
         teamId,
-        projectId: config?.projectId,
-        priority: config?.priority,
-        labelIds: config?.labelIds,
-        assigneeId: config?.assigneeId,
-        stateId: config?.stateId,
-        cycleId: config?.cycleId,
-        estimate: config?.estimate,
-        dueDate: config?.dueDate,
-        milestoneId: config?.milestoneId,
-        titleTemplate: config?.titleTemplate,
         // Without them, "@username" stays plain text: not worth stopping the send for.
         members: await getMembers(token, teamId).catch(() => []),
       };
-      const parentId = await ensureParent(token, fresh, to);
+      const board = linearClient(token);
+      const parentId = await ensureParent(board, fresh, to);
       // Open while it runs: if this panel closes mid-upload, the background releases the claim.
       const close = stayConnected(SENDING_PORT);
-      const result = await sendBatch(token, fresh, batch, { ...to, parentId }, (done, total) =>
+      const result = await sendBatch(board, fresh, batch, { ...to, parentId }, (done, total) =>
         setStep({ name: 'sending', done, total }),
       ).finally(close);
       await finish(token);
@@ -373,7 +367,7 @@ function Unconfirmed({
           setState('checking');
           try {
             const token = await linearToken();
-            const found = await reconcile(token, row);
+            const found = await reconcile(linearClient(token), row);
             if (found === 'created') await onChecked(token);
             setState(found === 'unclear' ? 'unclear' : 'idle');
           } catch (e) {

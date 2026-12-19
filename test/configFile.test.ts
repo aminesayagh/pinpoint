@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fromFile, toFile } from '../src/features/linear/configFile.ts';
+import { fromFile, toFile } from '../src/features/board/configFile.ts';
 import { SETTING } from '../src/lib/db.ts';
 
 const rows = [

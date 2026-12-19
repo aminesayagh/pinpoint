@@ -4,7 +4,7 @@
 import { i18n } from '#i18n';
 import { useEffect, useState } from 'react';
 import { storage, type WxtStorageItem } from 'wxt/utils/storage';
-import type { Kept } from '@/features/linear/kept';
+import type { Kept } from '@/features/board/kept';
 import type {
   ContextCommentRequest,
   OpenSessionRequest,

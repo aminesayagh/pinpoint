@@ -48,8 +48,8 @@ const toolClass = tv({
   variants: { active: { true: 'bg-default', false: '' } },
 });
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { highlightMentions, useMentions } from '@/features/linear/useMentions';
-import type { Member } from '@/features/linear/mentions';
+import { highlightMentions, useMentions } from '@/features/board/useMentions';
+import type { Member } from '@/features/board/mentions';
 import { emoticonAt } from './emoticons';
 import { DropArea, IMAGE_TYPES, PastedImages, useImageInput } from './PastedImages';
 

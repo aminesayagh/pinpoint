@@ -6,7 +6,7 @@ import {
   mentionAt,
   withMentions,
   type Member,
-} from '../src/features/linear/mentions.ts';
+} from '../src/features/board/mentions.ts';
 
 const sara: Member = {
   id: '1',
