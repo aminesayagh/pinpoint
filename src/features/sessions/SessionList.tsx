@@ -1,5 +1,5 @@
 import { i18n } from '#i18n';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, Play } from 'lucide-react';
 import { Show } from '@/components/Show';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
@@ -25,7 +25,14 @@ export const firstPage = (items: { sequence_number: number; page_title?: string 
 import { suggestedName } from '@/lib/reviewState';
 export { suggestedName };
 
-export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
+export function SessionList({
+  onOpen,
+  onPlay,
+}: {
+  onOpen: (id: string) => void;
+  /** A paused session continues (the popup only starts new ones). */
+  onPlay: (id: string) => void;
+}) {
   const sessions = useLive(listSessions);
   const counts = useLive(commentCounts).value;
   // The search: a session whose name (or suggested name) holds the words typed, in any order.
@@ -63,6 +70,7 @@ export function SessionList({ onOpen }: { onOpen: (id: string) => void }) {
           sessions={open}
           counts={counts}
           onOpen={onOpen}
+          onPlay={onPlay}
           empty={none ?? i18n.t('sessions.noneOpen')}
         />
       </section>
@@ -81,11 +89,13 @@ function Group({
   empty,
   counts,
   onOpen,
+  onPlay,
 }: {
   sessions: SessionView[];
   empty: string;
   counts?: Map<string, { total: number; sent: number; firstPage?: string }>;
   onOpen: (id: string) => void;
+  onPlay?: (id: string) => void;
 }) {
   // Delete asks in the menu itself: "Are you sure?", then deletes (see useConfirmDelete).
   const confirm = useConfirmDelete();
@@ -109,9 +119,22 @@ function Group({
                     <span className="text-xs text-muted">
                       {s.status === SESSION_STATUS.ended && s.ended_at
                         ? `${i18n.t('sessions.endedAgo', [ago(s.ended_at)])} · ${i18n.t('common.comments', c?.total ?? 0)}`
-                        : i18n.t('common.comments', c?.total ?? 0)}
+                        : s.status === SESSION_STATUS.paused
+                          ? `${i18n.t('sessions.paused')} · ${i18n.t('common.comments', c?.total ?? 0)}`
+                          : i18n.t('common.comments', c?.total ?? 0)}
                     </span>
                   </button>
+                  <Show when={onPlay && s.status === SESSION_STATUS.paused}>
+                    <IconButton
+                      label={i18n.t('sessions.play')}
+                      aria-label={i18n.t('sessions.playFor', [
+                        s.name || suggestedName(s, c?.firstPage),
+                      ])}
+                      onPress={() => onPlay?.(s.id)}
+                    >
+                      <Play size={16} />
+                    </IconButton>
+                  </Show>
                   <Dropdown {...confirm.menu(s.id)}>
                     <IconButton
                       label={i18n.t('common.more')}

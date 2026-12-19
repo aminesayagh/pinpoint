@@ -19,26 +19,19 @@ test('a session in progress with no comment shows 0', () => {
   assert.equal(badgeText(reviewState([session('a', SESSION_STATUS.in_progress)], new Map())), '0');
 });
 
-test('the last session ended with unsent comments shows "!"', () => {
-  const s = reviewState(
-    [session('b', SESSION_STATUS.ended)],
-    new Map([['b', { total: 5, sent: 2 }]]) as Counts,
-  );
-  assert.deepEqual([s.kind, s.kind === 'ended' && s.unsent, badgeText(s)], ['ended', 3, '!']);
-});
-
-test('the session ended last counts, even behind a newer paused one', () => {
+test('paused or ended sessions show no badge: the popup offers Start', () => {
   const counts = new Map([
     ['a', { total: 3, sent: 0 }],
-    ['c', { total: 1, sent: 1 }],
+    ['b', { total: 2, sent: 0 }],
   ]) as Counts;
-  const list = [
-    session('b', SESSION_STATUS.paused),
-    session('c', SESSION_STATUS.ended, '2026-12-13T09:00:00Z'),
-    session('a', SESSION_STATUS.ended, '2026-12-13T11:00:00Z'),
-  ];
-  const s = reviewState(list, counts);
-  assert.deepEqual([s.kind, s.kind === 'ended' && s.session.id], ['ended', 'a']);
+  const s = reviewState(
+    [
+      session('b', SESSION_STATUS.paused),
+      session('a', SESSION_STATUS.ended, '2026-12-13T11:00:00Z'),
+    ],
+    counts,
+  );
+  assert.deepEqual([s.kind, badgeText(s)], ['none', '']);
 });
 
 test('all sent, or nothing: no badge', () => {

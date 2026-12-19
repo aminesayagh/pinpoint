@@ -12,7 +12,7 @@ const BAR = 'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface 
 
 /**
  * The footer of the Session screen. In progress (footer.session): only Review done, which ends
- * the session (MAS-253). Ended (footer.ended): like a commit box, the review's name or an issue
+ * the session (MAS-253). Paused (the popup's Pause) or ended (footer.ended): like a commit box, the review's name or an issue
  * of the board picked as its parent (UC-06, UC-68), its settings, then Send n for the comments
  * checked above (MAS-254).
  */
@@ -45,7 +45,8 @@ export function SessionFooter({
     <Variant
       as="footer"
       className={BAR}
-      value={session.status === SESSION_STATUS.ended ? 'ended' : 'in progress'}
+      // Paused or ended: its comments are read and sent from here.
+      value={session.status === SESSION_STATUS.in_progress ? 'in progress' : 'ended'}
       views={{
         'in progress': () => (
           <>

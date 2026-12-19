@@ -4,7 +4,7 @@ import { Show, Variant } from '@/components/Show';
 import { Button } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import { Hint, IconButton } from '@/components/IconButton';
-import { commentCounts, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
+import { commentCounts, listSessions } from '@/lib/db';
 import {
   anyBusy,
   BUSY_ELSEWHERE,
@@ -24,13 +24,12 @@ import {
 } from '@/lib/sites';
 import { useLive } from '@/lib/useLive';
 import { toBackground } from '@/lib/background';
-import { holdRecording } from '@/lib/recorder';
 import { reviewState, suggestedName } from '@/lib/reviewState';
 import type { OpenSessionRequest } from '@/lib/messages';
 
 // The popup of Pinpoint's icon (MAS-289, UC-148): start, follow and end a session without the side
-// panel. Four states, two actions each (session-status on the board). The side panel opens only to
-// list the sessions, read the comments, and send them.
+// panel. One action per state (the popup on the board): Start, or Pause, which opens the side
+// panel to review and send. A blocked page lists the sessions.
 
 /** A request, with when it was made: the side panel and the background drop old ones. */
 const stamped = <T extends object>(request: T) => ({ ...request, at: Date.now() });
@@ -96,33 +95,29 @@ export function Popup() {
       .finally(() => setBusy(false));
   }
 
-  /** UC-10: ends the session in progress, unless a comment is open on a page. */
-  function reviewDone(id: string) {
+  /**
+   * Pause: the session stops taking comments, and the side panel opens on it to review and send.
+   * Not while a comment is open on a page: pausing would close it. The panel pauses it (the popup
+   * closes as the panel opens).
+   */
+  function pause(id: string) {
     if (anyBusy(marks)) {
       return setError(tab && busyIn(marks, tab.windowId) ? BUSY_MESSAGE : BUSY_ELSEWHERE);
     }
     setError(undefined);
-    // The tab recording waits too: the side panel, which would hold it, may be closed.
-    void setSessionStatus(id, SESSION_STATUS.ended)
-      .then(() => holdRecording(id))
-      .catch((e: Error) => setError(i18n.t('toolkit.endFailed', [e.message])));
+    panel({ id, pause: true });
   }
 
   const blocked = !!tab && (blockedByChrome(tab.url) || !sitePattern(tab.url));
-  const action = (label: string, tip: string, onPress: () => void, primary?: boolean) => (
+  const action = (label: string, tip: string, onPress: () => void) => (
     <Hint label={tip}>
-      <Button
-        size="sm"
-        variant={primary ? 'primary' : 'secondary'}
-        className="flex-1"
-        isDisabled={!tab || (primary && busy)}
-        onPress={onPress}
-      >
+      <Button size="sm" className="flex-1" isDisabled={!tab || busy} onPress={onPress}>
         {label}
       </Button>
     </Hint>
   );
 
+  // One action per state: Start when no session is in progress, Pause when one is.
   let body;
   if (!state) body = null;
   else if (blocked)
@@ -133,13 +128,8 @@ export function Popup() {
           {blockedByChrome(tab?.url) ? i18n.t('popup.chromePage') : i18n.t('popup.websitesOnly')}
         </p>
         <p className="text-sm text-muted">{i18n.t('popup.openWebsite')}</p>
-        <div className="flex gap-2">
-          {action(
-            i18n.t('popup.viewSessions'),
-            i18n.t('popup.viewSessionsHint'),
-            () => panel({}),
-            true,
-          )}
+        <div className="flex">
+          {action(i18n.t('popup.viewSessions'), i18n.t('popup.viewSessionsHint'), () => panel({}))}
         </div>
       </>
     );
@@ -152,44 +142,18 @@ export function Popup() {
           {session.name || suggestedName(session, firstPage)}
         </p>
         <p className="text-sm text-muted">{i18n.t('common.comments', total)}</p>
-        <div className="flex gap-2">
-          {action(i18n.t('popup.viewComments'), i18n.t('popup.viewCommentsHint'), () =>
-            panel({ id: session.id }),
-          )}
-          {action(
-            i18n.t('popup.reviewDone'),
-            i18n.t('popup.reviewDoneHint'),
-            () => reviewDone(session.id),
-            true,
-          )}
+        <div className="flex">
+          {action(i18n.t('popup.pause'), i18n.t('popup.pauseHint'), () => pause(session.id))}
         </div>
       </>
     );
-  } else if (state.kind === 'ended')
-    // UC-151: the last session ended with comments not sent yet.
-    body = (
-      <>
-        <p className="text-sm font-medium">{i18n.t('popup.ended')}</p>
-        <p className="text-sm text-muted">{i18n.t('common.notSentYet', state.unsent)}</p>
-        <div className="flex gap-2">
-          {action(i18n.t('popup.start'), i18n.t('popup.startNewHint'), start)}
-          {action(
-            i18n.t('popup.send'),
-            i18n.t('popup.sendHint'),
-            () => panel({ id: state.session.id }),
-            true,
-          )}
-        </div>
-      </>
-    );
-  else
+  } else
     body = (
       <>
         <p className="text-sm font-medium">{i18n.t('popup.reviewSite')}</p>
         <p className="text-sm text-muted">{i18n.t('popup.reviewSiteHint')}</p>
-        <div className="flex gap-2">
-          {action(i18n.t('popup.viewSessions'), i18n.t('popup.viewSessionsHint'), () => panel({}))}
-          {action(i18n.t('popup.start'), i18n.t('popup.startHint'), start, true)}
+        <div className="flex">
+          {action(i18n.t('popup.start'), i18n.t('popup.startHint'), start)}
         </div>
       </>
     );
@@ -211,7 +175,7 @@ export function Popup() {
           <Settings size={16} />
         </IconButton>
       </header>
-      {/* One state at a time: each fades into the next (Start session, Review done). */}
+      {/* One state at a time: each fades into the next (Start session, Pause session). */}
       <Variant value={screen} className="flex flex-col gap-3" views={{ [screen]: () => body }} />
       <Show when={error} as="p" role="alert" className="text-sm text-danger">
         {error}

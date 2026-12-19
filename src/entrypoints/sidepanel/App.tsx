@@ -12,13 +12,7 @@ import { MSG } from '@/lib/messageNames';
 import { held } from '@/lib/panelHold';
 import { SessionList } from '@/features/sessions/SessionList';
 import { SessionView } from '@/features/sessions/SessionView';
-import {
-  createSession,
-  getSession,
-  listSessions,
-  SESSION_STATUS,
-  setSessionStatus,
-} from '@/lib/db';
+import { createSession, listSessions, SESSION_STATUS, setSessionStatus } from '@/lib/db';
 import { environment } from '@/lib/environment';
 import { holdRecording } from '@/features/selection/useRecording';
 import { useLive } from '@/lib/useLive';
@@ -29,29 +23,6 @@ type View =
   | { name: 'sessions' }
   | { name: 'settings'; tab: SettingsTab; file?: FileRequest }
   | { name: 'session'; id: string };
-
-/**
- * Leaves a session: paused, its recording held (Back, or the popup's other screens). Only one in
- * progress: an ended or paused one stays as it is.
- */
-/**
- * Whether going from the session shown (`from`) to another screen (`to`, a session) changes the
- * session in progress: leaving the one in progress pauses it, opening a paused one makes it the
- * one in progress. Only then would a comment being written be lost (busyReason). An ended
- * session, or the list, changes nothing.
- */
-async function changesActive(from?: string, to?: string) {
-  const [left, opened] = await Promise.all([
-    from && from !== to ? getSession(from) : undefined,
-    to ? getSession(to) : undefined,
-  ]);
-  return left?.status === SESSION_STATUS.in_progress || opened?.status === SESSION_STATUS.paused;
-}
-
-function leave(id: string) {
-  void setSessionStatus(id, SESSION_STATUS.paused, SESSION_STATUS.in_progress).catch(() => {});
-  void holdRecording(id).catch(() => {});
-}
 
 const SETTINGS_TITLE: Record<SettingsTab, string> = {
   issues: i18n.t('menu.issuesTitle'),
@@ -96,21 +67,16 @@ export default function App() {
   useEffect(() => {
     let off: (() => void) | undefined;
     let live = true;
-    const take = async (item: ReturnType<typeof openSession>, windowId: number) => {
+    const take = async (item: ReturnType<typeof openSession>) => {
       const request = await takeRequest(item);
       if (!request) return;
-      const shown = viewRef.current;
-      const from = shown?.name === 'session' ? shown.id : undefined;
-      // Not while a comment is open, if it changes the session in progress: said here, as the
-      // popup that asked has closed.
-      if (await changesActive(from, request.id)) {
-        const why = await busyReason(windowId);
-        if (why) return setError(why);
-      }
+      // Showing a session never changes its status: only Start, Pause and Play do. Pause is done
+      // here, not in the popup, which closes as the panel opens.
       setError(undefined);
-      // Leaving the session shown for the list or the settings: as Back, it no longer takes the
-      // comments nor records.
-      if (from && from !== request.id) leave(from);
+      if (request.pause && request.id) {
+        await setSessionStatus(request.id, SESSION_STATUS.paused, SESSION_STATUS.in_progress);
+        void holdRecording(request.id).catch(() => {});
+      }
       setView(
         request.settings
           ? { name: 'settings', tab: 'issues' }
@@ -123,8 +89,8 @@ export default function App() {
       const id = w.id;
       if (!live || id === undefined) return;
       const item = openSession(id);
-      void take(item, id);
-      off = item.watch(() => void take(item, id));
+      void take(item);
+      off = item.watch(() => void take(item));
     });
     return () => {
       live = false;
@@ -143,20 +109,24 @@ export default function App() {
     if (activeId && view?.name === 'sessions') setView({ name: 'session', id: activeId });
   }
 
-  // Back to the list: no session is open, so none takes comments (UC-11). It stays open, without
-  // a pause of its own: "paused" only means "not the one shown" now (MAS-228).
-  const backFrom = (id: string) => {
-    setView({ name: 'sessions' });
-    leave(id);
-  };
+  // Pause is explicit now (the popup): showing a session, or going back to the list, changes
+  // nothing. A paused session shows its comments, to read and send; Play continues it.
+  const backFrom = () => setView({ name: 'sessions' });
 
-  // Opening another session makes it the one in progress: not while a comment is open.
-  async function open(id: string) {
-    const why =
-      (await changesActive(undefined, id)) &&
-      (await busyReason((await browser.windows.getCurrent()).id));
+  function open(id: string) {
+    setError(undefined);
+    setView({ name: 'session', id });
+  }
+
+  // Play on a paused session: it takes the comments again, and pauses the one in progress, so
+  // not while a comment is open.
+  async function play(id: string) {
+    const why = await busyReason((await browser.windows.getCurrent()).id);
     if (why) return setError(why);
     setError(undefined);
+    await setSessionStatus(id, SESSION_STATUS.in_progress).catch((e: Error) =>
+      setError(i18n.t('sessions.openFailed', [e.message])),
+    );
     setView({ name: 'session', id });
   }
 
@@ -237,7 +207,7 @@ export default function App() {
             ),
           sessions: () => (
             <>
-              <SessionList onOpen={(id) => void open(id)} />
+              <SessionList onOpen={open} onPlay={(id) => void play(id)} />
               {footer}
             </>
           ),
@@ -249,7 +219,7 @@ export default function App() {
                 <Show when={error} as="p" role="alert" className="text-sm text-danger">
                   {error}
                 </Show>
-                <SessionView id={view.id} onBack={() => backFrom(view.id)} />
+                <SessionView id={view.id} onBack={backFrom} />
               </>
             ),
           }),
