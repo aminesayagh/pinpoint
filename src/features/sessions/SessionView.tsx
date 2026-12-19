@@ -40,8 +40,9 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const [actions, setActions] = useState<HTMLElement | null>(null);
   // After the comments' filter, where + shows.
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
-  // Leaving the session in progress pauses it, which closes the comment box on the page, in any
-  // window, and loses what is written there. An ended or paused one stays as it is: nothing lost.
+  // Back changes no status, but leaving this screen drops the capture it holds: a comment box
+  // opened from here would lose what is written in it. So Back waits while a comment is open on a
+  // session in progress; a paused or ended one takes no comments, so nothing can be lost.
   const marks = useCaptureBusy();
   const here = marks.here;
   const busy = marks.anywhere && s?.status === SESSION_STATUS.in_progress;
@@ -61,6 +62,15 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   useEffect(() => {
     if (stopped) void holdRecording(id).catch(() => {});
   }, [stopped, id]);
+  // UC-157: a paused session with every comment on the board ends, however that came about: a
+  // sending, a later Check, or a session paused with nothing left to send.
+  const pausedAllSent =
+    s?.status === SESSION_STATUS.paused &&
+    !!items.value?.length &&
+    items.value.every((c) => c.status === 'sent');
+  useEffect(() => {
+    if (pausedAllSent) void endIfAllSent(id).catch(() => {});
+  }, [pausedAllSent, id]);
 
   if (!s)
     return (
@@ -97,11 +107,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
               ids={sending}
               onBack={() => setSending(undefined)}
               // What was left unchecked stays so: the sent ones leave the drafts by themselves.
-              // A paused session with nothing left to send ends (UC-157).
-              onDone={() => {
-                setSending(undefined);
-                void endIfAllSent(id).catch(() => {});
-              }}
+              onDone={() => setSending(undefined)}
             />
           ),
         session: () => (
