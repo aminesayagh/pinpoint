@@ -24,6 +24,7 @@ import { getIssues, issueFilter, type BoardIssue } from './linear/api';
 import { getTeamOptions } from './linear/linearCache';
 import { FieldValues, fromValue, toValue, type Options } from './LinearSettings';
 import { linearToken } from './linear/oauth';
+import { linearClient } from './linear/client';
 import { NAME_OPTION } from '@/lib/messageNames';
 
 /** Typing offers "Name it …" first, then the board's issues that match (filtered as typed). */
@@ -263,7 +264,7 @@ export function AttachTrail({
   const retry = () => {
     setState('busy');
     void linearToken()
-      .then((t) => finishSession(t, session.id, () => stopRecording(session.id)))
+      .then((t) => finishSession(linearClient(t), session.id, () => stopRecording(session.id)))
       .then(
         () => (setError(undefined), setState('done')),
         (e: Error) => (setError(e.message), setState('idle')),

@@ -7,8 +7,9 @@ import type { Member } from '../mentions.ts';
  * auth: the connection expired or was revoked.
  * rejected: Linear answered and refused; nothing was created.
  * network / server: no clear answer; a write may or may not have happened.
+ * exists: refused because an earlier attempt already created it.
  */
-export type LinearErrorKind = 'auth' | 'rejected' | 'network' | 'server';
+export type LinearErrorKind = 'auth' | 'rejected' | 'network' | 'server' | 'exists';
 
 export const ENDED = i18n.t('linear.ended');
 

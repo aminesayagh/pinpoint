@@ -22,6 +22,7 @@ import { sendOrder } from '@/features/feedback/organize';
 import { type LinearError, type Team } from './linear/api';
 import { forgetTeam, getMembers, getTeams } from './linear/linearCache';
 import { connectLinear, linearToken } from './linear/oauth';
+import { linearClient } from './linear/client';
 import { SearchSelect } from './SearchSelect';
 import { firstPage, suggestedName } from '@/features/sessions/SessionList';
 import { stopRecording } from '@/features/selection/useRecording';
@@ -117,8 +118,8 @@ export function SendScreen({
    * parent issue (UC-51). Not yet all sent: nothing stops.
    */
   const finish = (token: string) =>
-    finishSession(token, session.id, () => stopRecording(session.id)).catch((e: Error) =>
-      setError(e.message),
+    finishSession(linearClient(token), session.id, () => stopRecording(session.id)).catch(
+      (e: Error) => setError(e.message),
     );
 
   async function send() {
@@ -137,10 +138,11 @@ export function SendScreen({
         // Without them, "@username" stays plain text: not worth stopping the send for.
         members: await getMembers(token, teamId).catch(() => []),
       };
-      const parentId = await ensureParent(token, fresh, to);
+      const board = linearClient(token);
+      const parentId = await ensureParent(board, fresh, to);
       // Open while it runs: if this panel closes mid-upload, the background releases the claim.
       const close = stayConnected(SENDING_PORT);
-      const result = await sendBatch(token, fresh, batch, { ...to, parentId }, (done, total) =>
+      const result = await sendBatch(board, fresh, batch, { ...to, parentId }, (done, total) =>
         setStep({ name: 'sending', done, total }),
       ).finally(close);
       await finish(token);
@@ -365,7 +367,7 @@ function Unconfirmed({
           setState('checking');
           try {
             const token = await linearToken();
-            const found = await reconcile(token, row);
+            const found = await reconcile(linearClient(token), row);
             if (found === 'created') await onChecked(token);
             setState(found === 'unclear' ? 'unclear' : 'idle');
           } catch (e) {
