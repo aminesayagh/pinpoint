@@ -4,7 +4,14 @@ import { Show, Variant } from '@/components/Show';
 import { ago } from '@/lib/time';
 import { Button } from '@/components/ui';
 import { useEffect, useState } from 'react';
-import { SESSION_STATUS, getSession, listComments, listSessions, setSessionStatus } from '@/lib/db';
+import {
+  SESSION_STATUS,
+  endIfAllSent,
+  getSession,
+  listComments,
+  listSessions,
+  setSessionStatus,
+} from '@/lib/db';
 import { useLive } from '@/lib/useLive';
 import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
@@ -40,7 +47,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const busy = marks.anywhere && s?.status === SESSION_STATUS.in_progress;
   const back = () => (busy ? setError(here ? BUSY_MESSAGE : BUSY_ELSEWHERE) : onBack());
   // The comment or recording is finished: why Back waited no longer holds.
-  if (!busy && (error === BUSY_MESSAGE || error === BUSY_ELSEWHERE)) setError(undefined);
+  if (!marks.anywhere && (error === BUSY_MESSAGE || error === BUSY_ELSEWHERE)) setError(undefined);
 
   // The session was deleted (here or in another window): go back to the list.
   const gone = !session.loading && !session.error && session.value === undefined;
@@ -90,7 +97,11 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
               ids={sending}
               onBack={() => setSending(undefined)}
               // What was left unchecked stays so: the sent ones leave the drafts by themselves.
-              onDone={() => setSending(undefined)}
+              // A paused session with nothing left to send ends (UC-157).
+              onDone={() => {
+                setSending(undefined);
+                void endIfAllSent(id).catch(() => {});
+              }}
             />
           ),
         session: () => (
@@ -118,7 +129,12 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                   <Button
                     size="sm"
                     variant="outline"
-                    onPress={() => change(SESSION_STATUS.in_progress)}
+                    onPress={() =>
+                      // It pauses the session in progress: not while a comment is open.
+                      marks.anywhere
+                        ? setError(here ? BUSY_MESSAGE : BUSY_ELSEWHERE)
+                        : change(SESSION_STATUS.in_progress)
+                    }
                   >
                     {i18n.t('sessions.continue')}
                   </Button>

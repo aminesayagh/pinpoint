@@ -369,6 +369,11 @@ export async function allSent(id: string) {
   return comments.length > 0 && comments.every((c) => c.status === 'sent');
 }
 
+/** A paused session ends once all its comments are sent: nothing is left to review (UC-157). */
+export async function endIfAllSent(id: string) {
+  if (await allSent(id)) await setSessionStatus(id, SESSION_STATUS.ended, SESSION_STATUS.paused);
+}
+
 /** The name is the parent issue's title: renaming changes it, or records the issue. */
 export async function renameSession(id: string, name: string) {
   const tx = (await db()).transaction(['sessions', 'issues'], 'readwrite');
