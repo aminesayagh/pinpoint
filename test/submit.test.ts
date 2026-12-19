@@ -176,6 +176,27 @@ test('unclear outcomes are checked in Linear, never resent blindly', async () =>
   assert.equal(after[0]!.issue?.external_id, 'MAS-9');
 });
 
+test('a failed local write while checking leaves it not confirmed, never throws', async () => {
+  const { s, items } = await session(1);
+  await db.claimComment(items[0]!.id, () => 'x');
+  await db.requestedIssue(items[0]!.id);
+  const [c] = await saved(s.id);
+  const fetchImpl = (async () =>
+    Response.json({
+      data: { issue: { id: c!.issue_id, identifier: 'MAS-9', url: 'https://l/MAS-9' } },
+    })) as unknown as typeof fetch;
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = () => {
+    throw new DOMException('full', 'QuotaExceededError');
+  };
+  try {
+    assert.equal(await reconcile(linearClient('key', fetchImpl), c!), 'unclear');
+  } finally {
+    IDBObjectStore.prototype.put = put;
+  }
+  assert.equal((await saved(s.id))[0]!.status, 'unconfirmed');
+});
+
 test('an unreadable answer to the issue request leaves it not confirmed, never a draft', async () => {
   const { s, items } = await session(1);
   const linear = fakeLinear(() => new Response('<html>oops</html>', { status: 200 }));

@@ -433,17 +433,17 @@ export async function reconcile(
   // Still uploading its media: the board was never asked, so it can't be there yet. Its send
   // goes on (or the background releases it): never dropped from here.
   if (!(await getIssue(c.issue_id))?.requested_at) return 'unclear' as const;
-  let found;
+  // A failed answer or local write leaves it "not confirmed": a send in progress never throws here.
   try {
-    found = await board.findIssue(c.issue_id);
+    const found = await board.findIssue(c.issue_id);
+    if (!found) {
+      await dropIssue(c.id);
+      return 'missing' as const;
+    }
+    await confirmIssue(c.issue_id, found.identifier, found.url);
+    await forgetMedia(c);
+    return 'created' as const;
   } catch {
     return 'unclear' as const;
   }
-  if (!found) {
-    await dropIssue(c.id);
-    return 'missing' as const;
-  }
-  await confirmIssue(c.issue_id, found.identifier, found.url);
-  await forgetMedia(c);
-  return 'created' as const;
 }
