@@ -1,6 +1,20 @@
 // Relative .ts import: the unit tests run this file in Node, which has no @/ alias.
 import { SETTING, type ConfigurationSetting } from '../../lib/db.ts';
 
+/** MAS-243: every field Linear offers on a new issue, besides the team. */
+export const BASE_FIELDS = [
+  'project',
+  'priority',
+  'label',
+  'assignee',
+  'state',
+  'cycle',
+  'estimate',
+  'dueDate',
+  'milestone',
+] as const;
+export type BaseField = (typeof BASE_FIELDS)[number];
+
 /**
  * A configuration's settings, read as the Linear destination: team, project, priority,
  * labels, the other issue fields (MAS-243) and the title template. */

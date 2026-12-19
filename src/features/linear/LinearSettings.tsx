@@ -20,6 +20,7 @@ import { ensureUser, forgetAll, getTeamOptions, getTeams } from './linearCache';
 import { AllowedSites } from '@/features/sessions/SiteAccess';
 import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
+import { BASE_FIELDS, type BaseField } from './configuration';
 
 /** A request from the settings menu to export or import the settings file; `at` tells two apart. */
 export type FileRequest = { kind: 'export' | 'import'; at: number };
@@ -148,7 +149,6 @@ function ConnectForm({ error }: { error?: LinearError }) {
   );
 }
 
-/** The team, then the values every new issue gets. Each change saves on its own. */
 type Config = NonNullable<ReturnType<typeof useConfiguration>>;
 
 /** The team, the values every new issue gets, the filter and the title. Each change saves on its own. */
@@ -286,7 +286,7 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
         keep = settings.filter((s) => {
           // Only a priority and a due date mean the same on any team.
           if (!s.field || ['team', 'priority', 'dueDate'].includes(s.field)) return true;
-          rejected.push(REJECTED_NAMES[s.field as BaseField]);
+          rejected.push(NAMES[s.field as BaseField][1]);
           return false;
         });
       } else {
@@ -298,7 +298,7 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
             ?.value as string | undefined;
           const v = { field: s.field!, value: String(s.value) };
           if (!o.complete || isKnown(v, o, project)) return true;
-          rejected.push(REJECTED_NAMES[s.field as BaseField]);
+          rejected.push(NAMES[s.field as BaseField][1]);
           return false;
         });
       }
@@ -360,44 +360,27 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
   );
 }
 
-// MAS-243: every field Linear offers on a new issue. What the reviewer may set is Linear's call.
-type BaseField =
-  | 'project'
-  | 'priority'
-  | 'label'
-  | 'assignee'
-  | 'state'
-  | 'cycle'
-  | 'estimate'
-  | 'dueDate'
-  | 'milestone';
+// MAS-243: every field Linear offers on a new issue (BASE_FIELDS). What the reviewer may set is
+// Linear's call.
 /**
  * Besides, each label group of the board ("Level") is a field of its own, read from the board: a
  * new group shows up with no change here. Its labels are still stored as labels.
  */
 type Field = BaseField | `group:${string}`;
-const FIELD_NAMES: Record<BaseField, string> = {
-  project: i18n.t('settings.project'),
-  priority: i18n.t('settings.priority'),
-  label: i18n.t('settings.label'),
-  assignee: i18n.t('settings.assignee'),
-  state: i18n.t('settings.state'),
-  cycle: i18n.t('settings.cycle'),
-  estimate: i18n.t('settings.estimate'),
-  dueDate: i18n.t('settings.dueDate'),
-  milestone: i18n.t('settings.milestone'),
-};
-/** How a value left out of an imported file is named: "Not on your board, so left out: a label". */
-const REJECTED_NAMES: Record<BaseField, string> = {
-  project: i18n.t('settings.aProject'),
-  priority: i18n.t('settings.aPriority'),
-  label: i18n.t('settings.aLabel'),
-  assignee: i18n.t('settings.anAssignee'),
-  state: i18n.t('settings.aState'),
-  cycle: i18n.t('settings.aCycle'),
-  estimate: i18n.t('settings.anEstimate'),
-  dueDate: i18n.t('settings.aDueDate'),
-  milestone: i18n.t('settings.aMilestone'),
+/**
+ * Each field's name, then how a value left out of an imported file is named ("Not on your board,
+ * so left out: a label").
+ */
+const NAMES: Record<BaseField, [name: string, rejected: string]> = {
+  project: [i18n.t('settings.project'), i18n.t('settings.aProject')],
+  priority: [i18n.t('settings.priority'), i18n.t('settings.aPriority')],
+  label: [i18n.t('settings.label'), i18n.t('settings.aLabel')],
+  assignee: [i18n.t('settings.assignee'), i18n.t('settings.anAssignee')],
+  state: [i18n.t('settings.state'), i18n.t('settings.aState')],
+  cycle: [i18n.t('settings.cycle'), i18n.t('settings.aCycle')],
+  estimate: [i18n.t('settings.estimate'), i18n.t('settings.anEstimate')],
+  dueDate: [i18n.t('settings.dueDate'), i18n.t('settings.aDueDate')],
+  milestone: [i18n.t('settings.milestone'), i18n.t('settings.aMilestone')],
 };
 /** One setting: a field of the board and a value id (configuration_settings on the board). */
 export interface Value {
@@ -442,7 +425,7 @@ function isKnown(v: Value, o: Options, project?: string) {
 
 const groupOf = (f: string, o: Options) => o.groups.find((g) => `group:${g.id}` === f);
 const fieldName = (f: Field, o: Options) =>
-  f.startsWith('group:') ? (groupOf(f, o)?.name ?? '') : FIELD_NAMES[f as BaseField];
+  f.startsWith('group:') ? (groupOf(f, o)?.name ?? '') : NAMES[f as BaseField][0];
 /** A label shows under its group's field; anything else as it is stored. */
 const shownField = (v: Value, o: Options): Value => {
   const group = v.field === 'label' && o.labels.find((l) => l.id === v.value)?.group;
@@ -488,10 +471,7 @@ export function FieldValues({
   const values = stored.map((v) => shownField(v, options));
   const onChange = (update: (prev: Value[]) => Value[]) =>
     save_((prev) => update(prev.map((v) => shownField(v, options))).map(storedField));
-  const fields: Field[] = [
-    ...(Object.keys(FIELD_NAMES) as BaseField[]),
-    ...options.groups.map((g) => `group:${g.id}` as const),
-  ];
+  const fields: Field[] = [...BASE_FIELDS, ...options.groups.map((g) => `group:${g.id}` as const)];
   // Labels take several values, and so does a group the board lets pick several.
   const many = (f: Field) => f === 'label' || groupOf(f, options)?.single === false;
   const project = values.find((v) => v.field === 'project')?.value;

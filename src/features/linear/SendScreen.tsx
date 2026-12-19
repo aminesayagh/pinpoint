@@ -14,6 +14,7 @@ import {
   type SessionView,
 } from '@/lib/db';
 import { useConfiguration } from '@/features/linear/useConfiguration';
+import { readConfiguration } from './configuration';
 import { stayConnected } from '@/lib/messages';
 import { SENDING_PORT } from '@/lib/store';
 import { titleOf, toSend } from '@/features/feedback/issue';
@@ -131,17 +132,8 @@ export function SendScreen({
       const fresh = await getSession(session.id);
       if (!fresh) return onDone();
       const to = {
+        ...readConfiguration(config?.rows),
         teamId,
-        projectId: config?.projectId,
-        priority: config?.priority,
-        labelIds: config?.labelIds,
-        assigneeId: config?.assigneeId,
-        stateId: config?.stateId,
-        cycleId: config?.cycleId,
-        estimate: config?.estimate,
-        dueDate: config?.dueDate,
-        milestoneId: config?.milestoneId,
-        titleTemplate: config?.titleTemplate,
         // Without them, "@username" stays plain text: not worth stopping the send for.
         members: await getMembers(token, teamId).catch(() => []),
       };

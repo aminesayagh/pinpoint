@@ -32,26 +32,16 @@ import { withMentions, type Member } from './mentions.ts';
 import { layoutOf, pageKey, sendOrder } from '../feedback/organize.ts';
 // Relative .ts imports: the unit tests run this file in Node, which has no @/ alias.
 import { gql, LinearError } from './api.ts';
+import type { readConfiguration } from './configuration.ts';
 
-export interface Destination {
+/** Where and how issues are created: the session's settings (readConfiguration), with its team. */
+export type Destination = Partial<ReturnType<typeof readConfiguration>> & {
   teamId: string;
-  projectId?: string;
-  priority?: number;
-  labelIds?: string[];
-  // MAS-243: the other fields Linear offers. One Linear refuses stops the sending with its reason.
-  assigneeId?: string;
-  stateId?: string;
-  cycleId?: string;
-  estimate?: number;
-  dueDate?: string;
-  milestoneId?: string;
-  /** UC-90; the default template when unset. */
-  titleTemplate?: string;
   /** The session's parent issue on the board: the comments become its sub-issues. */
   parentId?: string;
   /** The team's members: their "@username" becomes a mention (UC-80). */
   members?: Member[];
-}
+};
 
 export interface CreatedIssue {
   id: string;
@@ -309,31 +299,31 @@ export async function sendConsole(
   const lines = logs.map(
     (l) => `${l.logged_at} ${LEVEL_NAME[l.level]?.padEnd(5)} ${l.page_url}\n  ${l.message}`,
   );
-  const file = new Blob([lines.join('\n')], { type: 'text/plain' });
-  const url = await uploadFile(token, file, 'pinpoint-console.log', fetchImpl);
-  await attach(
-    token,
-    {
-      issueId,
-      url,
-      title: 'Console log',
-      subtitle: `${logs.length} entries, ${errors} ${errors === 1 ? 'error' : 'errors'}`,
-    },
-    fetchImpl,
-  );
+  await attachFile(token, issueId, fetchImpl, {
+    file: new Blob([lines.join('\n')], { type: 'text/plain' }),
+    name: 'pinpoint-console.log',
+    title: 'Console log',
+    subtitle: `${logs.length} entries, ${errors} ${errors === 1 ? 'error' : 'errors'}`,
+  });
   // Only those sent: entries printed during the upload stay for the next try.
   await deleteLogs(logs.map((l) => l.id));
 }
 
 /**
- * Attaches an uploaded file to an issue. Throws unless Linear confirms it, so the caller keeps
+ * Uploads a file and attaches it to an issue. Throws unless Linear confirms it, so the caller keeps
  * what it would otherwise forget here (the logs, videos and trail are deleted only after this).
  */
-async function attach(token: string, input: Record<string, unknown>, fetchImpl: typeof fetch) {
+async function attachFile(
+  token: string,
+  issueId: string,
+  fetchImpl: typeof fetch,
+  { file, name, title, subtitle }: { file: Blob; name: string; title: string; subtitle: string },
+) {
+  const url = await uploadFile(token, file, name, fetchImpl);
   const d = await gql<{ attachmentCreate?: { success: boolean } }>(
     token,
     `mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`,
-    { input },
+    { input: { issueId, url, title, subtitle } },
     fetchImpl,
   );
   if (!d.attachmentCreate?.success) throw new Error(i18n.t('send.notAttached'));
@@ -349,12 +339,12 @@ export async function sendVideos(
   const videos = await listSessionVideos(session.id);
   for (const [i, v] of videos.entries()) {
     const n = videos.length > 1 ? ` ${i + 1}` : '';
-    const url = await uploadFile(token, v.file, `pinpoint-recording${n}.webm`, fetchImpl);
-    await attach(
-      token,
-      { issueId, url, title: `Screen recording${n}`, subtitle: 'The review tab, as seen' },
-      fetchImpl,
-    );
+    await attachFile(token, issueId, fetchImpl, {
+      file: v.file,
+      name: `pinpoint-recording${n}.webm`,
+      title: `Screen recording${n}`,
+      subtitle: 'The review tab, as seen',
+    });
     // Each one as soon as it is attached: a retry after a failure never attaches it twice.
     await deleteMedia(v.id);
   }
@@ -373,23 +363,13 @@ export async function sendTrail(
   const kept = await listInteractions(session.id);
   const steps = kept.map((i) => i.step);
   if (!steps.length) return;
-  const file = new Blob(
-    [JSON.stringify({ title: session.name || 'Pinpoint review', steps }, null, 2)],
-    {
-      type: 'application/json',
-    },
-  );
-  const url = await uploadFile(token, file, 'pinpoint-trail.json', fetchImpl);
-  await attach(
-    token,
-    {
-      issueId,
-      url,
-      title: 'Interaction trail',
-      subtitle: 'Replay it in Chrome DevTools › Recorder › Import',
-    },
-    fetchImpl,
-  );
+  const trail = JSON.stringify({ title: session.name || 'Pinpoint review', steps }, null, 2);
+  await attachFile(token, issueId, fetchImpl, {
+    file: new Blob([trail], { type: 'application/json' }),
+    name: 'pinpoint-trail.json',
+    title: 'Interaction trail',
+    subtitle: 'Replay it in Chrome DevTools › Recorder › Import',
+  });
   // Only those sent: steps recorded during the upload stay for the next try.
   await forgetSentInteractions(session.id, kept);
 }
@@ -433,47 +413,39 @@ export async function sendBatch(
       result.failed++;
       return { ...result, stoppedBy: (e as Error).message };
     };
-    const urls: string[] = [];
-    for (const [type, name] of [
-      [MEDIA_TYPE.element_screenshot, 'element.png'],
-      [MEDIA_TYPE.page_screenshot, 'page.png'],
-      [MEDIA_TYPE.video, 'recording.webm'], // MAS-239: the recorded box
-    ] as const) {
-      const shot = media.find((m) => m.comment_id === c.id && m.type === type);
-      if (!shot) continue;
+    /** Uploaded once, then kept; a failure costs only this media (UC-87). Throws on a lost connection. */
+    const upload = async (m: (typeof media)[number], name: string) => {
       try {
         const url =
-          shot.url ??
-          (await uploadFile(token, shot.file, `pinpoint-${c.sequence_number}-${name}`, fetchImpl));
-        urls[type] = url;
-        if (!shot.url) await saveMedia({ ...shot, url }).catch(() => {});
+          m.url ??
+          (await uploadFile(token, m.file, `pinpoint-${c.sequence_number}-${name}`, fetchImpl));
+        if (!m.url) await saveMedia({ ...m, url }).catch(() => {});
+        return url;
       } catch (e) {
-        if ((e as LinearError).kind === 'auth') return stop(e);
-        // UC-87: any other failure costs the screenshot, not the issue.
+        if ((e as LinearError).kind === 'auth') throw e;
         result.mediaFailed = (result.mediaFailed ?? 0) + 1;
       }
-    }
-    // UC-49: the pasted images, the same way: kept once uploaded, a failure costs only that one.
-    // The comment's first, then its answers', in order: they all go in the one issue.
+    };
+    const urls: (string | undefined)[] = [];
     const imageUrls: string[] = [];
-    const images = media.filter((m) => m.type === MEDIA_TYPE.image);
-    for (const [i, image] of images.entries()) {
-      try {
-        const ext = image.file.type.split('/')[1] ?? 'png';
-        const url =
-          image.url ??
-          (await uploadFile(
-            token,
-            image.file,
-            `pinpoint-${c.sequence_number}-image-${i + 1}.${ext}`,
-            fetchImpl,
-          ));
-        imageUrls.push(url);
-        if (!image.url) await saveMedia({ ...image, url }).catch(() => {});
-      } catch (e) {
-        if ((e as LinearError).kind === 'auth') return stop(e);
-        result.mediaFailed = (result.mediaFailed ?? 0) + 1;
+    try {
+      for (const [type, name] of [
+        [MEDIA_TYPE.element_screenshot, 'element.png'],
+        [MEDIA_TYPE.page_screenshot, 'page.png'],
+        [MEDIA_TYPE.video, 'recording.webm'], // MAS-239: the recorded box
+      ] as const) {
+        const shot = media.find((m) => m.comment_id === c.id && m.type === type);
+        if (shot) urls[type] = await upload(shot, name);
       }
+      // UC-49: the pasted images, the comment's first, then its answers', in order: they all go
+      // in the one issue.
+      const images = media.filter((m) => m.type === MEDIA_TYPE.image);
+      for (const [i, image] of images.entries()) {
+        const url = await upload(image, `image-${i + 1}.${image.file.type.split('/')[1] ?? 'png'}`);
+        if (url) imageUrls.push(url);
+      }
+    } catch (e) {
+      return stop(e);
     }
     // The board is asked now: from here a check in Linear may find it. Released meanwhile (the
     // background thought this send was gone): nothing is asked, it is a draft already.
