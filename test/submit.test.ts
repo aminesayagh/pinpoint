@@ -648,3 +648,129 @@ test('MAS-243: the issue carries every field set for the session', async () => {
   assert.equal(input.dueDate, '2027-01-15');
   assert.equal(input.projectMilestoneId, 'm1');
 });
+
+test('the settings rows reach the issue as the send screen builds them; filters never do', async () => {
+  const { readConfiguration } = await import('../src/features/linear/configuration.ts');
+  const v = (field: string, value: string | number) => ({
+    id: field,
+    configuration_id: 'c',
+    type: db.SETTING.issue_value,
+    field,
+    value,
+  });
+  const rows = [
+    v('team', 't'),
+    v('project', 'p1'),
+    v('priority', 2),
+    v('label', 'l1'),
+    v('label', 'l2'),
+    v('assignee', 'u1'),
+    v('state', 's1'),
+    v('cycle', 'c1'),
+    v('estimate', 3),
+    v('dueDate', '2027-01-15'),
+    v('milestone', 'm1'),
+    { ...v('project', 'other'), id: 'f', type: db.SETTING.issue_filter },
+  ];
+  let input: Record<string, unknown> = {};
+  const fetchImpl = (async (_url: string, init?: RequestInit) => {
+    input = JSON.parse(init!.body as string).variables.input;
+    return Response.json({
+      data: { issueCreate: { success: true, issue: { id: 'i', identifier: 'T-1', url: 'u' } } },
+    });
+  }) as typeof fetch;
+  // As SendScreen: the session's settings, then its team.
+  const to = { ...readConfiguration(rows), teamId: 't' };
+  await createIssue('token', { id: 'i', title: 'Price is wrong' }, 'text', to, fetchImpl);
+  assert.deepEqual(
+    {
+      teamId: input.teamId,
+      projectId: input.projectId,
+      priority: input.priority,
+      labelIds: input.labelIds,
+      assigneeId: input.assigneeId,
+      stateId: input.stateId,
+      cycleId: input.cycleId,
+      estimate: input.estimate,
+      dueDate: input.dueDate,
+      projectMilestoneId: input.projectMilestoneId,
+    },
+    {
+      teamId: 't',
+      projectId: 'p1',
+      priority: 2,
+      labelIds: ['l1', 'l2'],
+      assigneeId: 'u1',
+      stateId: 's1',
+      cycleId: 'c1',
+      estimate: 3,
+      dueDate: '2027-01-15',
+      projectMilestoneId: 'm1',
+    },
+  );
+});
+
+test('a parent created by an earlier attempt is picked up, and renamed if the review was', async () => {
+  const s = await db.createSession({ name: 'New name' });
+  const linear = fakeLinear((n) =>
+    n === 1
+      ? Response.json({ errors: [{ message: 'Entity already exists' }] }, { status: 400 })
+      : n === 2
+        ? Response.json({
+            data: { issue: { id: 'x', identifier: 'MAS-9', url: 'https://l/MAS-9', title: 'Old' } },
+          })
+        : Response.json({ data: { issueUpdate: { success: true } } }),
+  );
+  await ensureParent('key', (await db.getSession(s.id))!, { teamId: 't' }, linear.fetchImpl);
+  assert.equal((await db.getSession(s.id))?.parent?.external_id, 'MAS-9', 'its key is kept');
+  const update = linear.calls.find((c) => c.body?.includes('issueUpdate'));
+  assert.match(update!.body!, /"title":"New name"/);
+});
+
+test('ending a send attaches the trail, then the console log, then the recordings', async () => {
+  const { finishSession } = await import('../src/features/linear/submit.ts');
+  const { s, items } = await session(1);
+  await sendBatch('key', s, items, { teamId: 't' }, undefined, fakeLinear(ok).fetchImpl);
+  const parent = (await db.getSession(s.id))!.parent!;
+  await db.confirmIssue(parent.id, 'MAS-1', 'https://l/MAS-1');
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  await db.addSessionLog({
+    level: db.LOG_LEVEL.error,
+    message: 'boom',
+    page_url: 'https://shop.test/',
+    logged_at: '2026-01-01T00:00:01Z',
+  });
+  await db.addSessionVideo(s.id, new Blob(['webm'], { type: 'video/webm' }));
+  const linear = fakeLinear(ok);
+  const real = globalThis.fetch;
+  globalThis.fetch = linear.fetchImpl;
+  let stopped = false;
+  try {
+    assert.equal(await finishSession('key', s.id, async () => (stopped = true)), true);
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.ok(stopped, 'a recording still running stops first');
+  const titles = linear.calls
+    .filter((c) => c.body?.includes('attachmentCreate'))
+    .map((c) => JSON.parse(c.body!).variables.input.title);
+  assert.deepEqual(titles, ['Interaction trail', 'Console log', 'Screen recording']);
+  assert.equal(await db.trailWaiting(s.id), false, 'all attached, nothing waits');
+});
+
+test('ending a send without a parent on the board forgets the trail, log and recordings', async () => {
+  const { finishSession } = await import('../src/features/linear/submit.ts');
+  const { s, items } = await session(1); // named, but its parent never reached the board
+  const page = { url: 'https://shop.test/', width: 1280, height: 800, scale: 1 };
+  await db.addInteraction(page, { type: 'click', selectors: [['#buy']], offsetX: 1, offsetY: 2 });
+  await db.addSessionVideo(s.id, new Blob(['webm']));
+  let stopped = false;
+  const stop = async () => (stopped = true);
+  assert.equal(await finishSession('key', s.id, stop), false, 'not all sent yet');
+  assert.ok(!stopped, 'nothing stops before all is sent');
+  await sendBatch('key', s, items, { teamId: 't' }, undefined, fakeLinear(ok).fetchImpl);
+  assert.equal(await finishSession('key', s.id, stop), true);
+  assert.deepEqual(await db.listInteractions(s.id), []);
+  assert.deepEqual(await db.listSessionVideos(s.id), []);
+});
