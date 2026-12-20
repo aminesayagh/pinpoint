@@ -16,9 +16,7 @@
     "format": "prettier --write .",
     "test": "node --experimental-strip-types --import ./test/i18n.ts --test test/*.test.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
-    "postinstall": "wxt prepare",
-    "windows": "bash scripts/windows.sh",
-    "windows:scan": "PINPOINT_SCAN=1 bash scripts/windows.sh"
+    "postinstall": "wxt prepare"
   },
   "packageManager": "pnpm@11.20.0",
   "dependencies": {
