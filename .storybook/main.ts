@@ -10,7 +10,12 @@ const messages = async (lang: string) =>
 
 const config: StorybookConfig = {
   stories: ['../src/**/*.stories.tsx'],
-  addons: ['@storybook/addon-docs', '@storybook/addon-mcp'],
+  addons: [
+    '@storybook/addon-docs',
+    '@storybook/addon-a11y',
+    '@storybook/addon-vitest',
+    '@storybook/addon-mcp',
+  ],
   framework: '@storybook/react-vite',
   features: { componentsManifest: true },
   core: { disableTelemetry: true },
