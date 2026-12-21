@@ -11,6 +11,10 @@ export async function resetAll() {
   const stores = [...d.objectStoreNames];
   const tx = d.transaction(stores, 'readwrite');
   await Promise.all([...stores.map((s) => tx.objectStore(s).clear()), tx.done]);
+  // What the database makes when it opens (ensureDefaults in db.ts): the board, disconnected,
+  // and the reviewer's default configuration.
+  await d.put('boards', { id: BOARD_ID, name: 'Linear' });
+  await d.put('configurations', { id: crypto.randomUUID(), board_id: BOARD_ID });
 }
 
 type Message = { type: string; [k: string]: unknown };
