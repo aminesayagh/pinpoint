@@ -15,5 +15,7 @@ const i18n = {
     ) ?? '',
   getUILanguage: () => locale.current,
 };
-Object.assign(fakeBrowser, { i18n });
+// Not in the fake: the keyboard shortcuts set at chrome://extensions/shortcuts (none set here).
+const commands = { getAll: async () => [] };
+Object.assign(fakeBrowser, { i18n, commands });
 Object.assign(globalThis, { chrome: fakeBrowser, browser: fakeBrowser });

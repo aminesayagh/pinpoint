@@ -45,6 +45,7 @@ const config: StorybookConfig = {
         'motion/react',
         'wxt/utils/storage',
         'wxt/browser',
+        '@webext-core/messaging',
       ],
     },
     resolve: {

@@ -268,8 +268,10 @@ export function Toolkit() {
   useLayoutEffect(() => {
     report.current = () => {
       // Layout sizes, not the drawn ones: Motion draws the animation with a transform.
-      const b = box.current!;
-      const r = bar.current!;
+      const b = box.current;
+      const r = bar.current;
+      // Gone: an animation that ends after the bar was removed has nothing left to measure.
+      if (!b || !r) return;
       const width = resizing.current ? Math.max(last.current.width, b.offsetWidth) : b.offsetWidth;
       const height = resizing.current
         ? Math.max(last.current.height, b.offsetHeight)

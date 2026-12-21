@@ -3,10 +3,14 @@
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { addComment, BOARD_ID, createSession, db, saveUser, type NewComment } from '@/lib/db';
 import type { Member } from '@/features/board/mentions';
+import { inBackground } from '@/lib/background';
 
 /** Before each story: the database emptied (the real IndexedDB of this page) and Chrome reset. */
 export async function resetAll() {
+  // The library allows one listener per request: the last story's go first.
+  stopRequests.splice(0).forEach((stop) => stop());
   fakeBrowser.reset();
+  fakePage();
   const d = await db();
   const stores = [...d.objectStoreNames];
   const tx = d.transaction(stores, 'readwrite');
@@ -62,25 +66,41 @@ const page: Pick<NewComment, 'page_url' | 'page_title' | 'metadata'> = {
 
 /** A session in progress, with these comments (text, and optional media) in order. */
 export async function seedSession(
-  comments: { text: string; shot?: Blob; images?: Blob[]; video?: Blob; answers?: string[] }[] = [],
+  comments: {
+    text: string;
+    shot?: Blob;
+    images?: Blob[];
+    video?: Blob;
+    answers?: string[];
+    /** The toolkit size it was made at (none: laptop). */
+    screen?: 'tablet' | 'phone';
+  }[] = [],
 ) {
   const session = await createSession({ name: 'Checkout review' });
   const made = [];
   for (const c of comments) {
     const comment = await addComment(
-      { ...page, session_id: session.id, content: { text: c.text } },
+      {
+        ...page,
+        metadata: { ...page.metadata, screen: c.screen },
+        session_id: session.id,
+        content: { text: c.text },
+      },
       c.shot,
       undefined,
       c.images,
       c.video,
     );
-    for (const a of c.answers ?? [])
+    for (const a of c.answers ?? []) {
+      // Answers are ordered by their time: two in the same millisecond would come in any order.
+      await new Promise((ok) => setTimeout(ok, 5));
       await addComment({
         ...page,
         session_id: session.id,
         parent_comment_id: comment.id,
         content: { text: a },
       });
+    }
     made.push(comment);
   }
   return { session, comments: made };
@@ -97,4 +117,46 @@ export function picture(color = '#2563eb', w = 320, h = 180): Promise<Blob> {
   g.fillRect(w * 0.1, h * 0.2, w * 0.5, h * 0.15);
   g.fillRect(w * 0.1, h * 0.5, w * 0.8, h * 0.3);
   return new Promise((ok) => c.toBlob((b) => ok(b!), 'image/png'));
+}
+
+const stopRequests: (() => void)[] = [];
+
+/**
+ * The background's typed requests (lib/background.ts: whoami, view, openPanel…), answered by the
+ * same library over the fake Chrome. Returns the requests received, in order.
+ */
+export function fakeBackgroundRequests(
+  answers: Partial<{ [K in 'whoami' | 'view' | 'openPanel' | 'setBusy']: () => unknown }>,
+) {
+  const received: { type: string; data: unknown }[] = [];
+  for (const [type, answer] of Object.entries(answers))
+    stopRequests.push(
+      inBackground(type as 'whoami', ({ data }) => {
+        received.push({ type, data });
+        return answer() as never;
+      }),
+    );
+  return received;
+}
+
+/** A tab showing the reviewed page, as the toolkit's background knows it. */
+export async function reviewedTab(url = 'https://shop.example/checkout') {
+  const tab = await fakeBrowser.tabs.create({ url });
+  return { id: tab.id!, windowId: tab.windowId! };
+}
+
+/**
+ * The page script of the reviewed tab (content.ts), faked: `answers` says what to answer each
+ * message type (a function gets the message). Returns every message it received, in order.
+ */
+export function fakePage(answers: Record<string, unknown> = {}) {
+  const received: Message[] = [];
+  Object.assign(fakeBrowser.tabs, {
+    sendMessage: async (_tab: number, m: Message) => {
+      received.push(m);
+      const a = answers[m?.type];
+      return typeof a === 'function' ? a(m) : a;
+    },
+  });
+  return received;
 }
