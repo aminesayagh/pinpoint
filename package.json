@@ -16,7 +16,9 @@
     "format": "prettier --write .",
     "test": "node --experimental-strip-types --import ./test/i18n.ts --test test/*.test.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "packageManager": "pnpm@11.20.0",
   "dependencies": {
@@ -41,6 +43,9 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@react-aria/optimize-locales-plugin": "^2.1.1",
+    "@storybook/addon-docs": "^11.0.7",
+    "@storybook/addon-mcp": "^11.0.7",
+    "@storybook/react-vite": "^11.0.7",
     "@tailwindcss/vite": "^4.3.5",
     "@types/chrome": "^0.3.8",
     "@types/node": "^22.20.7",
@@ -52,6 +57,7 @@
     "fake-indexeddb": "^6.2.8",
     "prettier": "^3.10.1",
     "react-scan": "^0.5.7",
+    "storybook": "^11.0.7",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
