@@ -34,9 +34,11 @@ type Story = StoryObj<typeof meta>;
 const card = (canvas: ReturnType<typeof within>) =>
   canvas.findByRole('dialog', { name: i18n.t('card.comment') });
 /** Thumbnails: "<what>: open full screen", in either language. */
-const fullScreen = i18n.t('media.openFull', ['']).trim();
-const thumbnails = (canvas: ReturnType<typeof within>) =>
-  canvas.findAllByRole('button', { name: (n: string) => n.endsWith(fullScreen) });
+const thumbnails = (canvas: ReturnType<typeof within>) => {
+  // Read at play time: the toolbar's language is set by then, not when this file loads.
+  const fullScreen = i18n.t('media.openFull', ['']).trim();
+  return canvas.findAllByRole('button', { name: (n: string) => n.endsWith(fullScreen) });
+};
 
 export const TextOnly: Story = {
   beforeEach: seed([{ text: 'The total price is wrong after the coupon' }]),

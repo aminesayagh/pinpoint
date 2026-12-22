@@ -17,6 +17,7 @@ import { useBoard, useConfiguration } from '@/features/board/useConfiguration';
 import { LinearError, PRIORITIES, type LabelGroup, type Named, type Team } from './linear/api';
 import { connectLinear, disconnectLinear, linearToken } from './linear/oauth';
 import { ensureUser, forgetAll, getTeamOptions, getTeams } from './linear/linearCache';
+import { ClaudeTest } from '@/features/ai/ClaudeTest';
 import { AllowedSites } from '@/features/sessions/SiteAccess';
 import { fromFile, toFile } from './configFile';
 import { SearchSelect } from './SearchSelect';
@@ -113,7 +114,10 @@ export function LinearSettings({
       />
       {/* MAS-300: the sites are Pinpoint's, not Linear's: listed connected or not. */}
       <Show when={tab === 'account'}>
-        <AllowedSites />
+        <div className="flex flex-col gap-4">
+          <ClaudeTest />
+          <AllowedSites />
+        </div>
       </Show>
     </div>
   );

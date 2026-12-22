@@ -10,10 +10,16 @@ export default defineConfig({
     projects: [
       {
         plugins: [
-          storybookTest({ configDir: resolve('.storybook'), storybookScript: 'pnpm storybook --ci' }),
+          storybookTest({
+            configDir: resolve('.storybook'),
+            storybookScript: 'pnpm storybook --ci',
+          }),
         ],
         test: {
           name: 'storybook',
+          // One story file at a time: in the browser they share one origin, so one local database
+          // that each story empties (fakes.ts resetAll).
+          fileParallelism: false,
           browser: {
             enabled: true,
             provider: playwright({}),
