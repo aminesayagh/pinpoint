@@ -228,12 +228,14 @@ export function CommentItem({
                         {who(
                           ago(a.created_at),
                           <>
-                            <IconButton
-                              label={i18n.t('comment.split')}
-                              onPress={() => run(() => splitAnswer(a.id))}
-                            >
-                              <Split size={16} />
-                            </IconButton>
+                            {!a.ai_answer_id && (
+                              <IconButton
+                                label={i18n.t('comment.split')}
+                                onPress={() => run(() => splitAnswer(a.id))}
+                              >
+                                <Split size={16} />
+                              </IconButton>
+                            )}
                             <CommentMenu
                               id={a.id}
                               onEdit={() => setEditing(a.id)}

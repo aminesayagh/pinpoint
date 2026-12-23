@@ -9,6 +9,7 @@ errors:
   sessionEnded: 'This session is ended: it takes no new comments.'
   noMoreAnswers: This comment can no longer take answers.
   answerGone: This answer is no longer there.
+  aiAnswerStays: An AI answer stays in its comment.
   commentSending: 'This comment is being sent to Linear: it can no longer change here.'
   notAConfigFile: This file isn't a Pinpoint configuration.
   commentGone: This comment no longer exists.

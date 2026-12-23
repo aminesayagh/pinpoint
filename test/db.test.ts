@@ -568,3 +568,17 @@ test('deleting a story or an avatar marks it deleted and drops its drafts; valid
   assert.ok((await d.get('stories', two.story.id))?.deleted_at, 'its stories too');
   assert.equal(await d.get('comments', draft2.id), undefined);
 });
+
+test("UC-76: an AI answer can't be made its own issue", async () => {
+  const s = await db.createSession({});
+  const mine = await db.addComment({ ...page, ...text('mine'), session_id: s.id });
+  const ai = await db.addComment({
+    ...page,
+    ...text('agent answer'),
+    session_id: s.id,
+    parent_comment_id: mine.id,
+    ai_answer_id: 'a1',
+  });
+  await assert.rejects(db.splitAnswer(ai.id), /stays in its comment/);
+  assert.equal((await db.getComment(ai.id))?.parent_comment_id, mine.id, 'it stays an answer');
+});

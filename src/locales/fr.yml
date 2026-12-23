@@ -9,6 +9,7 @@ errors:
   sessionEnded: "Cette revue est terminée : elle n'accepte plus de commentaires."
   noMoreAnswers: Ce commentaire ne peut plus recevoir de réponses.
   answerGone: Cette réponse n'existe plus.
+  aiAnswerStays: Une réponse de l'IA reste dans son commentaire.
   commentSending: "Ce commentaire est en cours d'envoi vers Linear : il ne peut plus être modifié ici."
   notAConfigFile: Ce fichier n'est pas une configuration Pinpoint.
   commentGone: Ce commentaire n'existe plus.

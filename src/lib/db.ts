@@ -891,6 +891,8 @@ export async function splitAnswer(id: string) {
   const answer = await comments.get(id);
   const parent = answer?.parent_comment_id && (await comments.get(answer.parent_comment_id));
   if (!answer || !parent) throw new Error(i18n.t('errors.answerGone'));
+  // UC-76: not for an AI answer. Out of its comment, it would be a numbered AI draft.
+  if (answer.ai_answer_id) throw new Error(i18n.t('errors.aiAnswerStays'));
   await editable(comments, id);
   const all = await comments.index('session_id').getAll(answer.session_id);
   const { element, page_url, page_title, metadata } = parent;
