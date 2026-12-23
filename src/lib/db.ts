@@ -1521,3 +1521,89 @@ async function dropStory(tx: AnyTx, id: string) {
       }
   }
 }
+
+// Chat (UC-178, UC-195, UC-196)
+
+/** An AI answer with the comments it wrote, validated or not, oldest first. */
+export interface AiAnswerView extends AiAnswer {
+  comments: Comment[];
+}
+/** A chat message with its answers, oldest first. */
+export interface ChatMessageView extends ChatMessage {
+  answers: AiAnswerView[];
+}
+
+/** The chat of a session, in time order: each message with its answers and their comments. */
+export async function listChat(sessionId: string): Promise<ChatMessageView[]> {
+  const d = await db();
+  const messages = (await d.getAllFromIndex('chat_messages', 'session_id', sessionId)).sort(
+    byCreated,
+  );
+  const comments = (await d.getAllFromIndex('comments', 'session_id', sessionId)).sort(byTime);
+  const out: ChatMessageView[] = [];
+  for (const m of messages) {
+    const answers = (await d.getAllFromIndex('ai_answers', 'chat_message_id', m.id)).sort(
+      byCreated,
+    );
+    out.push({
+      ...m,
+      answers: answers.map((a) => ({
+        ...a,
+        comments: comments.filter((c) => c.ai_answer_id === a.id && !c.parent_comment_id),
+      })),
+    });
+  }
+  return out;
+}
+
+/** UC-244: an AI draft becomes a comment like the reviewer's: validated, with the next number. */
+export async function validateComment(id: string) {
+  const tx = (await db()).transaction('comments', 'readwrite');
+  const c = await tx.store.get(id);
+  if (!c) throw new Error(i18n.t('errors.commentGone'));
+  if (!isAiDraft(c)) throw new Error(i18n.t('errors.notADraft'));
+  const all = await tx.store.index('session_id').getAll(c.session_id);
+  const next: Comment = {
+    ...c,
+    validated_at: now(),
+    sequence_number: Math.max(0, ...all.map((o) => o.sequence_number ?? 0)) + 1,
+  };
+  await tx.store.put(next);
+  await tx.done;
+  changed();
+  return next;
+}
+
+export async function addChatMessage(data: Omit<ChatMessage, 'id' | 'created_at'>) {
+  const message: ChatMessage = { ...data, id: crypto.randomUUID(), created_at: now() };
+  await (await db()).add('chat_messages', message);
+  changed();
+  return message;
+}
+
+/** An answer on its way (pending): the chat shows it at once. */
+export async function addAiAnswer(
+  data: Pick<AiAnswer, 'chat_message_id' | 'comment_id' | 'agent' | 'offered_agents'>,
+) {
+  const answer: AiAnswer = {
+    ...data,
+    id: crypto.randomUUID(),
+    status: AI_ANSWER_STATUS.pending,
+    created_at: now(),
+  };
+  await (await db()).add('ai_answers', answer);
+  changed();
+  return answer;
+}
+
+/** The answer came, or failed: its status, and the main AI's text or offered agents. */
+export async function setAiAnswer(
+  id: string,
+  patch: Partial<Pick<AiAnswer, 'status' | 'text' | 'offered_agents' | 'seen_at'>>,
+) {
+  const tx = (await db()).transaction('ai_answers', 'readwrite');
+  const a = await tx.store.get(id);
+  if (a) await tx.store.put({ ...a, ...patch });
+  await tx.done;
+  if (a) changed();
+}

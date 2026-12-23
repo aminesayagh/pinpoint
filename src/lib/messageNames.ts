@@ -36,6 +36,8 @@ export const MSG = {
   // Recorder and background → side panel (FromRecorder)
   recordingEnded: 'pinpoint:recording-ended',
   recordingStarted: 'pinpoint:recording-started',
+  // Side panel → background (FromPanel)
+  runAgent: 'pinpoint:run-agent',
 } as const;
 
 /** What every recorder message's name starts with: the recorder answers only those. */

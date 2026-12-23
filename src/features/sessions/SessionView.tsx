@@ -13,7 +13,16 @@ import {
   setSessionStatus,
 } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
-import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
+import {
+  BUSY_ELSEWHERE,
+  BUSY_MESSAGE,
+  panelTabs,
+  useCaptureBusy,
+  useStored,
+  type PanelTab,
+} from '@/lib/store';
+import { Tab, TabList, TabPanel, Tabs } from 'react-aria-components';
+import { Chat } from '@/features/chat/Chat';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendScreen } from '@/features/board/SendScreen';
 import { Capture } from '@/features/selection/Capture';
@@ -21,6 +30,10 @@ import { holdRecording } from '@/features/selection/useRecording';
 import { SiteAccess } from './SiteAccess';
 import { SessionFooter } from './SessionFooter';
 import { firstPage, suggestedName } from './SessionList';
+
+// The chosen tab is underlined, the other muted (board: Comments | Chat).
+const tab =
+  '-mb-px cursor-default border-b-2 border-transparent pb-2 text-sm text-muted outline-none data-[focus-visible]:ring-2 data-[selected]:border-foreground data-[selected]:text-foreground';
 
 export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
   const session = useLive(() => getSession(id), id);
@@ -31,6 +44,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
     (await listSessions()).some((x) => x.status === SESSION_STATUS.in_progress),
   ).value;
   const s = session.value;
+  const tabs = useStored(panelTabs);
   const [error, setError] = useState<string>();
   // MAS-254: the comments checked in the ended session, then the ones being sent. MAS-266: all
   // unsent ones start checked, so the ones unchecked are kept (a new one comes in checked).
@@ -163,31 +177,53 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                 )}
               </SiteAccess>
             </Show>
-            <Show when={items.value} className="flex flex-1 flex-col gap-4">
-              {(items) => (
-                <>
-                  <FeedbackList
-                    items={items}
-                    onActions={setAddSlot}
-                    pins={
-                      s.status === SESSION_STATUS.in_progress
-                        ? 'toolkit'
-                        : anyInProgress === false
-                          ? 'draw'
-                          : 'none'
-                    }
-                    select={stopped ? { checked, onChange: setChecked } : undefined}
-                  />
-                  <SessionFooter
-                    session={s}
-                    items={items}
-                    checked={toSend}
-                    onReviewDone={() => change(SESSION_STATUS.ended)}
-                    onSend={() => setSending(toSend)}
-                  />
-                </>
-              )}
-            </Show>
+            <Tabs
+              selectedKey={tabs?.[id] ?? 'comments'}
+              onSelectionChange={(k) => void panelTabs.setValue({ ...tabs, [id]: k as PanelTab })}
+              className="flex flex-1 flex-col gap-4"
+            >
+              <TabList
+                aria-label={i18n.t('panel.tabs')}
+                className="flex gap-4 border-b border-border"
+              >
+                <Tab id="comments" className={tab}>
+                  {i18n.t('panel.comments')}
+                </Tab>
+                <Tab id="chat" className={tab}>
+                  {i18n.t('panel.chat')}
+                </Tab>
+              </TabList>
+              <TabPanel id="chat" className="flex flex-1 flex-col outline-none">
+                <Chat sessionId={id} />
+              </TabPanel>
+              <TabPanel id="comments" className="flex flex-1 flex-col outline-none">
+                <Show when={items.value} className="flex flex-1 flex-col gap-4">
+                  {(items) => (
+                    <>
+                      <FeedbackList
+                        items={items}
+                        onActions={setAddSlot}
+                        pins={
+                          s.status === SESSION_STATUS.in_progress
+                            ? 'toolkit'
+                            : anyInProgress === false
+                              ? 'draw'
+                              : 'none'
+                        }
+                        select={stopped ? { checked, onChange: setChecked } : undefined}
+                      />
+                      <SessionFooter
+                        session={s}
+                        items={items}
+                        checked={toSend}
+                        onReviewDone={() => change(SESSION_STATUS.ended)}
+                        onSend={() => setSending(toSend)}
+                      />
+                    </>
+                  )}
+                </Show>
+              </TabPanel>
+            </Tabs>
           </div>
         ),
       }}

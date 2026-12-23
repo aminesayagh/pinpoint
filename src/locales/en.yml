@@ -14,6 +14,7 @@ errors:
   notAConfigFile: This file isn't a Pinpoint configuration.
   commentGone: This comment no longer exists.
   notValidated: 'This comment is a draft: validate it first.'
+  notADraft: This comment is no longer a draft.
 linear:
   ended: 'Linear ended the connection. Connect again: your unsent comments are kept.'
   unreachable: 'Could not reach Linear: $1'
@@ -353,3 +354,21 @@ media:
   openFull: '$1: open full screen'
 ui:
   loading: Loading…
+panel:
+  tabs: Comments and chat
+  comments: Comments
+  chat: Chat
+chat:
+  ai: AI
+  aiAgo: AI · $1
+  checking: Checking the page…
+  found: 'Not clear:'
+  nothing: Nothing to report.
+  notAnswered: I couldn't answer.
+  tryAgain: Try again
+  validate: Validate
+agents:
+  title: Agents
+  what: They check this page for problems.
+  prices: Prices
+  pricesWhat: Checks totals and fees

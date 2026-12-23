@@ -590,3 +590,61 @@ test("UC-76: an AI answer can't be made its own issue", async () => {
   await assert.rejects(db.splitAnswer(ai.id), /stays in its comment/);
   assert.equal((await db.getComment(ai.id))?.parent_comment_id, mine.id, 'it stays an answer');
 });
+
+// #184: the chat, an agent's answer and its drafts.
+
+test('the chat lists each message with its answers and their comments, validated or not', async () => {
+  const s = await db.createSession({});
+  const m = await db.addChatMessage({
+    session_id: s.id,
+    page_url: page.page_url,
+    screen: db.SCREEN.laptop,
+  });
+  const a = await db.addAiAnswer({ chat_message_id: m.id, agent: db.AGENT.prices });
+  assert.equal((await db.listChat(s.id))[0]?.answers[0]?.status, db.AI_ANSWER_STATUS.pending);
+  const one = await db.addComment({
+    ...page,
+    ...text('Fees appear late'),
+    session_id: s.id,
+    ai_answer_id: a.id,
+  });
+  // Drafts are listed by their time: two in the same millisecond would come in any order.
+  await new Promise((ok) => setTimeout(ok, 5));
+  const two = await db.addComment({
+    ...page,
+    ...text('Total is unclear'),
+    session_id: s.id,
+    ai_answer_id: a.id,
+  });
+  await db.setAiAnswer(a.id, { status: db.AI_ANSWER_STATUS.answered });
+  await db.validateComment(two.id);
+  const [msg] = await db.listChat(s.id);
+  assert.equal(msg?.answers[0]?.status, db.AI_ANSWER_STATUS.answered);
+  assert.deepEqual(
+    msg?.answers[0]?.comments.map((c) => c.id),
+    [one.id, two.id],
+  );
+  assert.deepEqual(await db.listChat('other'), []);
+});
+
+test('validating a draft gives it the next number, once', async () => {
+  const s = await db.createSession({});
+  await db.addComment({ ...page, ...text('mine'), session_id: s.id });
+  const draft = await db.addComment({
+    ...page,
+    ...text('found'),
+    session_id: s.id,
+    ai_answer_id: 'a',
+  });
+  const done = await db.validateComment(draft.id);
+  assert.equal(done.sequence_number, 2);
+  assert.ok(done.validated_at);
+  assert.equal(db.isAiDraft(done), false);
+  assert.deepEqual(
+    (await db.listComments(s.id)).map((c) => c.content.text),
+    ['mine', 'found'],
+  );
+  await assert.rejects(db.validateComment(draft.id), /no longer a draft/);
+  const mine = (await db.listComments(s.id))[0]!;
+  await assert.rejects(db.validateComment(mine.id), /no longer a draft/, "the reviewer's own");
+});

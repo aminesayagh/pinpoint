@@ -139,9 +139,13 @@ export function fakeBackgroundRequests(
   return received;
 }
 
-/** A tab showing the reviewed page, as the toolkit's background knows it. */
-export async function reviewedTab(url = 'https://shop.example/checkout') {
-  const tab = await fakeBrowser.tabs.create({ url });
+/**
+ * A tab showing the reviewed page, as the toolkit's background knows it. `active`: the active tab
+ * of the focused window, the one the side panel finds (useActiveTab).
+ */
+export async function reviewedTab(url = 'https://shop.example/checkout', active = false) {
+  const windowId = active ? (await fakeBrowser.windows.create({ focused: true }))?.id : undefined;
+  const tab = await fakeBrowser.tabs.create({ url, active, windowId });
   return { id: tab.id!, windowId: tab.windowId! };
 }
 

@@ -1,6 +1,6 @@
 import type { Step } from '@/features/selection/trail';
 import type { ViewportRect } from '@/features/selection/crop';
-import type { CommentElement, PageState } from '@/lib/db';
+import type { Agent, CommentElement, PageState } from '@/lib/db';
 import { MSG } from './messageNames.ts';
 
 export type Area = NonNullable<CommentElement['area']>;
@@ -228,8 +228,16 @@ export interface RecorderState {
 // and the tab check live here, not at each call site. Requests to the background have their own
 // typed helper (background.ts).
 
+/** Side panel → background. */
+export type FromPanel =
+  /**
+   * UC-195: run an agent on the page open in `tabId`. The background runs it (the panel can close
+   * meanwhile) and writes the chat message, the answer and its drafts in the local tables.
+   */
+  { type: typeof MSG.runAgent; sessionId: string; tabId: number; agent: Agent };
+
 /** Messages that go to the extension: from a page, a frame, the recorder or the background. */
-type ToExtension = FromPage | ToRecorder | FromRecorder;
+type ToExtension = FromPage | ToRecorder | FromRecorder | FromPanel;
 
 /**
  * To the extension (the side panel, the background, the recorder): its answer, or undefined when

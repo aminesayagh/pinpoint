@@ -1,0 +1,201 @@
+// The chat of a session (#184): the Prices agent's answer in each of its states, from rows written
+// in the local database as the background writes them. Nothing calls the AI here.
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { i18n } from '#i18n';
+import {
+  AGENT,
+  AI_ANSWER_STATUS,
+  SCREEN,
+  addAiAnswer,
+  addChatMessage,
+  addComment,
+  getComment,
+  listChat,
+  setAiAnswer,
+  validateComment,
+} from '@/lib/db';
+import { MSG } from '@/lib/messageNames';
+import { fakeBackground, reviewedTab, seedSession } from '../../../.storybook/fakes';
+import { Chat } from './Chat';
+
+type State = 'none' | 'checking' | 'answered' | 'validated' | 'nothing' | 'failed';
+
+const url = 'https://shop.example/checkout';
+const page = { page_url: url, metadata: { viewport_width: 1280, viewport_height: 800 } };
+const problems = [
+  {
+    text: 'The delivery fee appears only on the last step.',
+    why_it_matters:
+      'A client sees €84 in the cart and €93.90 at payment: they stop trusting the total.',
+  },
+  {
+    text: '"Free returns" has no condition next to it.',
+    why_it_matters: 'Clients who find a fee later ask for a refund.',
+  },
+];
+
+/** The session the story made, and what the background received. */
+let sessionId = '';
+let tabId = 0;
+let received: { type: string }[] = [];
+
+/** One run of Prices, as the background writes it, stopped at `state`. */
+async function seed(state: State) {
+  const { session } = await seedSession();
+  sessionId = session.id;
+  tabId = (await reviewedTab(url, true)).id;
+  received = fakeBackground();
+  if (state === 'none') return;
+  const m = await addChatMessage({ session_id: sessionId, page_url: url, screen: SCREEN.laptop });
+  const a = await addAiAnswer({ chat_message_id: m.id, agent: AGENT.prices });
+  if (state === 'checking') return;
+  if (state === 'failed') return setAiAnswer(a.id, { status: AI_ANSWER_STATUS.failed });
+  if (state !== 'nothing')
+    for (const p of problems)
+      await addComment({
+        ...page,
+        page_title: 'Checkout',
+        session_id: sessionId,
+        ai_answer_id: a.id,
+        content: { ...p, developer_text: 'Never shown in the panel.' },
+      });
+  await setAiAnswer(a.id, { status: AI_ANSWER_STATUS.answered });
+}
+
+const meta = {
+  title: 'Side panel/Chat',
+  component: Chat,
+  args: { sessionId: '' },
+  parameters: { state: 'answered' satisfies State },
+  // As wide as the side panel.
+  decorators: [(Story) => <div className="flex w-[360px] flex-col">{Story()}</div>],
+  render: (args) => <Chat {...args} sessionId={sessionId} />,
+  beforeEach: ({ parameters }) => seed(parameters.state as State),
+} satisfies Meta<typeof Chat>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** The drafts' lines, named by their text. */
+const drafts = (canvas: ReturnType<typeof within>) =>
+  canvas.findAllByRole('button', { name: (n: string) => problems.some((p) => n.includes(p.text)) });
+
+/** No agent ran yet: only the list of agents, Prices alone. */
+export const Empty: Story = {
+  parameters: { state: 'none' },
+  play: async ({ canvas }) => {
+    await canvas.findByText(i18n.t('agents.what'));
+    await expect(canvas.queryByText(i18n.t('chat.nothing'))).toBeNull();
+  },
+};
+
+/** A click on Prices asks the background to run it on the open tab. */
+export const RunPrices: Story = {
+  parameters: { state: 'none' },
+  play: async ({ canvas }) => {
+    const prices = await canvas.findByRole('button', { name: new RegExp(i18n.t('agents.prices')) });
+    await waitFor(() => expect(prices).toBeEnabled());
+    await userEvent.click(prices);
+    await waitFor(() =>
+      expect(received).toContainEqual({
+        type: MSG.runAgent,
+        sessionId,
+        tabId,
+        agent: AGENT.prices,
+      }),
+    );
+  },
+};
+
+/** W08.2: the answer is on its way; Prices isn't offered again meanwhile. */
+export const Checking: Story = {
+  parameters: { state: 'checking' },
+  play: async ({ canvas }) => {
+    await canvas.findByText(i18n.t('chat.checking'));
+    const prices = await canvas.findByRole('button', {
+      name: new RegExp(i18n.t('agents.pricesWhat')),
+    });
+    await expect(prices).toBeDisabled();
+  },
+};
+
+/** W08.3: what is wrong, one draft per problem. Opening one shows why it matters. */
+export const Answered: Story = {
+  play: async ({ canvas }) => {
+    const [first] = await drafts(canvas);
+    await expect(canvas.queryByText(problems[0]!.why_it_matters)).toBeNull();
+    await userEvent.click(first!);
+    await canvas.findByText(problems[0]!.why_it_matters);
+    await expect(canvas.queryByText('Never shown in the panel.')).toBeNull();
+  },
+};
+
+/** UC-244: its check validates a draft, which takes its number. */
+export const Validate: Story = {
+  play: async ({ canvas }) => {
+    await drafts(canvas);
+    const [check] = canvas.getAllByRole('button', { name: i18n.t('chat.validate') });
+    await userEvent.click(check!);
+    await canvas.findByText('#1');
+    // The check fades out: wait for it to go.
+    await waitFor(() =>
+      expect(canvas.getAllByRole('button', { name: i18n.t('chat.validate') })).toHaveLength(1),
+    );
+  },
+};
+
+/** A validated draft keeps its line, with its number, and no check. */
+export const Validated: Story = {
+  beforeEach: async () => {
+    await validateComment((await draftId(0))!);
+  },
+  play: async ({ canvas }) => {
+    await canvas.findByText('#1');
+  },
+};
+
+/** ⋯ deletes a draft, after "Are you sure?". */
+export const Delete: Story = {
+  play: async ({ canvas }) => {
+    await drafts(canvas);
+    const id = await draftId(0);
+    const [more] = canvas.getAllByRole('button', { name: i18n.t('common.more') });
+    await userEvent.click(more!);
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole('menuitem', { name: i18n.t('common.delete') }));
+    const sure = await body.findByRole('menuitem', { name: i18n.t('common.sure') });
+    sure.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(async () => expect(await getComment(id!)).toBeUndefined());
+    await waitFor(() => expect(canvas.queryByText(problems[0]!.text)).toBeNull());
+  },
+};
+
+/** W08.4: nothing found; nothing is written to fill the space. */
+export const NothingToReport: Story = {
+  parameters: { state: 'nothing' },
+  play: async ({ canvas }) => {
+    await canvas.findByText(i18n.t('chat.nothing'));
+  },
+};
+
+/** The agent couldn't answer: Try again runs it once more. */
+export const NotAnswered: Story = {
+  parameters: { state: 'failed' },
+  play: async ({ canvas }) => {
+    await canvas.findByText(i18n.t('chat.notAnswered'));
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('chat.tryAgain') }));
+    await waitFor(() =>
+      expect(received).toContainEqual({
+        type: MSG.runAgent,
+        sessionId,
+        tabId,
+        agent: AGENT.prices,
+      }),
+    );
+  },
+};
+
+async function draftId(n: number) {
+  return (await listChat(sessionId))[0]?.answers[0]?.comments[n]?.id;
+}
