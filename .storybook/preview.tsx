@@ -1,0 +1,54 @@
+import { locale } from './chrome'; // first: see the file
+import type { Preview } from '@storybook/react-vite';
+import { sb } from 'storybook/test';
+import { MotionConfig } from 'motion/react';
+import '@/assets/tailwind.css';
+import { resetAll } from './fakes';
+
+// The team's members come from Linear (through the session's configuration): the page widgets'
+// stories give theirs with mocked(useTeamMembers).
+sb.mock(import('../src/features/board/useMentions.tsx'), { spy: true });
+
+const preview: Preview = {
+  globalTypes: {
+    theme: {
+      description: 'Light or dark, as the browser is set',
+      toolbar: { title: 'Theme', icon: 'mirror', items: ['light', 'dark'], dynamicTitle: true },
+    },
+    locale: {
+      description: "Chrome's language",
+      toolbar: {
+        icon: 'globe',
+        items: [
+          { value: 'en', title: 'English' },
+          { value: 'fr', title: 'Français' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: { theme: 'light', locale: 'en' },
+  // Each story starts from an empty database and a fresh fake Chrome.
+  beforeEach: resetAll,
+  decorators: [
+    (Story, { globals }) => {
+      // As src/lib/theme.ts does in the extension: the `dark` class on the root.
+      const dark = globals.theme === 'dark';
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.body.classList.add('bg-background', 'text-foreground');
+      locale.current = globals.locale;
+      // Redrawn when the language changes, so every text is asked again.
+      return (
+        // As each extension page: less motion when the system asks for it.
+        <MotionConfig reducedMotion="user">
+          <div key={locale.current} className="p-4">
+            <Story />
+          </div>
+        </MotionConfig>
+      );
+    },
+  ],
+};
+
+export default preview;

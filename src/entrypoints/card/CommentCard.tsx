@@ -202,7 +202,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
               <span className="truncate font-medium">{user?.name ?? i18n.t('card.you')}</span>
               <span className="flex-none text-xs text-muted">{ago(x.created_at)}</span>
               <Show when={draft} as="span" className="ml-auto flex flex-none gap-0.5">
-                {answer && (
+                {answer && !x.ai_answer_id && (
                   <IconButton
                     label={i18n.t('comment.split')}
                     onPress={() => run(() => splitAnswer(x.id))}
