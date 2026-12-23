@@ -353,10 +353,3 @@ media:
   openFull: '$1: open full screen'
 ui:
   loading: Loading…
-claude:
-  noServer: "Pinpoint's server isn't running. Start it, then try again."
-  prompt: Test prompt
-  example: Say hello to Pinpoint in one short sentence.
-  ask: Ask Claude
-  seconds: Answered in $1 s
-  failed: "Claude couldn't answer: $1"

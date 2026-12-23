@@ -353,10 +353,3 @@ media:
   openFull: '$1 : ouvrir en plein écran'
 ui:
   loading: Chargement…
-claude:
-  noServer: "Le serveur de Pinpoint n'est pas démarré. Démarrez-le, puis réessayez."
-  prompt: Message de test
-  example: Dites bonjour à Pinpoint en une courte phrase.
-  ask: Demander à Claude
-  seconds: Réponse en $1 s
-  failed: "Claude n'a pas pu répondre : $1"
