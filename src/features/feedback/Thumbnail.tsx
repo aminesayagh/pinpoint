@@ -31,16 +31,18 @@ export function Thumbnail({ image, alt }: { image: Blob; alt: string }) {
 
 /** Thumbnail of a saved comment's screenshot, loaded on demand (the list does not hold blobs). */
 export function SavedThumbnail({ commentId, alt }: { commentId: string; alt: string }) {
-  const [image, setImage] = useState<Blob>();
+  // undefined while it loads; null when the comment has no screenshot.
+  const [image, setImage] = useState<Blob | null>();
   useEffect(() => {
     let live = true;
     getMedia(commentId, MEDIA_TYPE.element_screenshot).then(
-      (m) => live && setImage(m?.file),
-      () => {},
+      (m) => live && setImage(m?.file ?? null),
+      () => live && setImage(null),
     );
     return () => void (live = false);
   }, [commentId]);
-  // A gray square while it loads, then the screenshot fades in.
+  // A gray square while it loads, then the screenshot fades in; nothing when there is none.
+  if (image === null) return null;
   return (
     <Show
       when={image}

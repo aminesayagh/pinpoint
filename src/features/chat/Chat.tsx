@@ -6,7 +6,7 @@ import { Check, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/IconButton';
 import { For, Show } from '@/components/Show';
-import { Button, tv } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import {
   AI_ANSWER_STATUS,
   listChat,
@@ -72,11 +72,9 @@ export function Chat({
       <Show when={error} as="p" role="alert" className="text-sm text-danger">
         {error}
       </Show>
-      <section
-        aria-labelledby="agents-title"
-        className="flex flex-col rounded-md border border-border"
-      >
-        <header className="border-b border-border px-3 py-2">
+      {/* The agents, as a plain list: one full-width row each (board W05). */}
+      <section aria-labelledby="agents-title" className="flex flex-col gap-1">
+        <header className="px-1">
           <h3 id="agents-title" className="text-sm font-medium">
             {i18n.t('agents.title')}
           </h3>
@@ -86,7 +84,7 @@ export function Chat({
           {(a) => (
             <Button
               variant="ghost"
-              className="h-auto justify-start gap-3 rounded-none px-3 py-2 text-left"
+              className="h-auto w-full justify-start gap-3 px-1 py-1.5 text-left"
               isDisabled={!tab?.id || checking.has(a.id)}
               onPress={() => run(a.id)}
             >
@@ -154,14 +152,10 @@ export function Answer({
   );
 }
 
-const draftBox = tv({
-  base: 'flex flex-col gap-1 rounded-md border border-border bg-surface px-2.5 py-2',
-});
-
 /**
- * A comment the agent wrote, as a line under its answer: what is wrong, and why it matters once
- * opened. A draft has one action, its check, which validates it (UC-244). Validated, it takes its
- * number, and its menu: Show on the page, Delete (board W16.10).
+ * A comment the agent wrote, as a line under its answer, in the comment list's card: its author,
+ * its time and its one action, then what is wrong (and why it matters once opened). A draft's
+ * action is its check (UC-244); validated, its menu: Show on the page, Delete (board W16.10).
  */
 export function Draft({
   comment: c,
@@ -173,60 +167,41 @@ export function Draft({
   onError: (message: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const validated = !!c.validated_at;
   const fail = (e: Error) => onError(i18n.t('settings.saveFailed', [e.message]));
   return (
-    <div className={draftBox()}>
-      <div className="flex items-start gap-2">
-        <Show
-          when={validated}
-          as="span"
-          className="pt-1 text-xs font-medium tabular-nums text-muted"
-        >
-          #{c.sequence_number}
-        </Show>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex min-w-0 flex-1 items-start gap-2 text-left"
-        >
-          <AgentIcon agent={c.agent} size={22} />
-          <span className="flex min-w-0 flex-col">
-            <span className="text-xs">
-              <span className="font-medium">{agentOf(c.agent)?.name()}</span>{' '}
-              <span className="text-muted">{ago(c.created_at)}</span>
-            </span>
-            <span className={open ? 'text-sm' : 'truncate text-sm'}>{c.content.text}</span>
-          </span>
-        </button>
-        <Show
-          when={validated ? (c.status === 'draft' ? 'menu' : undefined) : 'check'}
-          as="span"
-          className="flex flex-none"
-        >
-          {(action) =>
-            action === 'check' ? (
-              <IconButton
-                label={i18n.t('chat.validate')}
-                variant="outline"
-                onPress={() => void validateComment(c.id).catch(fail)}
-              >
-                <Check size={16} />
-              </IconButton>
-            ) : (
-              <CommentMenu
-                id={c.id}
-                onShow={show.canShow(c) && (() => show.open(c))}
-                onError={onError}
-              />
-            )
-          }
-        </Show>
+    <Card className="flex flex-col gap-0.5 p-2">
+      <div className="flex min-h-7 items-center gap-2">
+        <AgentIcon agent={c.agent} size={24} />
+        <span className="truncate font-medium">{agentOf(c.agent)?.name()}</span>
+        <span className="flex-none text-xs text-muted">{ago(c.created_at)}</span>
+        <span className="ml-auto flex flex-none">
+          {!c.validated_at ? (
+            <IconButton
+              label={i18n.t('chat.validate')}
+              onPress={() => void validateComment(c.id).catch(fail)}
+            >
+              <Check size={16} />
+            </IconButton>
+          ) : c.status === 'draft' ? (
+            <CommentMenu
+              id={c.id}
+              onShow={show.canShow(c) && (() => show.open(c))}
+              onError={onError}
+            />
+          ) : null}
+        </span>
       </div>
-      <Show when={open && c.content.why_it_matters} as="p" className="pl-[30px] text-xs text-muted">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="pl-8 text-left"
+      >
+        <span className={open ? 'block' : 'block truncate'}>{c.content.text}</span>
+      </button>
+      <Show when={open && c.content.why_it_matters} as="p" className="pl-8 text-xs text-muted">
         {(why) => why}
       </Show>
-    </div>
+    </Card>
   );
 }

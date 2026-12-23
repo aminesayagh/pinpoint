@@ -134,13 +134,13 @@ export const Answered: Story = {
   },
 };
 
-/** UC-244: its check validates a draft, which takes its number. */
+/** UC-244: its check validates a draft, which then has its menu in place of the check. */
 export const Validate: Story = {
   play: async ({ canvas }) => {
     await drafts(canvas);
     const [check] = canvas.getAllByRole('button', { name: i18n.t('chat.validate') });
     await userEvent.click(check!);
-    await canvas.findByText('#1');
+    await canvas.findByRole('button', { name: i18n.t('common.more') });
     // The check fades out: wait for it to go.
     await waitFor(() =>
       expect(canvas.getAllByRole('button', { name: i18n.t('chat.validate') })).toHaveLength(1),
@@ -158,7 +158,7 @@ export const DraftHasOneAction: Story = {
 };
 
 /**
- * Validated, the line keeps its place with its number, and gets the comment's menu: Show on the
+ * Validated, the line keeps its place, without a number, and gets the comment's menu: Show on the
  * page and Delete, no Edit (an agent wrote it).
  */
 export const Validated: Story = {
@@ -166,7 +166,8 @@ export const Validated: Story = {
     await validateComment((await draftId(0))!);
   },
   play: async ({ canvas }) => {
-    await canvas.findByText('#1');
+    await canvas.findByText(problems[0]!.text);
+    await expect(canvas.queryByText('#1')).toBeNull();
     await userEvent.click(await canvas.findByRole('button', { name: i18n.t('common.more') }));
     const body = within(document.body);
     await body.findByRole('menuitem', { name: i18n.t('comment.show') });

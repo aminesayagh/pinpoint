@@ -482,11 +482,7 @@ function DraftRow({
         <span className="truncate font-medium">{authorName(c.agent, user)}</span>
         <span className="flex-none text-xs text-muted">{ago(c.created_at)}</span>
         <Show when={!ended} as="span" className="ml-auto flex">
-          <IconButton
-            label={i18n.t('list.validateIt', [title])}
-            variant="outline"
-            onPress={validate}
-          >
+          <IconButton label={i18n.t('list.validateIt', [title])} onPress={validate}>
             <Check size={16} />
           </IconButton>
         </Show>
