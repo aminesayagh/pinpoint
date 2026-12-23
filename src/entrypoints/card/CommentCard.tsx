@@ -16,7 +16,7 @@ import { Avatar } from '@/components/Avatar';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
 import { For, Keep, Resize, Show, Variant } from '@/components/Show';
 import { Editor, Reply, SavedImages, Sending } from '@/features/feedback/CommentParts';
-import { AuthorPicture, authorName } from '@/features/chat/agents';
+import { AuthorPicture, authorName, readText } from '@/features/chat/agents';
 import {
   addComment,
   deleteComment,
@@ -220,7 +220,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
                 <Sending />
               </Show>
             </div>
-            <p className="pl-[38px] break-words whitespace-pre-wrap">{x.content.text}</p>
+            <p className="pl-[38px] break-words whitespace-pre-wrap">{readText(x)}</p>
             {/* After the text, as in the comment field (MAS-240); the comment's screenshot first. */}
             <SavedImages commentId={x.id} screenshot={!answer} onViewer={onViewer} />
           </div>

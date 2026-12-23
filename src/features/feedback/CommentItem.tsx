@@ -21,7 +21,7 @@ import {
   type Comment,
   type CommentView,
 } from '@/lib/db';
-import { AuthorPicture, authorName } from '@/features/chat/agents';
+import { AuthorPicture, authorName, readText } from '@/features/chat/agents';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 import { For, Keep, Show, Variant } from '@/components/Show';
@@ -203,7 +203,7 @@ export function CommentItem({
         className="pl-[72px]"
         views={{
           edit: () => editor(c),
-          read: () => <p className="break-words whitespace-pre-wrap">{c.content.text}</p>,
+          read: () => <p className="break-words whitespace-pre-wrap">{readText(c)}</p>,
         }}
       />
       {/* After the text (MAS-240): small squares, the screenshot first, as in the card. */}
@@ -252,7 +252,7 @@ export function CommentItem({
                         )}
                       </div>
                     </div>
-                    <p className="pl-8 break-words whitespace-pre-wrap">{a.content.text}</p>
+                    <p className="pl-8 break-words whitespace-pre-wrap">{readText(a)}</p>
                     <SavedImages commentId={a.id} className="pt-1 pl-8" />
                   </div>
                 ),
