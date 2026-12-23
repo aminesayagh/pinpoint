@@ -4,7 +4,17 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, mocked, userEvent, waitFor, within } from 'storybook/test';
 import { i18n } from '#i18n';
 import { useTeamMembers } from '@/features/board/useMentions';
-import { claimComment, db, getComment } from '@/lib/db';
+import {
+  AGENT,
+  SCREEN,
+  addAiAnswer,
+  addChatMessage,
+  addComment,
+  claimComment,
+  db,
+  getComment,
+  validateComment,
+} from '@/lib/db';
 import { connect, members, picture, seedSession } from '../../../.storybook/fakes';
 import { CommentCard } from './CommentCard';
 
@@ -159,5 +169,34 @@ export const Sent: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: 'SHOP-42' })).toBeVisible();
     await expect(canvas.queryByRole('combobox', { name: i18n.t('field.reply') })).toBeNull();
+  },
+};
+
+/** A comment Prices wrote, validated: the agent's icon and name, and no Edit in its menu. */
+export const WrittenByAnAgent: Story = {
+  beforeEach: async () => {
+    await connect();
+    const { session } = await seedSession();
+    const m = await addChatMessage({
+      session_id: session.id,
+      page_url: 'https://shop.example/checkout',
+      screen: SCREEN.laptop,
+    });
+    const a = await addAiAnswer({ chat_message_id: m.id, agent: AGENT.prices });
+    const c = await addComment({
+      page_url: 'https://shop.example/checkout',
+      metadata: { viewport_width: 1280, viewport_height: 800 },
+      session_id: session.id,
+      ai_answer_id: a.id,
+      content: { text: 'The delivery fee appears only on the last step.' },
+    });
+    id = (await validateComment(c.id)).id;
+  },
+  play: async ({ canvas }) => {
+    await canvas.findByText(i18n.t('agents.prices'));
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('common.more') }));
+    const body = within(document.body);
+    await body.findByRole('menuitem', { name: i18n.t('common.delete') });
+    await expect(body.queryByRole('menuitem', { name: i18n.t('comment.edit') })).toBeNull();
   },
 };

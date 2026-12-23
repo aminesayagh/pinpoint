@@ -52,7 +52,9 @@ async function seed(state: State) {
   if (state === 'checking') return;
   if (state === 'failed') return setAiAnswer(a.id, { status: AI_ANSWER_STATUS.failed });
   if (state !== 'nothing')
-    for (const p of problems)
+    for (const p of problems) {
+      // Listed by their time: two in the same millisecond would come in any order.
+      await new Promise((ok) => setTimeout(ok, 5));
       await addComment({
         ...page,
         page_title: 'Checkout',
@@ -60,13 +62,14 @@ async function seed(state: State) {
         ai_answer_id: a.id,
         content: { ...p, developer_text: 'Never shown in the panel.' },
       });
+    }
   await setAiAnswer(a.id, { status: AI_ANSWER_STATUS.answered });
 }
 
 const meta = {
   title: 'Side panel/Chat',
   component: Chat,
-  args: { sessionId: '' },
+  args: { sessionId: '', pins: 'none' },
   parameters: { state: 'answered' satisfies State },
   // As wide as the side panel.
   decorators: [(Story) => <div className="flex w-[360px] flex-col">{Story()}</div>],
@@ -122,10 +125,11 @@ export const Checking: Story = {
 /** W08.3: what is wrong, one draft per problem. Opening one shows why it matters. */
 export const Answered: Story = {
   play: async ({ canvas }) => {
+    await canvas.findByText(i18n.t('agents.pricesFound'));
     const [first] = await drafts(canvas);
     await expect(canvas.queryByText(problems[0]!.why_it_matters)).toBeNull();
     await userEvent.click(first!);
-    await canvas.findByText(problems[0]!.why_it_matters);
+    await canvas.findByText(problems[0]!.why_it_matters, undefined, { timeout: 3000 });
     await expect(canvas.queryByText('Never shown in the panel.')).toBeNull();
   },
 };
@@ -144,30 +148,51 @@ export const Validate: Story = {
   },
 };
 
-/** A validated draft keeps its line, with its number, and no check. */
+/** A draft has one action, its check: no menu until it is validated (board W16.10). */
+export const DraftHasOneAction: Story = {
+  play: async ({ canvas }) => {
+    await drafts(canvas);
+    await expect(canvas.getAllByRole('button', { name: i18n.t('chat.validate') })).toHaveLength(2);
+    await expect(canvas.queryByRole('button', { name: i18n.t('common.more') })).toBeNull();
+  },
+};
+
+/**
+ * Validated, the line keeps its place with its number, and gets the comment's menu: Show on the
+ * page and Delete, no Edit (an agent wrote it).
+ */
 export const Validated: Story = {
   beforeEach: async () => {
     await validateComment((await draftId(0))!);
   },
   play: async ({ canvas }) => {
     await canvas.findByText('#1');
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('common.more') }));
+    const body = within(document.body);
+    await body.findByRole('menuitem', { name: i18n.t('comment.show') });
+    await body.findByRole('menuitem', { name: i18n.t('common.delete') });
+    await expect(body.queryByRole('menuitem', { name: i18n.t('comment.edit') })).toBeNull();
   },
 };
 
-/** ⋯ deletes a draft, after "Are you sure?". */
-export const Delete: Story = {
+/** A validated comment's menu deletes it, after "Are you sure?". */
+export const DeleteValidated: Story = {
+  beforeEach: async () => {
+    await validateComment((await draftId(0))!);
+  },
   play: async ({ canvas }) => {
-    await drafts(canvas);
     const id = await draftId(0);
-    const [more] = canvas.getAllByRole('button', { name: i18n.t('common.more') });
-    await userEvent.click(more!);
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('common.more') }));
     const body = within(document.body);
     await userEvent.click(await body.findByRole('menuitem', { name: i18n.t('common.delete') }));
     const sure = await body.findByRole('menuitem', { name: i18n.t('common.sure') });
     sure.focus();
     await userEvent.keyboard('{Enter}');
     await waitFor(async () => expect(await getComment(id!)).toBeUndefined());
-    await waitFor(() => expect(canvas.queryByText(problems[0]!.text)).toBeNull());
+    // The line fades out first.
+    await waitFor(() => expect(canvas.queryByText(problems[0]!.text)).toBeNull(), {
+      timeout: 3000,
+    });
   },
 };
 

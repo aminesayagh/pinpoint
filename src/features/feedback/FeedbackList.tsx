@@ -2,11 +2,11 @@ import { i18n } from '#i18n';
 import { Check, ChevronDown, GripVertical, ListFilter } from 'lucide-react';
 import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
-import { Avatar } from '@/components/Avatar';
-import { Keep, Resize, Show, Variant } from '@/components/Show';
+import { For, Keep, Resize, Show, Variant } from '@/components/Show';
 import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
-import { getUser, renumberComments, type CommentView, type User } from '@/lib/db';
+import { getUser, renumberComments, validateComment, type CommentView, type User } from '@/lib/db';
+import { AuthorPicture, authorName } from '@/features/chat/agents';
 import { toTab } from '@/lib/messages';
 import { Sending } from './CommentParts';
 import { usePins, type PageTab } from './usePins';
@@ -46,70 +46,18 @@ function useActivePage() {
 }
 
 /**
- * The comments of a session (UC-26 to UC-30). A row opens its comment in place (MAS-255): its page
- * may be gone, the comment is read, edited and answered here.
+ * Show on the page, for comments listed anywhere in the panel: on the page shown, its pin scrolls
+ * into view and opens; on another page, that page opens first. `pins`: as for FeedbackList; only
+ * the list draws them (`draw`), others only show one.
  */
-export function FeedbackList({
-  items,
-  onActions,
-  select,
-  pins,
-}: {
-  /**
-   * Who draws the comments as pins on the active tab's page (usePins): the toolkit, for the session
-   * in progress; this list, for a session shown while none is in progress; nobody, for one shown
-   * while another is in progress (the page shows that one's): then no row offers its pin.
-   */
-  pins: 'toolkit' | 'draw' | 'none';
-  items: CommentView[];
-  /** MAS-254, the ended session: each unsent comment has a checkbox in place of its number. */
-  select?: { checked: Set<string>; onChange: (checked: Set<string>) => void };
-  /** The place for the session's +, after the filter. */
-  onActions?: (el: HTMLElement | null) => void;
-}) {
-  const [group, setGroup] = useState<GroupBy>('page');
-  const [sort, setSort] = useState<SortBy>('position');
+export function useShowOnPage(
+  items: CommentView[],
+  pins: 'toolkit' | 'draw' | 'none',
+  draw = pins === 'draw',
+) {
   const tab = useActivePage();
-  const { gone, recheck } = usePins(items, tab, pins === 'draw');
-  // A comment of another page: that page opens in the tab, then its pin opens once drawn.
-  // A group being reordered: its comments' ids in the order dragged so far.
-  const [dragging, setDragging] = useState<{ key: string; ids: string[] }>();
-  /** Dropped: the group's comments take their numbers in the new order, sent ones unchanged. */
-  function dropped(list: CommentView[]) {
-    const ids = dragging?.ids;
-    if (!ids) return;
-    // A comment deleted meanwhile is left out.
-    const drafts = ids
-      .map((id) => list.find((c) => c.id === id))
-      .filter((c): c is CommentView => !!c && !c.issue_id);
-    const numbers = drafts.map((c) => c.sequence_number).sort((a, b) => a - b);
-    // The list now follows the numbers, or the row would jump back to its place by position.
-    setSort('order');
-    void renumberComments(drafts.map((c, i) => ({ id: c.id, n: numbers[i]! }))).finally(() =>
-      setDragging(undefined),
-    );
-  }
+  const { gone, recheck } = usePins(items, tab, draw);
   const [pending, setPending] = useState<CommentView>();
-  const user = useLive(getUser).value;
-  const groups = groupComments(items, group, sort);
-  // Shift-click checks every comment between the last one clicked and this one, as listed.
-  const anchor = useRef<string>(undefined);
-  function check(id: string, on: boolean, shift: boolean) {
-    if (!select) return;
-    const order = groups
-      .flatMap((g) => g.items)
-      .filter((c) => c.status === 'draft')
-      .map((c) => c.id);
-    const [a, b] = [order.indexOf(anchor.current ?? ''), order.indexOf(id)];
-    const ids = shift && a >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [id];
-    const next = new Set(select.checked);
-    for (const x of ids)
-      if (on) next.add(x);
-      else next.delete(x);
-    anchor.current = id;
-    select.onChange(next);
-  }
-
   const reveal = (c: CommentView, tabId: number) =>
     void toTab(tabId, { type: MSG.reveal, id: c.id }).then((found) => found === true || recheck());
 
@@ -152,6 +100,78 @@ export function FeedbackList({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once the tab shows its page
   }, [pending, tab]);
 
+  return { tab, canShow, open };
+}
+
+/**
+ * The comments of a session (UC-26 to UC-30). A row opens its comment in place (MAS-255): its page
+ * may be gone, the comment is read, edited and answered here.
+ */
+export function FeedbackList({
+  items,
+  drafts = [],
+  onActions,
+  select,
+  pins,
+}: {
+  /**
+   * Who draws the comments as pins on the active tab's page (usePins): the toolkit, for the session
+   * in progress; this list, for a session shown while none is in progress; nobody, for one shown
+   * while another is in progress (the page shows that one's): then no row offers its pin.
+   */
+  pins: 'toolkit' | 'draw' | 'none';
+  items: CommentView[];
+  /**
+   * The AI drafts, at the bottom: a check validates one, which then goes with the others (board:
+   * comment-list, comment-list.only-drafts). In the ended session, an unchecked checkbox.
+   */
+  drafts?: CommentView[];
+  /** MAS-254, the ended session: each unsent comment has a checkbox in place of its number. */
+  select?: { checked: Set<string>; onChange: (checked: Set<string>) => void };
+  /** The place for the session's +, after the filter. */
+  onActions?: (el: HTMLElement | null) => void;
+}) {
+  const [group, setGroup] = useState<GroupBy>('page');
+  const [sort, setSort] = useState<SortBy>('position');
+  const { canShow, open } = useShowOnPage(items, pins);
+  // A comment of another page: that page opens in the tab, then its pin opens once drawn.
+  // A group being reordered: its comments' ids in the order dragged so far.
+  const [dragging, setDragging] = useState<{ key: string; ids: string[] }>();
+  /** Dropped: the group's comments take their numbers in the new order, sent ones unchanged. */
+  function dropped(list: CommentView[]) {
+    const ids = dragging?.ids;
+    if (!ids) return;
+    // A comment deleted meanwhile is left out.
+    const drafts = ids
+      .map((id) => list.find((c) => c.id === id))
+      .filter((c): c is CommentView => !!c && !c.issue_id);
+    const numbers = drafts.map((c) => c.sequence_number).sort((a, b) => a - b);
+    // The list now follows the numbers, or the row would jump back to its place by position.
+    setSort('order');
+    void renumberComments(drafts.map((c, i) => ({ id: c.id, n: numbers[i]! }))).finally(() =>
+      setDragging(undefined),
+    );
+  }
+  const user = useLive(getUser).value;
+  const groups = groupComments(items, group, sort);
+  // Shift-click checks every comment between the last one clicked and this one, as listed.
+  const anchor = useRef<string>(undefined);
+  function check(id: string, on: boolean, shift: boolean) {
+    if (!select) return;
+    const order = groups
+      .flatMap((g) => g.items)
+      .filter((c) => c.status === 'draft')
+      .map((c) => c.id);
+    const [a, b] = [order.indexOf(anchor.current ?? ''), order.indexOf(id)];
+    const ids = shift && a >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [id];
+    const next = new Set(select.checked);
+    for (const x of ids)
+      if (on) next.add(x);
+      else next.delete(x);
+    anchor.current = id;
+    select.onChange(next);
+  }
+
   return (
     <section className="flex flex-col gap-3 text-sm">
       <div className="flex items-center justify-between gap-2">
@@ -163,7 +183,7 @@ export function FeedbackList({
       </div>
       {/* The hint only before the first comment; + is just above, after "Comments" (MAS-230). */}
       <Show
-        when={items.length > 0}
+        when={items.length > 0 || drafts.length > 0}
         className="flex flex-col gap-3"
         fallback={
           <p className="text-muted">
@@ -210,6 +230,14 @@ export function FeedbackList({
             </Reorder.Group>
           </div>
         ))}
+        <Show when={drafts.length > 0} className="flex flex-col gap-2">
+          <h3 className="text-xs text-muted">{i18n.t('list.drafts')}</h3>
+          <ul className="flex flex-col gap-2">
+            <For each={drafts} by={(c) => c.id} as="li" className="list-none">
+              {(c) => <DraftRow comment={c} user={user} ended={!!select} />}
+            </For>
+          </ul>
+        </Show>
       </Show>
     </section>
   );
@@ -366,10 +394,8 @@ function Row({
                       aria-label={i18n.t('list.open', [c.sequence_number, title])}
                       onClick={() => setOpen('view')}
                     >
-                      <Avatar name={user?.name} url={user?.avatar_url} size={24} />
-                      <span className="truncate font-medium">
-                        {user?.name ?? i18n.t('card.you')}
-                      </span>
+                      <AuthorPicture agent={c.agent} user={user} size={24} />
+                      <span className="truncate font-medium">{authorName(c.agent, user)}</span>
                       <span className="flex-none text-xs text-muted">{time}</span>
                     </button>
                     {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
@@ -380,7 +406,8 @@ function Row({
                       <CommentMenu
                         id={c.id}
                         onShow={onShow}
-                        onEdit={() => setOpen('edit')}
+                        // A comment written by an agent isn't edited (board: Wireframing rules).
+                        onEdit={c.agent ? undefined : () => setOpen('edit')}
                         onError={setError}
                       />
                     </Show>
@@ -419,6 +446,59 @@ function Row({
         </Keep>
       </Resize>
     </Reorder.Item>
+  );
+}
+
+/**
+ * An AI draft's row in the Drafts group: its author, its first line, its screenshot, and its one
+ * action, the check that validates it. In the ended session, an unchecked checkbox does the same.
+ */
+function DraftRow({
+  comment: c,
+  user,
+  ended,
+}: {
+  comment: CommentView;
+  user?: User;
+  ended: boolean;
+}) {
+  const [error, setError] = useState('');
+  const title = c.content.text.split('\n')[0] ?? '';
+  const validate = () =>
+    void validateComment(c.id).catch((e: Error) =>
+      setError(i18n.t('settings.saveFailed', [e.message])),
+    );
+  return (
+    <Card className="flex flex-col gap-0.5 p-2">
+      <div className="flex items-center gap-2">
+        <Show when={ended} as="span" className="grid w-8 flex-none place-items-center">
+          <RowCheck
+            on={false}
+            label={i18n.t('list.validateIt', [title])}
+            onChange={(on) => on && validate()}
+          />
+        </Show>
+        <AuthorPicture agent={c.agent} user={user} size={24} />
+        <span className="truncate font-medium">{authorName(c.agent, user)}</span>
+        <span className="flex-none text-xs text-muted">{ago(c.created_at)}</span>
+        <Show when={!ended} as="span" className="ml-auto flex">
+          <IconButton
+            label={i18n.t('list.validateIt', [title])}
+            variant="outline"
+            onPress={validate}
+          >
+            <Check size={16} />
+          </IconButton>
+        </Show>
+      </div>
+      <p className="truncate pl-8">{title}</p>
+      <div className="mt-1 pl-8">
+        <SavedThumbnail commentId={c.id} alt={i18n.t('list.screenshotOf', [title])} />
+      </div>
+      <Show when={error} as="p" role="alert" className="pl-8 text-xs text-danger">
+        {error}
+      </Show>
+    </Card>
   );
 }
 

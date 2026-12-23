@@ -17,9 +17,11 @@ import {
   getUser,
   editComment,
   splitAnswer,
+  type AuthoredComment,
   type Comment,
   type CommentView,
 } from '@/lib/db';
+import { AuthorPicture, authorName } from '@/features/chat/agents';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 import { For, Keep, Show, Variant } from '@/components/Show';
@@ -40,7 +42,8 @@ export function CommentMenu({
   onError: (message: string) => void;
   /** Unset: an answer, which has no pin of its own. `false`: its page can't show it. */
   onShow?: (() => void) | false;
-  onEdit: () => void;
+  /** Unset: no Edit (a comment written by an agent). */
+  onEdit?: () => void;
 }) {
   const confirm = useConfirmDelete();
   return (
@@ -53,7 +56,7 @@ export function CommentMenu({
           disabledKeys={onShow === false ? ['show'] : []}
           onAction={(k) => {
             if (k === 'show') return onShow && onShow();
-            if (k === 'edit') return onEdit();
+            if (k === 'edit') return onEdit?.();
             confirm.press(id, () =>
               deleteComment(id).catch((e: Error) =>
                 onError(i18n.t('common.deleteFailed', [e.message])),
@@ -66,9 +69,11 @@ export function CommentMenu({
               <Label>{i18n.t('comment.show')}</Label>
             </Dropdown.Item>
           ) : null}
-          <Dropdown.Item id="edit" textValue={i18n.t('comment.edit')}>
-            <Label>{i18n.t('comment.edit')}</Label>
-          </Dropdown.Item>
+          {onEdit ? (
+            <Dropdown.Item id="edit" textValue={i18n.t('comment.edit')}>
+              <Label>{i18n.t('comment.edit')}</Label>
+            </Dropdown.Item>
+          ) : null}
           <Dropdown.Item
             id="delete"
             textValue={i18n.t('common.delete')}
@@ -125,9 +130,9 @@ export function CommentItem({
     );
 
   /** `tools`: shown always; `edits`: only while it is unsent. */
-  const who = (time: ReactNode, edits: ReactNode, tools?: ReactNode) => (
+  const who = (of: AuthoredComment, time: ReactNode, edits: ReactNode, tools?: ReactNode) => (
     <div className="flex min-h-7 items-center gap-2">
-      <span className="truncate font-medium">{user?.name ?? i18n.t('card.you')}</span>
+      <span className="truncate font-medium">{authorName(of.agent, user)}</span>
       <span className="flex-none text-xs text-muted">{time}</span>
       <span className="ml-auto flex flex-none gap-0.5">
         {tools}
@@ -168,17 +173,18 @@ export function CommentItem({
           aria-label={i18n.t('comment.close', [c.sequence_number])}
           onClick={onClose}
         >
-          <Avatar name={user?.name} url={user?.avatar_url} size={24} />
+          <AuthorPicture agent={c.agent} user={user} size={24} />
         </button>
         <div className="min-w-0 flex-1">
           {who(
+            c,
             c.issue?.external_id
               ? i18n.t('comment.sentAs', [c.issue.external_id])
               : ago(c.created_at),
             <CommentMenu
               id={c.id}
               onShow={onShow}
-              onEdit={() => setEditing(c.id)}
+              onEdit={c.agent ? undefined : () => setEditing(c.id)}
               onError={setError}
             />,
             // The row's open icon, turned: it closes (a click on the picture closes it too).
@@ -223,9 +229,10 @@ export function CommentItem({
                 read: () => (
                   <div className="flex flex-col gap-0.5">
                     <div className="flex items-center gap-2">
-                      <Avatar name={user?.name} url={user?.avatar_url} size={24} />
+                      <AuthorPicture agent={a.agent} user={user} size={24} />
                       <div className="min-w-0 flex-1">
                         {who(
+                          a,
                           ago(a.created_at),
                           <>
                             {!a.ai_answer_id && (
@@ -238,7 +245,7 @@ export function CommentItem({
                             )}
                             <CommentMenu
                               id={a.id}
-                              onEdit={() => setEditing(a.id)}
+                              onEdit={a.agent ? undefined : () => setEditing(a.id)}
                               onError={setError}
                             />
                           </>,

@@ -202,6 +202,8 @@ destination:
   attach: Attach them
   attachAgain: Attach them again
 list:
+  drafts: Drafts
+  validateIt: 'Validate: $1'
   groupSort: Group and sort
   groupSortLong: Group and sort the comments
   groupBy: Group by
@@ -214,6 +216,7 @@ list:
   open: 'Open comment $1: $2'
   openComment: Open the comment
   screenshot: Screenshot of comment $1
+  screenshotOf: 'Screenshot: $1'
   unconfirmed: 'Not confirmed: the issue may exist in Linear.'
 sessions:
   noMatch: No session matches.
@@ -362,7 +365,6 @@ chat:
   ai: AI
   aiAgo: AI · $1
   checking: Checking the page…
-  found: 'Not clear:'
   nothing: Nothing to report.
   notAnswered: I couldn't answer.
   tryAgain: Try again
@@ -372,3 +374,4 @@ agents:
   what: They check this page for problems.
   prices: Prices
   pricesWhat: Checks totals and fees
+  pricesFound: 'Wrong prices:'

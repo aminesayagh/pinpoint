@@ -202,6 +202,8 @@ destination:
   attach: Les joindre
   attachAgain: Les joindre à nouveau
 list:
+  drafts: Brouillons
+  validateIt: 'Valider : $1'
   groupSort: Grouper et trier
   groupSortLong: Grouper et trier les commentaires
   groupBy: Grouper par
@@ -214,6 +216,7 @@ list:
   open: 'Ouvrir le commentaire $1 : $2'
   openComment: Ouvrir le commentaire
   screenshot: Capture du commentaire $1
+  screenshotOf: 'Capture : $1'
   unconfirmed: 'Non confirmé : le ticket existe peut-être dans Linear.'
 sessions:
   noMatch: Aucune revue ne correspond.
@@ -362,7 +365,6 @@ chat:
   ai: IA
   aiAgo: IA · $1
   checking: Je vérifie la page…
-  found: 'Pas clair :'
   nothing: Rien à signaler.
   notAnswered: Je n'ai pas pu répondre.
   tryAgain: Réessayer
@@ -372,3 +374,4 @@ agents:
   what: Ils vérifient cette page pour trouver des problèmes.
   prices: Prix
   pricesWhat: Vérifie les totaux et les frais
+  pricesFound: 'Prix erronés :'

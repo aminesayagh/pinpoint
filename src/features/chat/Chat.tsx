@@ -2,57 +2,48 @@
 // comments they wrote. The panel never calls the AI: it asks the background to run an agent
 // (MSG.runAgent) and reads the local tables live.
 import { i18n } from '#i18n';
-import { Check, Ellipsis, RotateCw, Tag, type LucideIcon } from 'lucide-react';
+import { Check, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/IconButton';
-import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { For, Show } from '@/components/Show';
-import { Button, Dropdown, Label, tv } from '@/components/ui';
+import { Button, tv } from '@/components/ui';
 import {
-  AGENT,
   AI_ANSWER_STATUS,
-  deleteComment,
   listChat,
   validateComment,
   type Agent,
   type AiAnswerView,
-  type Comment,
+  type CommentView,
 } from '@/lib/db';
+import { CommentMenu } from '@/features/feedback/CommentItem';
+import { useShowOnPage } from '@/features/feedback/FeedbackList';
 import { toExtension } from '@/lib/messages';
 import { MSG } from '@/lib/messageNames';
 import { ago } from '@/lib/time';
 import { useActiveTab } from '@/lib/useActiveTab';
 import { useLive } from '@/lib/useLive';
+import { AGENTS, AgentIcon, agentOf } from './agents';
 
-/** The agents built so far, in the order the list shows them. */
-const AGENTS: { id: Agent; icon: LucideIcon; name: () => string; what: () => string }[] = [
-  {
-    id: AGENT.prices,
-    icon: Tag,
-    name: () => i18n.t('agents.prices'),
-    what: () => i18n.t('agents.pricesWhat'),
-  },
-];
-const agentOf = (id?: Agent) => AGENTS.find((a) => a.id === id);
+/** Show on the page, for a validated comment of the chat. */
+type ShowIt = { canShow: (c: CommentView) => boolean; open: (c: CommentView) => void };
 
-function AgentIcon({ agent, size = 28 }: { agent?: Agent; size?: number }) {
-  const Icon = agentOf(agent)?.icon ?? Tag;
-  return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size }}
-      className="grid flex-none place-items-center rounded-full bg-foreground text-background"
-    >
-      <Icon size={size / 2} />
-    </span>
-  );
-}
-
-export function Chat({ sessionId }: { sessionId: string }) {
+export function Chat({
+  sessionId,
+  pins,
+}: {
+  sessionId: string;
+  /** Who draws the pins on the page, as for the comment list: the chat never draws them. */
+  pins: 'toolkit' | 'draw' | 'none';
+}) {
   const chat = useLive(() => listChat(sessionId), sessionId);
   const tab = useActiveTab();
   const [error, setError] = useState('');
   const answers = (chat.value ?? []).flatMap((m) => m.answers);
+  const show = useShowOnPage(
+    answers.flatMap((a) => a.comments).filter((c) => c.validated_at),
+    pins,
+    false,
+  );
   const run = (agent: Agent) =>
     tab?.id &&
     void toExtension({ type: MSG.runAgent, sessionId, tabId: tab.id, agent }).then((why) =>
@@ -68,7 +59,14 @@ export function Chat({ sessionId }: { sessionId: string }) {
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-1 flex-col gap-5">
         <For each={answers} by={(a) => a.id}>
-          {(a) => <Answer answer={a} onRetry={() => a.agent && run(a.agent)} onError={setError} />}
+          {(a) => (
+            <Answer
+              answer={a}
+              show={show}
+              onRetry={() => a.agent && run(a.agent)}
+              onError={setError}
+            />
+          )}
         </For>
       </div>
       <Show when={error} as="p" role="alert" className="text-sm text-danger">
@@ -108,10 +106,12 @@ export function Chat({ sessionId }: { sessionId: string }) {
 /** One agent's answer: checking, its drafts, nothing to report, or not answered. */
 export function Answer({
   answer: a,
+  show,
   onRetry,
   onError,
 }: {
   answer: AiAnswerView;
+  show: ShowIt;
   onRetry: () => void;
   onError: (message: string) => void;
 }) {
@@ -139,10 +139,10 @@ export function Answer({
           </div>
         ) : a.comments.length ? (
           <>
-            <p className="text-sm">{i18n.t('chat.found')}</p>
+            <p className="text-sm">{agentOf(a.agent)?.found()}</p>
             <ul className="flex flex-col gap-2">
               <For each={a.comments} by={(c) => c.id} as="li">
-                {(c) => <Draft comment={c} agent={a.agent} onError={onError} />}
+                {(c) => <Draft comment={c} show={show} onError={onError} />}
               </For>
             </ul>
           </>
@@ -160,19 +160,19 @@ const draftBox = tv({
 
 /**
  * A comment the agent wrote, as a line under its answer: what is wrong, and why it matters once
- * opened. Validated, it takes its number; until then its check validates it, and ⋯ deletes it.
+ * opened. A draft has one action, its check, which validates it (UC-244). Validated, it takes its
+ * number, and its menu: Show on the page, Delete (board W16.10).
  */
 export function Draft({
   comment: c,
-  agent,
+  show,
   onError,
 }: {
-  comment: Comment;
-  agent?: Agent;
+  comment: CommentView;
+  show: ShowIt;
   onError: (message: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const confirm = useConfirmDelete();
   const validated = !!c.validated_at;
   const fail = (e: Error) => onError(i18n.t('settings.saveFailed', [e.message]));
   return (
@@ -191,48 +191,37 @@ export function Draft({
           onClick={() => setOpen(!open)}
           className="flex min-w-0 flex-1 items-start gap-2 text-left"
         >
-          <AgentIcon agent={agent} size={22} />
+          <AgentIcon agent={c.agent} size={22} />
           <span className="flex min-w-0 flex-col">
             <span className="text-xs">
-              <span className="font-medium">{agentOf(agent)?.name()}</span>{' '}
+              <span className="font-medium">{agentOf(c.agent)?.name()}</span>{' '}
               <span className="text-muted">{ago(c.created_at)}</span>
             </span>
             <span className={open ? 'text-sm' : 'truncate text-sm'}>{c.content.text}</span>
           </span>
         </button>
-        <Show when={!validated} as="span" className="flex flex-none gap-0.5">
-          <IconButton
-            label={i18n.t('chat.validate')}
-            variant="outline"
-            onPress={() => void validateComment(c.id).catch(fail)}
-          >
-            <Check size={16} />
-          </IconButton>
-          <Dropdown {...confirm.menu(c.id)}>
-            <IconButton label={i18n.t('common.more')}>
-              <Ellipsis size={16} />
-            </IconButton>
-            <Dropdown.Popover placement="bottom end">
-              <Dropdown.Menu
-                onAction={() =>
-                  confirm.press(c.id, () =>
-                    deleteComment(c.id).catch((e: Error) =>
-                      onError(i18n.t('common.deleteFailed', [e.message])),
-                    ),
-                  )
-                }
+        <Show
+          when={validated ? (c.status === 'draft' ? 'menu' : undefined) : 'check'}
+          as="span"
+          className="flex flex-none"
+        >
+          {(action) =>
+            action === 'check' ? (
+              <IconButton
+                label={i18n.t('chat.validate')}
+                variant="outline"
+                onPress={() => void validateComment(c.id).catch(fail)}
               >
-                <Dropdown.Item
-                  id="delete"
-                  textValue={i18n.t('common.delete')}
-                  variant="danger"
-                  shouldCloseOnSelect={false}
-                >
-                  <Label>{confirm.label(c.id)}</Label>
-                </Dropdown.Item>
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown>
+                <Check size={16} />
+              </IconButton>
+            ) : (
+              <CommentMenu
+                id={c.id}
+                onShow={show.canShow(c) && (() => show.open(c))}
+                onError={onError}
+              />
+            )
+          }
         </Show>
       </div>
       <Show when={open && c.content.why_it_matters} as="p" className="pl-[30px] text-xs text-muted">

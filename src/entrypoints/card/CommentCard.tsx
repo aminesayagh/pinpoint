@@ -16,6 +16,7 @@ import { Avatar } from '@/components/Avatar';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
 import { For, Keep, Resize, Show, Variant } from '@/components/Show';
 import { Editor, Reply, SavedImages, Sending } from '@/features/feedback/CommentParts';
+import { AuthorPicture, authorName } from '@/features/chat/agents';
 import {
   addComment,
   deleteComment,
@@ -23,7 +24,7 @@ import {
   getUser,
   editComment,
   splitAnswer,
-  type Comment,
+  type AuthoredComment,
 } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
@@ -139,7 +140,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   // Sent or waiting for a check: what is in Linear is no longer changed from here.
   const draft = c.status === 'draft';
 
-  const menu = (of: string) => (
+  const menu = (of: string, edit: boolean) => (
     <Dropdown {...confirm.menu(of, setMenuOpen)}>
       <IconButton label={i18n.t('common.more')}>
         <Ellipsis size={16} />
@@ -157,9 +158,11 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
             });
           }}
         >
-          <Dropdown.Item id="edit" textValue={i18n.t('comment.edit')}>
-            <Label>{i18n.t('comment.edit')}</Label>
-          </Dropdown.Item>
+          {edit ? (
+            <Dropdown.Item id="edit" textValue={i18n.t('comment.edit')}>
+              <Label>{i18n.t('comment.edit')}</Label>
+            </Dropdown.Item>
+          ) : null}
           <Dropdown.Item
             id="delete"
             textValue={i18n.t('common.delete')}
@@ -174,7 +177,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
   );
 
   /** A comment or an answer: picture, name, time and its tools, then its text. */
-  const entry = (x: Comment, answer: boolean) => (
+  const entry = (x: AuthoredComment, answer: boolean) => (
     // Reading and editing fade into each other.
     <Variant
       value={state.kind === 'editing' && state.of === x.id ? 'edit' : 'read'}
@@ -198,8 +201,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
         read: () => (
           <div className="flex flex-col gap-0.5">
             <div className="flex min-h-7 items-center gap-2.5">
-              <Avatar name={user?.name} url={user?.avatar_url} />
-              <span className="truncate font-medium">{user?.name ?? i18n.t('card.you')}</span>
+              <AuthorPicture agent={x.agent} user={user} />
+              <span className="truncate font-medium">{authorName(x.agent, user)}</span>
               <span className="flex-none text-xs text-muted">{ago(x.created_at)}</span>
               <Show when={draft} as="span" className="ml-auto flex flex-none gap-0.5">
                 {answer && !x.ai_answer_id && (
@@ -210,7 +213,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
                     <Split size={16} />
                   </IconButton>
                 )}
-                {menu(x.id)}
+                {/* A comment written by an agent isn't edited (board: Wireframing rules). */}
+                {menu(x.id, !x.agent)}
               </Show>
               <Show when={c.status === 'unconfirmed'} as="span" className="ml-auto flex flex-none">
                 <Sending />

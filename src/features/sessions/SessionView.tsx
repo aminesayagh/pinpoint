@@ -9,6 +9,7 @@ import {
   endIfAllSent,
   getSession,
   listComments,
+  listDrafts,
   listSessions,
   setSessionStatus,
 } from '@/lib/db';
@@ -38,6 +39,7 @@ const tab =
 export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
   const session = useLive(() => getSession(id), id);
   const items = useLive(() => listComments(id), id);
+  const aiDrafts = useLive(() => listDrafts(id), id).value;
   // A session in progress has its toolkit on the page, which draws its pins (MAS-289); with none,
   // the panel draws this session's.
   const anyInProgress = useLive(async () =>
@@ -92,6 +94,10 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
         {(e) => e.message}
       </Show>
     );
+
+  // Who draws the pins on the page: the toolkit, this panel, or nobody (another session's show).
+  const pins =
+    s.status === SESSION_STATUS.in_progress ? 'toolkit' : anyInProgress === false ? 'draw' : 'none';
 
   const change = (status: (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]) =>
     void setSessionStatus(id, status).then(
@@ -194,7 +200,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                 </Tab>
               </TabList>
               <TabPanel id="chat" className="flex flex-1 flex-col outline-none">
-                <Chat sessionId={id} />
+                <Chat sessionId={id} pins={pins} />
               </TabPanel>
               <TabPanel id="comments" className="flex flex-1 flex-col outline-none">
                 <Show when={items.value} className="flex flex-1 flex-col gap-4">
@@ -203,13 +209,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                       <FeedbackList
                         items={items}
                         onActions={setAddSlot}
-                        pins={
-                          s.status === SESSION_STATUS.in_progress
-                            ? 'toolkit'
-                            : anyInProgress === false
-                              ? 'draw'
-                              : 'none'
-                        }
+                        pins={pins}
+                        drafts={aiDrafts}
                         select={stopped ? { checked, onChange: setChecked } : undefined}
                       />
                       <SessionFooter

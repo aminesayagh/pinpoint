@@ -669,3 +669,37 @@ test('#184: an agent knows what the review says of a page; a check cut short can
   assert.equal((await d.get('ai_answers', lost.id))?.status, db.AI_ANSWER_STATUS.failed);
   assert.equal((await d.get('ai_answers', done.id))?.status, db.AI_ANSWER_STATUS.answered);
 });
+
+test('the Drafts group: AI drafts apart from the comments, each with its agent', async () => {
+  const s = await db.createSession({});
+  const m = await db.addChatMessage({
+    session_id: s.id,
+    page_url: page.page_url,
+    screen: db.SCREEN.laptop,
+  });
+  const a = await db.addAiAnswer({ chat_message_id: m.id, agent: db.AGENT.prices });
+  const mine = await db.addComment({ ...page, ...text('mine'), session_id: s.id });
+  const draft = await db.addComment({
+    ...page,
+    ...text('Fees appear late'),
+    session_id: s.id,
+    ai_answer_id: a.id,
+  });
+  const drafts = await db.listDrafts(s.id);
+  assert.deepEqual(
+    drafts.map((c) => c.id),
+    [draft.id],
+  );
+  assert.equal(drafts[0]?.agent, db.AGENT.prices);
+  assert.deepEqual(
+    (await db.listComments(s.id)).map((c) => c.id),
+    [mine.id],
+    'not among the comments',
+  );
+  await db.validateComment(draft.id);
+  assert.deepEqual(await db.listDrafts(s.id), []);
+  const [, validated] = await db.listComments(s.id);
+  assert.equal(validated?.id, draft.id, 'validated, it goes with the others');
+  assert.equal(validated?.agent, db.AGENT.prices, 'with its agent');
+  assert.equal((await db.listComments(s.id))[0]?.agent, undefined, "the reviewer's own has none");
+});

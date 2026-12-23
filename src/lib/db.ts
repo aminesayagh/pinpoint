@@ -691,23 +691,37 @@ export function commentStatus(c: Pick<Comment, 'issue_id'>, issue?: Issue): Comm
 }
 
 /** A comment with its issue and its answers (UC-15), as the screens read it. */
-export interface CommentView extends Omit<Comment, 'sequence_number'> {
-  /** Every comment the screens list has a number (0 for an answer). */
+/** A comment with its author: the agent that wrote it, if any (unset: the reviewer). */
+export type AuthoredComment = Comment & { agent?: Agent };
+
+export interface CommentView extends Omit<AuthoredComment, 'sequence_number'> {
+  /** Every comment the screens list has a number (0 for an answer, and for an AI draft). */
   sequence_number: number;
   issue?: Issue;
   status: CommentStatus;
   /** Oldest first. They go in the comment's issue. */
-  answers: Comment[];
+  answers: AuthoredComment[];
+}
+
+/** Its author, read from the AI answer that wrote it. */
+async function authored(d: IDBPDatabase<PinpointDB>, c: Comment): Promise<AuthoredComment> {
+  const agent = c.ai_answer_id && (await d.get('ai_answers', c.ai_answer_id))?.agent;
+  return agent ? { ...c, agent } : c;
 }
 
 const byTime = (a: Comment, b: Comment) => a.created_at.localeCompare(b.created_at);
 
 async function view(d: IDBPDatabase<PinpointDB>, c: Comment, all: Comment[]) {
   const issue = c.issue_id ? await d.get('issues', c.issue_id) : undefined;
-  const answers = all.filter((a) => a.parent_comment_id === c.id).sort(byTime);
+  const answers = await Promise.all(
+    all
+      .filter((a) => a.parent_comment_id === c.id)
+      .sort(byTime)
+      .map((a) => authored(d, a)),
+  );
   const status = commentStatus(c, issue);
   return {
-    ...c,
+    ...(await authored(d, c)),
     sequence_number: c.sequence_number ?? 0,
     issue,
     status,
@@ -1526,7 +1540,7 @@ async function dropStory(tx: AnyTx, id: string) {
 
 /** An AI answer with the comments it wrote, validated or not, oldest first. */
 export interface AiAnswerView extends AiAnswer {
-  comments: Comment[];
+  comments: CommentView[];
 }
 /** A chat message with its answers, oldest first. */
 export interface ChatMessageView extends ChatMessage {
@@ -1539,21 +1553,31 @@ export async function listChat(sessionId: string): Promise<ChatMessageView[]> {
   const messages = (await d.getAllFromIndex('chat_messages', 'session_id', sessionId)).sort(
     byCreated,
   );
-  const comments = (await d.getAllFromIndex('comments', 'session_id', sessionId)).sort(byTime);
+  const all = await d.getAllFromIndex('comments', 'session_id', sessionId);
+  const comments = all.filter((c) => c.ai_answer_id && !c.parent_comment_id).sort(byTime);
   const out: ChatMessageView[] = [];
   for (const m of messages) {
     const answers = (await d.getAllFromIndex('ai_answers', 'chat_message_id', m.id)).sort(
       byCreated,
     );
-    out.push({
-      ...m,
-      answers: answers.map((a) => ({
-        ...a,
-        comments: comments.filter((c) => c.ai_answer_id === a.id && !c.parent_comment_id),
-      })),
-    });
+    const views: AiAnswerView[] = [];
+    for (const a of answers) {
+      const mine = comments.filter((c) => c.ai_answer_id === a.id);
+      views.push({ ...a, comments: await Promise.all(mine.map((c) => view(d, c, all))) });
+    }
+    out.push({ ...m, answers: views });
   }
   return out;
+}
+
+/**
+ * The AI drafts of a session, oldest first: the Comments tab's Drafts group. Apart from
+ * listComments, which sending, the export and the counts read.
+ */
+export async function listDrafts(sessionId: string): Promise<CommentView[]> {
+  const d = await db();
+  const all = await d.getAllFromIndex('comments', 'session_id', sessionId);
+  return Promise.all(all.filter(isAiDraft).sort(byTime).map((c) => view(d, c, all)));
 }
 
 /** UC-244: an AI draft becomes a comment like the reviewer's: validated, with the next number. */
