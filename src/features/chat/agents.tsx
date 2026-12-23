@@ -57,9 +57,7 @@ export function AuthorPicture({
 
 /** The name of a comment's author. */
 export const authorName = (agent: Agent | undefined, user: User | undefined) =>
-  agent
-    ? (agentOf(agent)?.name() ?? i18n.t('chat.ai'))
-    : (user?.name ?? i18n.t('card.you'));
+  agent ? (agentOf(agent)?.name() ?? i18n.t('chat.ai')) : (user?.name ?? i18n.t('card.you'));
 
 /** A comment as it is read: what is wrong, then why it matters when an agent wrote it. */
 export const readText = ({ content }: Pick<Comment, 'content'>) =>
