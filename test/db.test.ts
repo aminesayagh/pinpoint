@@ -523,6 +523,7 @@ test('deleting a session deletes its drafts and chat, and keeps its stories', as
     undefined,
     'its run loses the session',
   );
+  assert.equal((await d.get('story_runs', run.id))?.status, -1, 'and is stopped');
 });
 
 test('deleting a comment deletes the AI answers asked in it', async () => {
@@ -550,8 +551,15 @@ test('deleting a story or an avatar marks it deleted and drops its drafts; valid
     story_run_step_id: one.step.id,
     validated_at: new Date().toISOString(),
   });
+  const reply = await db.addComment(
+    { ...page, ...text('my answer'), session_id: s.id, parent_comment_id: draft.id },
+    new Blob(['x']),
+  );
   const d = await db.db();
   await db.deleteStory(one.story.id);
+  assert.equal(await d.get('comments', reply.id), undefined, "the draft's answers go with it");
+  assert.equal(await d.countFromIndex('media', 'comment_id', reply.id), 0, 'and their media');
+  assert.equal((await d.get('story_runs', one.run.id))?.status, -1, 'its run is stopped');
   assert.ok((await d.get('stories', one.story.id))?.deleted_at);
   assert.equal(await d.get('comments', draft.id), undefined);
   assert.ok(await d.get('comments', kept.id));

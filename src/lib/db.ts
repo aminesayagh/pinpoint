@@ -633,13 +633,12 @@ export async function deleteSession(id: string) {
   const issues = tx.objectStore('issues');
   for (const c of await tx.objectStore('comments').index('session_id').getAll(id)) {
     if (c.issue_id) await issues.delete(c.issue_id);
-    for (const key of await media.index('comment_id').getAllKeys(c.id)) await media.delete(key);
     await dropComment(tx, c.id);
   }
-  // Its AI drafts went with its comments; the stories stay, their runs lose the session.
+  // Its AI drafts went with its comments; the stories stay, their runs end and lose the session.
   const runs = tx.objectStore('story_runs');
   for (const run of await runs.index('session_id').getAll(id)) {
-    const next = { ...run };
+    const next = stopped(run);
     delete next.session_id;
     await runs.put(next);
   }
@@ -674,9 +673,9 @@ export async function deleteSession(id: string) {
 
 type AnyTx = IDBPTransaction<PinpointDB, ArrayLike<StoreNames<PinpointDB>>, 'readwrite'>;
 
-/** Deletes a comment, the AI answers asked in it, and the runs' links to it. */
+/** Deletes a comment, its media, the AI answers asked in it, and the runs' links to it. */
 async function dropComment(tx: AnyTx, id: string) {
-  for (const store of ['story_run_comments', 'ai_answers'] as const)
+  for (const store of ['media', 'story_run_comments', 'ai_answers'] as const)
     for (const key of await tx.objectStore(store).index('comment_id').getAllKeys(id))
       await tx.objectStore(store).delete(key);
   await tx.objectStore('comments').delete(id);
@@ -939,7 +938,6 @@ export async function deleteComment(id: string) {
     'readwrite',
   );
   const comments = tx.objectStore('comments');
-  const media = tx.objectStore('media');
   const comment = await comments.get(id);
   if (!comment) return void (await tx.done);
   await editable(comments, id);
@@ -947,7 +945,6 @@ export async function deleteComment(id: string) {
     (c) => c.parent_comment_id === id,
   );
   for (const c of [comment, ...answers]) {
-    for (const key of await media.index('comment_id').getAllKeys(c.id)) await media.delete(key);
     if (c.issue_id) await tx.objectStore('issues').delete(c.issue_id);
     await dropComment(tx, c.id);
   }
@@ -1465,56 +1462,62 @@ async function deleteConfiguration(id: string) {
 
 // Avatars and stories
 
+/** A run whose story or session is deleted can't go on: playing or paused, it is stopped. */
+function stopped(run: StoryRun): StoryRun {
+  const open =
+    run.status === STORY_RUN_STATUS.in_progress || run.status === STORY_RUN_STATUS.paused;
+  return { ...run, status: open ? STORY_RUN_STATUS.stopped : run.status };
+}
+
+const STORY_STORES = [
+  'avatars',
+  'stories',
+  'story_runs',
+  'story_run_steps',
+  'comments',
+  'media',
+  'story_run_comments',
+  'ai_answers',
+] as const;
+
 /**
  * Deletes a story: it is only marked deleted, and its AI drafts go with it. The comments the
  * reviewer validated stay.
  */
 export async function deleteStory(id: string) {
-  await deleteStories([id]);
+  const tx = (await db()).transaction(STORY_STORES, 'readwrite');
+  await dropStory(tx, id);
+  await tx.done;
+  changed();
 }
 
 /** Deletes an avatar the same way: marked deleted, with its stories and their AI drafts. */
 export async function deleteAvatar(id: string) {
-  const d = await db();
-  const avatar = await d.get('avatars', id);
-  if (!avatar) return;
-  const stories = await d.getAllKeysFromIndex('stories', 'avatar_id', id);
-  await d.put('avatars', { ...avatar, deleted_at: avatar.deleted_at ?? now() });
-  await deleteStories(stories);
-}
-
-async function deleteStories(ids: string[]) {
-  const tx = (await db()).transaction(
-    [
-      'stories',
-      'story_runs',
-      'story_run_steps',
-      'comments',
-      'media',
-      'story_run_comments',
-      'ai_answers',
-    ],
-    'readwrite',
-  );
-  const stories = tx.objectStore('stories');
-  const media = tx.objectStore('media');
-  const deleted_at = now();
-  for (const id of ids) {
-    const story = await stories.get(id);
-    if (!story) continue;
-    if (!story.deleted_at) await stories.put({ ...story, deleted_at });
-    for (const run of await tx.objectStore('story_runs').index('story_id').getAllKeys(id))
-      for (const step of await tx
-        .objectStore('story_run_steps')
-        .index('story_run_id')
-        .getAllKeys(run))
-        for (const c of await tx.objectStore('comments').index('story_run_step_id').getAll(step)) {
-          if (!isAiDraft(c)) continue;
-          for (const key of await media.index('comment_id').getAllKeys(c.id))
-            await media.delete(key);
-          await dropComment(tx, c.id);
-        }
-  }
+  const tx = (await db()).transaction(STORY_STORES, 'readwrite');
+  const avatar = await tx.objectStore('avatars').get(id);
+  if (avatar && !avatar.deleted_at)
+    await tx.objectStore('avatars').put({ ...avatar, deleted_at: now() });
+  for (const story of await tx.objectStore('stories').index('avatar_id').getAllKeys(id))
+    await dropStory(tx, story);
   await tx.done;
   changed();
+}
+
+async function dropStory(tx: AnyTx, id: string) {
+  const story = await tx.objectStore('stories').get(id);
+  if (!story) return;
+  if (!story.deleted_at) await tx.objectStore('stories').put({ ...story, deleted_at: now() });
+  const steps = tx.objectStore('story_run_steps').index('story_run_id');
+  const comments = tx.objectStore('comments');
+  for (const run of await tx.objectStore('story_runs').index('story_id').getAll(id)) {
+    await tx.objectStore('story_runs').put(stopped(run));
+    for (const step of await steps.getAllKeys(run.id))
+      for (const c of await comments.index('story_run_step_id').getAll(step)) {
+        if (!isAiDraft(c)) continue;
+        // With the answers written under it, as deleteComment does.
+        for (const a of await comments.index('session_id').getAll(c.session_id))
+          if (a.parent_comment_id === c.id) await dropComment(tx, a.id);
+        await dropComment(tx, c.id);
+      }
+  }
 }
