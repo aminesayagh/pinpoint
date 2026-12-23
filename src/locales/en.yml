@@ -12,6 +12,7 @@ errors:
   commentSending: 'This comment is being sent to Linear: it can no longer change here.'
   notAConfigFile: This file isn't a Pinpoint configuration.
   commentGone: This comment no longer exists.
+  notValidated: 'This comment is a draft: validate it first.'
 linear:
   ended: 'Linear ended the connection. Connect again: your unsent comments are kept.'
   unreachable: 'Could not reach Linear: $1'

@@ -405,3 +405,166 @@ test('MAS-227: console lines go to the session in progress when printed, even if
     'deleted meanwhile: nothing left behind',
   );
 });
+
+// #183: the AI's local tables.
+
+const put = async <S extends 'avatars' | 'stories' | 'story_runs' | 'story_run_steps'>(
+  store: S,
+  value: Record<string, unknown>,
+) => (await db.db()).put(store, value as never);
+
+/** An avatar, its story, one run in the session and one step. */
+async function story(sessionId: string) {
+  const id = () => crypto.randomUUID();
+  const created_at = new Date().toISOString();
+  const avatar = { id: id(), name: 'Nurse', who_they_are: 'Works at night', created_at };
+  const s = {
+    id: id(),
+    avatar_id: avatar.id,
+    text: 'Buy shoes',
+    page_url: page.page_url,
+    created_at,
+  };
+  const run = { id: id(), story_id: s.id, session_id: sessionId, status: 0, created_at };
+  const step = {
+    id: id(),
+    story_run_id: run.id,
+    position: 1,
+    title: 'Choose a size',
+    status: 3,
+    actions: [],
+  };
+  for (const [store, v] of [
+    ['avatars', avatar],
+    ['stories', s],
+    ['story_runs', run],
+    ['story_run_steps', step],
+  ] as const)
+    await put(store, v);
+  return { avatar, story: s, run, step };
+}
+
+test('the draft rule: AI drafts are found by a story or written by an agent, never answers', () => {
+  assert.equal(db.isAiDraft({}), false, 'written by the reviewer');
+  assert.equal(db.isAiDraft({ story_run_step_id: 's' }), true);
+  assert.equal(db.isAiDraft({ ai_answer_id: 'a' }), true);
+  assert.equal(
+    db.isAiDraft({ ai_answer_id: 'a', parent_comment_id: 'c' }),
+    false,
+    "an agent's answer in a comment",
+  );
+  assert.equal(db.isAiDraft({ story_run_step_id: 's', validated_at: 'now' }), false, 'validated');
+});
+
+test('an AI draft has no number, and is never listed, counted or sent', async () => {
+  const s = await db.createSession({});
+  const { step } = await story(s.id);
+  const mine = await db.addComment({ ...page, ...text('mine'), session_id: s.id });
+  const draft = await db.addComment({
+    ...page,
+    ...text('found'),
+    session_id: s.id,
+    story_run_step_id: step.id,
+  });
+  assert.equal(draft.sequence_number, undefined);
+  const next = await db.addComment({ ...page, ...text('mine again'), session_id: s.id });
+  assert.equal(next.sequence_number, 2, 'a draft takes no number');
+  assert.deepEqual(
+    (await db.listComments(s.id)).map((c) => c.id),
+    [mine.id, next.id],
+  );
+  assert.equal((await db.commentCounts()).get(s.id)?.total, 2);
+  await assert.rejects(
+    db.claimComment(draft.id, () => 'x'),
+    /draft/,
+  );
+  const answer = await db.addComment({
+    ...page,
+    ...text('agent answer'),
+    session_id: s.id,
+    parent_comment_id: mine.id,
+    ai_answer_id: 'a1',
+  });
+  assert.deepEqual(
+    (await db.listComments(s.id))[0]?.answers.map((a) => a.id),
+    [answer.id],
+  );
+});
+
+test('deleting a session deletes its drafts and chat, and keeps its stories', async () => {
+  const s = await db.createSession({});
+  const { story: st, run, step } = await story(s.id);
+  const draft = await db.addComment({
+    ...page,
+    ...text('found'),
+    session_id: s.id,
+    story_run_step_id: step.id,
+  });
+  const d = await db.db();
+  await d.put('story_run_comments', { story_run_id: run.id, comment_id: draft.id, found: true });
+  await d.put('chat_messages', {
+    id: 'm1',
+    session_id: s.id,
+    page_url: page.page_url,
+    screen: 1,
+    created_at: '',
+  });
+  await d.put('ai_answers', { id: 'a1', chat_message_id: 'm1', status: 1, created_at: '' });
+  await d.put('ai_answers', { id: 'a2', comment_id: draft.id, status: 1, created_at: '' });
+  await db.deleteSession(s.id);
+  assert.equal(await d.get('comments', draft.id), undefined);
+  assert.equal(await d.count('story_run_comments'), 0);
+  assert.equal(await d.get('chat_messages', 'm1'), undefined);
+  assert.equal(await d.get('ai_answers', 'a1'), undefined);
+  assert.equal(await d.get('ai_answers', 'a2'), undefined);
+  assert.ok(await d.get('stories', st.id), 'the story stays');
+  assert.equal(
+    (await d.get('story_runs', run.id))?.session_id,
+    undefined,
+    'its run loses the session',
+  );
+});
+
+test('deleting a comment deletes the AI answers asked in it', async () => {
+  const s = await db.createSession({});
+  const c = await db.addComment({ ...page, ...text('mine'), session_id: s.id });
+  const d = await db.db();
+  await d.put('ai_answers', { id: 'q1', comment_id: c.id, status: 0, created_at: '' });
+  await db.deleteComment(c.id);
+  assert.equal(await d.get('ai_answers', 'q1'), undefined);
+});
+
+test('deleting a story or an avatar marks it deleted and drops its drafts; validated comments stay', async () => {
+  const s = await db.createSession({});
+  const one = await story(s.id);
+  const draft = await db.addComment({
+    ...page,
+    ...text('found'),
+    session_id: s.id,
+    story_run_step_id: one.step.id,
+  });
+  const kept = await db.addComment({
+    ...page,
+    ...text('validated'),
+    session_id: s.id,
+    story_run_step_id: one.step.id,
+    validated_at: new Date().toISOString(),
+  });
+  const d = await db.db();
+  await db.deleteStory(one.story.id);
+  assert.ok((await d.get('stories', one.story.id))?.deleted_at);
+  assert.equal(await d.get('comments', draft.id), undefined);
+  assert.ok(await d.get('comments', kept.id));
+
+  const two = await story(s.id);
+  const draft2 = await db.addComment({
+    ...page,
+    ...text('found'),
+    session_id: s.id,
+    story_run_step_id: two.step.id,
+  });
+  await db.deleteAvatar(two.avatar.id);
+  assert.ok((await d.get('avatars', two.avatar.id))?.deleted_at);
+  assert.ok((await d.get('stories', two.story.id))?.deleted_at, 'its stories too');
+  assert.equal(await d.get('comments', draft2.id), undefined);
+});

@@ -2,7 +2,13 @@
 // Lives in the extension origin: the side panel and the background open it; the content script
 // talks to them through messages.
 import { i18n } from '#i18n';
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import {
+  openDB,
+  type DBSchema,
+  type IDBPDatabase,
+  type IDBPTransaction,
+  type StoreNames,
+} from 'idb';
 
 export const SESSION_STATUS = { in_progress: 0, paused: 1, ended: 2 } as const;
 export type SessionStatus = (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS];
@@ -55,8 +61,20 @@ export interface Comment {
   parent_comment_id?: string;
   /** Set from the moment its issue is requested; see `commentStatus`. */
   issue_id?: string;
-  sequence_number: number;
-  content: { text: string };
+  /** Set: found by an avatar in a story; see `isAiDraft`. */
+  story_run_step_id?: string;
+  /** Set: written by an agent, in its answer; see `isAiDraft`. */
+  ai_answer_id?: string;
+  /** When the reviewer validated a comment the AI wrote. Unset: still an AI draft. */
+  validated_at?: string;
+  /** Unset on an AI draft: it gets its number when it is validated. */
+  sequence_number?: number;
+  content: {
+    text: string;
+    why_it_matters?: string;
+    /** For the issue sent to the board only: never shown, never in the CSV export. */
+    developer_text?: string;
+  };
   after_interaction_id?: string;
   element?: CommentElement;
   page_url?: string;
@@ -164,6 +182,126 @@ export interface User {
   created_at: string;
 }
 
+/** A client the reviewer described, played by the AI. Deleting it only sets `deleted_at`. */
+export interface Avatar {
+  id: string;
+  name: string;
+  who_they_are: string;
+  what_they_need?: string;
+  what_makes_them_leave?: string;
+  /** Unset until generated. */
+  picture?: Blob;
+  deleted_at?: string;
+  created_at: string;
+}
+
+/** What an avatar comes to do on a site. It belongs to the avatar and the site, not a session. */
+export interface Story {
+  id: string;
+  avatar_id: string;
+  text: string;
+  /** Where it was started. */
+  page_url: string;
+  deleted_at?: string;
+  created_at: string;
+}
+
+export const STORY_RUN_STATUS = {
+  in_progress: 0,
+  paused: 1,
+  done: 2,
+  stopped: -1,
+  failed: -2,
+} as const;
+export type StoryRunStatus = (typeof STORY_RUN_STATUS)[keyof typeof STORY_RUN_STATUS];
+
+/** One time a story was played. */
+export interface StoryRun {
+  id: string;
+  story_id: string;
+  /** Unset once its session is deleted: the story stays. */
+  session_id?: string;
+  status: StoryRunStatus;
+  /** Why it failed (status failed). */
+  reason?: string;
+  created_at: string;
+}
+
+export const STEP_STATUS = { to_do: 0, in_progress: 1, your_turn: 2, done: 3, failed: -1 } as const;
+export type StepStatus = (typeof STEP_STATUS)[keyof typeof STEP_STATUS];
+
+/** What the reviewer must do themselves: never done by the avatar. */
+export const TURN = { card_number: 1, payment: 2, button: 3, sign_in: 4 } as const;
+export type Turn = (typeof TURN)[keyof typeof TURN];
+
+/** A step of a run's plan. */
+export interface StoryRunStep {
+  id: string;
+  story_run_id: string;
+  position: number;
+  title: string;
+  status: StepStatus;
+  /** Unset: done by the avatar. */
+  turn?: Turn;
+  actions: { page_title?: string; do: string; label?: string; selector?: string; value?: string }[];
+}
+
+/** A comment a run looked for again (Run again): still there, or not found this time. */
+export interface StoryRunComment {
+  story_run_id: string;
+  comment_id: string;
+  found: boolean;
+}
+
+export const SCREEN = { laptop: 1, tablet: 2, phone: 3 } as const;
+export type Screen = (typeof SCREEN)[keyof typeof SCREEN];
+
+/** What the reviewer asked in the chat. */
+export interface ChatMessage {
+  id: string;
+  session_id: string;
+  page_url: string;
+  screen: Screen;
+  /** Unset: an agent started with a click. */
+  text?: string;
+  created_at: string;
+}
+
+export const AGENT = { prices: 1, reading: 2, wording: 3, next_step: 4 } as const;
+export type Agent = (typeof AGENT)[keyof typeof AGENT];
+
+export const AI_ANSWER_STATUS = { pending: 0, answered: 1, failed: -1 } as const;
+export type AiAnswerStatus = (typeof AI_ANSWER_STATUS)[keyof typeof AI_ANSWER_STATUS];
+
+/** An answer of the AI, or of one of its agents, to a chat message or in a comment. */
+export interface AiAnswer {
+  id: string;
+  /** Asked in the chat. */
+  chat_message_id?: string;
+  /** Asked in a comment. */
+  comment_id?: string;
+  /** Unset: the main AI. */
+  agent?: Agent;
+  status: AiAnswerStatus;
+  /** Only the main AI's answer. */
+  text?: string;
+  offered_agents?: Agent[];
+  /** Unset: the dot on the AI button. */
+  seen_at?: string;
+  created_at: string;
+}
+
+/**
+ * An AI draft: a comment an avatar found or an agent wrote, not validated yet. An agent's answer
+ * inside the reviewer's own comment (it has a parent) is not one. A draft is never sent,
+ * exported or counted among the comments to send.
+ */
+export function isAiDraft(
+  c: Pick<Comment, 'story_run_step_id' | 'ai_answer_id' | 'parent_comment_id' | 'validated_at'>,
+) {
+  return !!(c.story_run_step_id || c.ai_answer_id) && !c.parent_comment_id && !c.validated_at;
+}
+
 /** Pinpoint has one board for now. */
 export const BOARD_ID = 'linear';
 
@@ -177,7 +315,11 @@ interface PinpointDB extends DBSchema {
     indexes: { configuration_id: string };
   };
   sessions: { key: string; value: Session };
-  comments: { key: string; value: Comment; indexes: { session_id: string } };
+  comments: {
+    key: string;
+    value: Comment;
+    indexes: { session_id: string; story_run_step_id: string };
+  };
   issues: { key: string; value: Issue };
   media: { key: string; value: Media; indexes: { comment_id: string; session_id: string } };
   session_logs: { key: string; value: SessionLog; indexes: { session_id: string } };
@@ -186,17 +328,36 @@ interface PinpointDB extends DBSchema {
     value: SessionInteraction;
     indexes: { session_id: string };
   };
+  chat_messages: { key: string; value: ChatMessage; indexes: { session_id: string } };
+  ai_answers: {
+    key: string;
+    value: AiAnswer;
+    indexes: { chat_message_id: string; comment_id: string };
+  };
+  avatars: { key: string; value: Avatar };
+  stories: { key: string; value: Story; indexes: { avatar_id: string } };
+  story_runs: {
+    key: string;
+    value: StoryRun;
+    indexes: { story_id: string; session_id: string };
+  };
+  story_run_steps: { key: string; value: StoryRunStep; indexes: { story_run_id: string } };
+  story_run_comments: {
+    key: [string, string];
+    value: StoryRunComment;
+    indexes: { comment_id: string };
+  };
 }
 
 const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 export function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 6, {
+  dbPromise ??= openDB<PinpointDB>('pinpoint', 7, {
     upgrade(d, old) {
       // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
       // moved. Write a migration once Pinpoint has other users.
-      if (old < 6) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
+      if (old < 7) for (const name of [...d.objectStoreNames]) d.deleteObjectStore(name);
       createStores(d);
     },
     // Another page (panel or background) needs a newer version: let go, reopen on next use.
@@ -217,7 +378,9 @@ function createStores(d: IDBPDatabase<PinpointDB>) {
     'configuration_id',
   );
   d.createObjectStore('sessions', { keyPath: 'id' });
-  d.createObjectStore('comments', { keyPath: 'id' }).createIndex('session_id', 'session_id');
+  const comments = d.createObjectStore('comments', { keyPath: 'id' });
+  comments.createIndex('session_id', 'session_id');
+  comments.createIndex('story_run_step_id', 'story_run_step_id');
   d.createObjectStore('issues', { keyPath: 'id' });
   const media = d.createObjectStore('media', { keyPath: 'id' });
   media.createIndex('comment_id', 'comment_id');
@@ -227,6 +390,22 @@ function createStores(d: IDBPDatabase<PinpointDB>) {
     'session_id',
     'session_id',
   );
+  d.createObjectStore('chat_messages', { keyPath: 'id' }).createIndex('session_id', 'session_id');
+  const answers = d.createObjectStore('ai_answers', { keyPath: 'id' });
+  answers.createIndex('chat_message_id', 'chat_message_id');
+  answers.createIndex('comment_id', 'comment_id');
+  d.createObjectStore('avatars', { keyPath: 'id' });
+  d.createObjectStore('stories', { keyPath: 'id' }).createIndex('avatar_id', 'avatar_id');
+  const runs = d.createObjectStore('story_runs', { keyPath: 'id' });
+  runs.createIndex('story_id', 'story_id');
+  runs.createIndex('session_id', 'session_id');
+  d.createObjectStore('story_run_steps', { keyPath: 'id' }).createIndex(
+    'story_run_id',
+    'story_run_id',
+  );
+  d.createObjectStore('story_run_comments', {
+    keyPath: ['story_run_id', 'comment_id'],
+  }).createIndex('comment_id', 'comment_id');
 }
 
 /** Settings and tokens kept before MAS-211 in chrome.storage.local: dropped with the old data. */
@@ -436,7 +615,18 @@ export async function setSessionParent(id: string, parent: Required<Omit<Issue, 
 export async function deleteSession(id: string) {
   const d = await db();
   const tx = d.transaction(
-    ['sessions', 'comments', 'issues', 'media', 'session_logs', 'session_interactions'],
+    [
+      'sessions',
+      'comments',
+      'issues',
+      'media',
+      'session_logs',
+      'session_interactions',
+      'story_runs',
+      'story_run_comments',
+      'chat_messages',
+      'ai_answers',
+    ],
     'readwrite',
   );
   const media = tx.objectStore('media');
@@ -444,7 +634,20 @@ export async function deleteSession(id: string) {
   for (const c of await tx.objectStore('comments').index('session_id').getAll(id)) {
     if (c.issue_id) await issues.delete(c.issue_id);
     for (const key of await media.index('comment_id').getAllKeys(c.id)) await media.delete(key);
-    await tx.objectStore('comments').delete(c.id);
+    await dropComment(tx, c.id);
+  }
+  // Its AI drafts went with its comments; the stories stay, their runs lose the session.
+  const runs = tx.objectStore('story_runs');
+  for (const run of await runs.index('session_id').getAll(id)) {
+    const next = { ...run };
+    delete next.session_id;
+    await runs.put(next);
+  }
+  const answers = tx.objectStore('ai_answers');
+  for (const m of await tx.objectStore('chat_messages').index('session_id').getAllKeys(id)) {
+    for (const key of await answers.index('chat_message_id').getAllKeys(m))
+      await answers.delete(key);
+    await tx.objectStore('chat_messages').delete(m);
   }
   for (const key of await media.index('session_id').getAllKeys(id)) await media.delete(key);
   for (const store of ['session_logs', 'session_interactions'] as const)
@@ -469,6 +672,16 @@ export async function deleteSession(id: string) {
 
 // Comments
 
+type AnyTx = IDBPTransaction<PinpointDB, ArrayLike<StoreNames<PinpointDB>>, 'readwrite'>;
+
+/** Deletes a comment, the AI answers asked in it, and the runs' links to it. */
+async function dropComment(tx: AnyTx, id: string) {
+  for (const store of ['story_run_comments', 'ai_answers'] as const)
+    for (const key of await tx.objectStore(store).index('comment_id').getAllKeys(id))
+      await tx.objectStore(store).delete(key);
+  await tx.objectStore('comments').delete(id);
+}
+
 /**
  * Where a comment is, from its issue: no issue yet (draft), requested but not confirmed by the
  * board (the issue may exist: check before sending again, MAS-65), or sent.
@@ -479,7 +692,9 @@ export function commentStatus(c: Pick<Comment, 'issue_id'>, issue?: Issue): Comm
 }
 
 /** A comment with its issue and its answers (UC-15), as the screens read it. */
-export interface CommentView extends Comment {
+export interface CommentView extends Omit<Comment, 'sequence_number'> {
+  /** Every comment the screens list has a number (0 for an answer). */
+  sequence_number: number;
   issue?: Issue;
   status: CommentStatus;
   /** Oldest first. They go in the comment's issue. */
@@ -491,17 +706,27 @@ const byTime = (a: Comment, b: Comment) => a.created_at.localeCompare(b.created_
 async function view(d: IDBPDatabase<PinpointDB>, c: Comment, all: Comment[]) {
   const issue = c.issue_id ? await d.get('issues', c.issue_id) : undefined;
   const answers = all.filter((a) => a.parent_comment_id === c.id).sort(byTime);
-  return { ...c, issue, status: commentStatus(c, issue), answers } satisfies CommentView;
+  const status = commentStatus(c, issue);
+  return {
+    ...c,
+    sequence_number: c.sequence_number ?? 0,
+    issue,
+    status,
+    answers,
+  } satisfies CommentView;
 }
 
-/** The comments of a session, in the order they were made, with their issue and answers. */
+/**
+ * The comments of a session, in the order they were made, with their issue and answers. AI
+ * drafts are left out: nothing that lists, sends, exports or counts comments sees them.
+ */
 export async function listComments(sessionId: string): Promise<CommentView[]> {
   const d = await db();
   const all = await d.getAllFromIndex('comments', 'session_id', sessionId);
   const out: CommentView[] = [];
   for (const c of all
-    .filter((c) => !c.parent_comment_id)
-    .sort((a, b) => a.sequence_number - b.sequence_number))
+    .filter((c) => !c.parent_comment_id && !isAiDraft(c))
+    .sort((a, b) => (a.sequence_number ?? 0) - (b.sequence_number ?? 0)))
     out.push(await view(d, c, all));
   return out;
 }
@@ -533,10 +758,13 @@ export async function addComment(
   const comment: Comment = {
     ...data,
     id: crypto.randomUUID(),
-    // An answer has no number of its own (0) until it is made its own issue.
+    // An answer has no number of its own (0) until it is made its own issue; an AI draft has
+    // none until it is validated.
     sequence_number: data.parent_comment_id
       ? 0
-      : Math.max(0, ...existing.map((c) => c.sequence_number)) + 1,
+      : isAiDraft(data)
+        ? undefined
+        : Math.max(0, ...existing.map((c) => c.sequence_number ?? 0)) + 1,
     created_at: now(),
   };
   await tx.objectStore('comments').add(comment);
@@ -672,7 +900,7 @@ export async function splitAnswer(id: string) {
     page_url,
     page_title,
     metadata,
-    sequence_number: Math.max(0, ...all.map((c) => c.sequence_number)) + 1,
+    sequence_number: Math.max(0, ...all.map((c) => c.sequence_number ?? 0)) + 1,
   };
   delete next.parent_comment_id;
   await comments.put(next);
@@ -704,7 +932,10 @@ export async function renumberComments(numbers: { id: string; n: number }[]) {
  * the board.
  */
 export async function deleteComment(id: string) {
-  const tx = (await db()).transaction(['comments', 'media', 'issues'], 'readwrite');
+  const tx = (await db()).transaction(
+    ['comments', 'media', 'issues', 'story_run_comments', 'ai_answers'],
+    'readwrite',
+  );
   const comments = tx.objectStore('comments');
   const media = tx.objectStore('media');
   const comment = await comments.get(id);
@@ -716,7 +947,7 @@ export async function deleteComment(id: string) {
   for (const c of [comment, ...answers]) {
     for (const key of await media.index('comment_id').getAllKeys(c.id)) await media.delete(key);
     if (c.issue_id) await tx.objectStore('issues').delete(c.issue_id);
-    await comments.delete(c.id);
+    await dropComment(tx, c.id);
   }
   await tx.done;
   changed();
@@ -981,11 +1212,12 @@ export async function commentCounts() {
     { total: number; sent: number; firstPage?: string; firstSeq?: number }
   >();
   for (const c of await d.getAll('comments')) {
-    if (c.parent_comment_id) continue; // an answer is part of its comment
+    if (c.parent_comment_id || isAiDraft(c)) continue; // an answer is part of its comment
     const n = counts.get(c.session_id) ?? { total: 0, sent: 0 };
     n.total++;
-    if (n.firstSeq === undefined || c.sequence_number < n.firstSeq) {
-      n.firstSeq = c.sequence_number;
+    const seq = c.sequence_number ?? 0;
+    if (n.firstSeq === undefined || seq < n.firstSeq) {
+      n.firstSeq = seq;
       n.firstPage = c.page_title?.trim() || undefined;
     }
     if (c.issue_id && (await d.get('issues', c.issue_id))?.external_id) n.sent++;
@@ -1022,10 +1254,16 @@ export async function claimComment(commentId: string, title: (c: CommentView) =>
   const comment = await comments.get(commentId);
   if (!comment) throw new Error(i18n.t('errors.commentGone'));
   if (comment.issue_id) throw new Error(sending());
+  if (isAiDraft(comment)) throw new Error(i18n.t('errors.notValidated'));
   const answers = (await comments.index('session_id').getAll(comment.session_id))
     .filter((a) => a.parent_comment_id === comment.id)
     .sort(byTime);
-  const draft: CommentView = { ...comment, status: 'draft', answers };
+  const draft: CommentView = {
+    ...comment,
+    sequence_number: comment.sequence_number ?? 0,
+    status: 'draft',
+    answers,
+  };
   const issue: Issue = { id: comment.id, title: title(draft) };
   await tx.objectStore('issues').put(issue);
   await comments.put({ ...comment, issue_id: issue.id });
@@ -1221,4 +1459,60 @@ async function deleteConfiguration(id: string) {
     await settings.delete(key);
   await tx.objectStore('configurations').delete(id);
   await tx.done;
+}
+
+// Avatars and stories
+
+/**
+ * Deletes a story: it is only marked deleted, and its AI drafts go with it. The comments the
+ * reviewer validated stay.
+ */
+export async function deleteStory(id: string) {
+  await deleteStories([id]);
+}
+
+/** Deletes an avatar the same way: marked deleted, with its stories and their AI drafts. */
+export async function deleteAvatar(id: string) {
+  const d = await db();
+  const avatar = await d.get('avatars', id);
+  if (!avatar) return;
+  const stories = await d.getAllKeysFromIndex('stories', 'avatar_id', id);
+  await d.put('avatars', { ...avatar, deleted_at: avatar.deleted_at ?? now() });
+  await deleteStories(stories);
+}
+
+async function deleteStories(ids: string[]) {
+  const tx = (await db()).transaction(
+    [
+      'stories',
+      'story_runs',
+      'story_run_steps',
+      'comments',
+      'media',
+      'story_run_comments',
+      'ai_answers',
+    ],
+    'readwrite',
+  );
+  const stories = tx.objectStore('stories');
+  const media = tx.objectStore('media');
+  const deleted_at = now();
+  for (const id of ids) {
+    const story = await stories.get(id);
+    if (!story) continue;
+    if (!story.deleted_at) await stories.put({ ...story, deleted_at });
+    for (const run of await tx.objectStore('story_runs').index('story_id').getAllKeys(id))
+      for (const step of await tx
+        .objectStore('story_run_steps')
+        .index('story_run_id')
+        .getAllKeys(run))
+        for (const c of await tx.objectStore('comments').index('story_run_step_id').getAll(step)) {
+          if (!isAiDraft(c)) continue;
+          for (const key of await media.index('comment_id').getAllKeys(c.id))
+            await media.delete(key);
+          await dropComment(tx, c.id);
+        }
+  }
+  await tx.done;
+  changed();
 }

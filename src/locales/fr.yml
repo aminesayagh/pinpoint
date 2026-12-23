@@ -12,6 +12,7 @@ errors:
   commentSending: "Ce commentaire est en cours d'envoi vers Linear : il ne peut plus être modifié ici."
   notAConfigFile: Ce fichier n'est pas une configuration Pinpoint.
   commentGone: Ce commentaire n'existe plus.
+  notValidated: "Ce commentaire est un brouillon : validez-le d'abord."
 linear:
   ended: 'Linear a mis fin à la connexion. Reconnectez-vous : vos commentaires non envoyés sont conservés.'
   unreachable: 'Impossible de joindre Linear : $1'

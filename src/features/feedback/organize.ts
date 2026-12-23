@@ -52,7 +52,7 @@ export function byPosition<T extends Pick<Comment, 'element' | 'sequence_number'
   }
   const unplaced = items
     .filter((i) => !i.element)
-    .sort((a, b) => a.sequence_number - b.sequence_number);
+    .sort((a, b) => (a.sequence_number ?? 0) - (b.sequence_number ?? 0));
   return [
     ...rows.flatMap((r) => r.sort((a, b) => a.element!.page_x - b.element!.page_x)),
     ...unplaced,
@@ -80,7 +80,7 @@ export interface Group<T> {
 
 const firstCommented = <T extends Comment>(items: T[], key: (c: T) => string) => {
   const groups = new Map<string, T[]>();
-  for (const c of [...items].sort((a, b) => a.sequence_number - b.sequence_number))
+  for (const c of [...items].sort((a, b) => (a.sequence_number ?? 0) - (b.sequence_number ?? 0)))
     groups.set(key(c), [...(groups.get(key(c)) ?? []), c]);
   return groups;
 };
