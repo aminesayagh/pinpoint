@@ -5,7 +5,14 @@ import { IconButton } from '@/components/IconButton';
 import { For, Keep, Resize, Show, Variant } from '@/components/Show';
 import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
-import { getUser, renumberComments, validateComment, type CommentView, type User } from '@/lib/db';
+import {
+  getUser,
+  isAiDraft,
+  renumberComments,
+  validateComment,
+  type CommentView,
+  type User,
+} from '@/lib/db';
 import { AuthorPicture, authorName } from '@/features/chat/agents';
 import { toTab } from '@/lib/messages';
 import { Sending } from './CommentParts';
@@ -234,7 +241,14 @@ export function FeedbackList({
           <h3 className="text-xs text-muted">{i18n.t('list.drafts')}</h3>
           <ul className="flex flex-col gap-2">
             <For each={drafts} by={(c) => c.id} as="li" className="list-none">
-              {(c) => <DraftRow comment={c} user={user} ended={!!select} />}
+              {(c) => (
+                <CommentRow
+                  comment={c}
+                  user={user}
+                  ended={!!select}
+                  onShow={canShow(c) && (() => open(c))}
+                />
+              )}
             </For>
           </ul>
         </Show>
@@ -296,54 +310,11 @@ function Arrange({
  * picture, the name and the time, ⋯; its first line; its screenshot. A click opens it in place.
  * Hovered, a draft's number makes way for the handle that reorders it.
  */
-function Row({
-  comment: c,
-  user,
-  detail,
-  onShow,
-  onDropped,
-  check,
-}: {
-  comment: CommentView;
-  user?: User;
-  /** The ended session: a checkbox in place of its number, and no reordering. */
-  check?: { on: boolean; onChange: (on: boolean, shift: boolean) => void };
-  detail?: string;
-  /** `false`: its page can't show it. */
-  onShow: (() => void) | false;
-  onDropped: () => void;
-}) {
+function Row({ onDropped, ...props }: Omit<RowProps, 'controls'> & { onDropped: () => void }) {
   const controls = useDragControls();
-  const draft = c.status === 'draft';
-  const [open, setOpen] = useState<'view' | 'edit'>();
-  const [error, setError] = useState('');
-  const box = check && draft && (
-    <RowCheck
-      on={check.on}
-      label={i18n.t('list.check', [c.sequence_number])}
-      onChange={check.onChange}
-    />
-  );
-  // Reordered by its handle while the session is in progress, a draft only.
-  const movable = draft && !check;
-  // Opened in place, to read or to edit: a new one each time, so editing starts afresh.
-  const opened = (mode: 'view' | 'edit') => (
-    <CommentItem
-      comment={c}
-      startEditing={mode === 'edit'}
-      onClose={() => setOpen(undefined)}
-      onShow={onShow}
-      lead={box || undefined}
-    />
-  );
-  // The reviewer's own words first; the issue title is for Linear.
-  const title = c.content.text.split('\n')[0] ?? '';
-  const time = c.issue?.external_id
-    ? i18n.t('comment.sentAs', [c.issue.external_id])
-    : ago(c.created_at);
   return (
     <Reorder.Item
-      value={c.id}
+      value={props.comment.id}
       // Its place moves; the card below animates its own height (opening, closing).
       layout="position"
       dragListener={false}
@@ -351,150 +322,188 @@ function Row({
       onDragEnd={onDropped}
       className="group/row list-none"
     >
-      <Resize
-        as={MotionCard}
-        // In style, so Motion keeps the corners round while the height changes.
-        style={{ borderRadius: 8 }}
-        className={rowCardClass({ open: !!open })}
-      >
-        {/* Only moved, never stretched, while the card changes height. */}
-        <Keep>
-          {/* Closed, opened, or opened to edit: each fades into the other. */}
-          <Variant
-            value={open ?? 'closed'}
-            className="flex flex-col gap-0.5"
-            views={{
-              view: () => opened('view'),
-              edit: () => opened('edit'),
-              closed: () => (
-                <>
-                  <div className="flex items-center gap-2">
-                    {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
-                    <span className="grid w-8 flex-none place-items-center">
-                      {box || (
-                        <span className={leadClass({ movable })}>
-                          <Lead comment={c} />
-                        </span>
-                      )}
-                      {movable && (
-                        // No tooltip: the grab cursor says it (the user's choice).
-                        <button
-                          type="button"
-                          aria-label={i18n.t('list.reorder', [c.sequence_number])}
-                          className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
-                          onPointerDown={(e) => controls.start(e)}
-                        >
-                          <GripVertical size={16} />
-                        </button>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-                      aria-label={i18n.t('list.open', [c.sequence_number, title])}
-                      onClick={() => setOpen('view')}
-                    >
-                      <AuthorPicture agent={c.agent} user={user} size={24} />
-                      <span className="truncate font-medium">{authorName(c.agent, user)}</span>
-                      <span className="flex-none text-xs text-muted">{time}</span>
-                    </button>
-                    {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
-                    <IconButton label={i18n.t('list.openComment')} onPress={() => setOpen('view')}>
-                      <ChevronDown size={16} />
-                    </IconButton>
-                    <Show when={draft} as="span" className="flex">
-                      <CommentMenu
-                        id={c.id}
-                        onShow={onShow}
-                        // A comment written by an agent isn't edited (board: Wireframing rules).
-                        onEdit={c.agent ? undefined : () => setOpen('edit')}
-                        onError={setError}
-                      />
-                    </Show>
-                    <Show when={c.status === 'unconfirmed'}>
-                      <Sending />
-                    </Show>
-                  </div>
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    className={titleClass({ draft })}
-                    onClick={() => setOpen('view')}
-                  >
-                    {title}
-                  </button>
-                  <div className="mt-1 flex items-center gap-2 pl-[72px]">
-                    {/* Its own button: it opens the screenshot full size. */}
-                    <SavedThumbnail
-                      commentId={c.id}
-                      alt={i18n.t('list.screenshot', [c.sequence_number])}
-                    />
-                    <Show when={detail} as="span" className="truncate text-xs text-muted">
-                      {detail}
-                    </Show>
-                  </div>
-                  <Show when={c.status === 'unconfirmed'} as="span" className="pl-[72px] text-xs">
-                    <Tag warning>{i18n.t('list.unconfirmed')}</Tag>
-                  </Show>
-                  <Show when={error} as="p" role="alert" className="pl-[72px] text-xs text-danger">
-                    {error}
-                  </Show>
-                </>
-              ),
-            }}
-          />
-        </Keep>
-      </Resize>
+      <CommentRow {...props} controls={controls} />
     </Reorder.Item>
   );
 }
 
-/**
- * An AI draft's row in the Drafts group: its author, its first line, its screenshot, and its one
- * action, the check that validates it. In the ended session, an unchecked checkbox does the same.
- */
-function DraftRow({
-  comment: c,
-  user,
-  ended,
-}: {
+type RowProps = {
   comment: CommentView;
   user?: User;
-  ended: boolean;
-}) {
+  /** The ended session: a checkbox in place of its number, and no reordering. */
+  check?: { on: boolean; onChange: (on: boolean, shift: boolean) => void };
+  detail?: string;
+  /** `false`: its page can't show it. */
+  onShow: (() => void) | false;
+  /** Its reorder handle's; unset: not reordered here. */
+  controls?: ReturnType<typeof useDragControls>;
+  /** false: its number is left out (the chat). */
+  numbered?: boolean;
+  /** The ended session, for an AI draft: an unchecked checkbox validates it. */
+  ended?: boolean;
+};
+
+/**
+ * One comment's card, wherever comments are listed: the Comments tab, its Drafts group, the chat.
+ * An AI draft has one action, its check (or, in the ended session, its checkbox), and no number.
+ */
+export function CommentRow({
+  comment: c,
+  user,
+  detail,
+  onShow,
+  check,
+  controls,
+  numbered = true,
+  ended = false,
+}: RowProps) {
+  const draft = c.status === 'draft';
+  const ai = isAiDraft(c);
+  const [open, setOpen] = useState<'view' | 'edit'>();
   const [error, setError] = useState('');
   const title = c.content.text.split('\n')[0] ?? '';
   const validate = () =>
     void validateComment(c.id).catch((e: Error) =>
       setError(i18n.t('settings.saveFailed', [e.message])),
     );
+  const box = ai
+    ? ended && (
+        <RowCheck
+          on={false}
+          label={i18n.t('list.validateIt', [title])}
+          onChange={(on) => on && validate()}
+        />
+      )
+    : check &&
+      draft && (
+        <RowCheck
+          on={check.on}
+          label={i18n.t('list.check', [c.sequence_number])}
+          onChange={check.onChange}
+        />
+      );
+  // Reordered by its handle while the session is in progress, a draft only.
+  const movable = !!controls && draft && !check && !ai;
+  // An AI draft isn't opened: its check is its one action.
+  const openIt = (mode: 'view' | 'edit') => !ai && setOpen(mode);
+  // Opened in place, to read or to edit: a new one each time, so editing starts afresh.
+  const opened = (mode: 'view' | 'edit') => (
+    <CommentItem
+      comment={c}
+      startEditing={mode === 'edit'}
+      onClose={() => setOpen(undefined)}
+      onShow={onShow}
+      // In the chat, no number, opened or not.
+      lead={box || (numbered ? undefined : <span />)}
+    />
+  );
+  // The reviewer's own words first; the issue title is for Linear.
+  const time = c.issue?.external_id
+    ? i18n.t('comment.sentAs', [c.issue.external_id])
+    : ago(c.created_at);
   return (
-    <Card className="flex flex-col gap-0.5 p-2">
-      <div className="flex items-center gap-2">
-        <Show when={ended} as="span" className="grid w-8 flex-none place-items-center">
-          <RowCheck
-            on={false}
-            label={i18n.t('list.validateIt', [title])}
-            onChange={(on) => on && validate()}
-          />
-        </Show>
-        <AuthorPicture agent={c.agent} user={user} size={24} />
-        <span className="truncate font-medium">{authorName(c.agent, user)}</span>
-        <span className="flex-none text-xs text-muted">{ago(c.created_at)}</span>
-        <Show when={!ended} as="span" className="ml-auto flex">
-          <IconButton label={i18n.t('list.validateIt', [title])} onPress={validate}>
-            <Check size={16} />
-          </IconButton>
-        </Show>
-      </div>
-      <p className="truncate pl-8">{title}</p>
-      <div className="mt-1 pl-8">
-        <SavedThumbnail commentId={c.id} alt={i18n.t('list.screenshotOf', [title])} />
-      </div>
-      <Show when={error} as="p" role="alert" className="pl-8 text-xs text-danger">
-        {error}
-      </Show>
-    </Card>
+    <Resize
+      as={MotionCard}
+      // In style, so Motion keeps the corners round while the height changes.
+      style={{ borderRadius: 8 }}
+      className={rowCardClass({ open: !!open })}
+    >
+      {/* Only moved, never stretched, while the card changes height. */}
+      <Keep>
+        {/* Closed, opened, or opened to edit: each fades into the other. */}
+        <Variant
+          value={open ?? 'closed'}
+          className="flex flex-col gap-0.5"
+          views={{
+            view: () => opened('view'),
+            edit: () => opened('edit'),
+            closed: () => (
+              <>
+                <div className="flex items-center gap-2">
+                  {/* Its pin's number; hovered, the handle that reorders it (drafts only). */}
+                  <span className="grid w-8 flex-none place-items-center">
+                    {box ||
+                      (numbered && !ai && (
+                        <span className={leadClass({ movable })}>
+                          <Lead comment={c} />
+                        </span>
+                      ))}
+                    {movable && (
+                      // No tooltip: the grab cursor says it (the user's choice).
+                      <button
+                        type="button"
+                        aria-label={i18n.t('list.reorder', [c.sequence_number])}
+                        className="hidden cursor-grab touch-none text-muted group-hover/row:grid active:cursor-grabbing"
+                        onPointerDown={(e) => controls?.start(e)}
+                      >
+                        <GripVertical size={16} />
+                      </button>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                    aria-label={ai ? undefined : i18n.t('list.open', [c.sequence_number, title])}
+                    onClick={() => openIt('view')}
+                  >
+                    <AuthorPicture agent={c.agent} user={user} size={24} />
+                    <span className="truncate font-medium">{authorName(c.agent, user)}</span>
+                    <span className="flex-none text-xs text-muted">{time}</span>
+                  </button>
+                  {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
+                  <Show when={ai && !ended} as="span" className="flex">
+                    <IconButton label={i18n.t('list.validateIt', [title])} onPress={validate}>
+                      <Check size={16} />
+                    </IconButton>
+                  </Show>
+                  <Show when={!ai} as="span" className="flex">
+                    <IconButton label={i18n.t('list.openComment')} onPress={() => openIt('view')}>
+                      <ChevronDown size={16} />
+                    </IconButton>
+                  </Show>
+                  <Show when={draft && !ai} as="span" className="flex">
+                    <CommentMenu
+                      id={c.id}
+                      onShow={onShow}
+                      // A comment written by an agent isn't edited (board: Wireframing rules).
+                      onEdit={c.agent ? undefined : () => openIt('edit')}
+                      onError={setError}
+                    />
+                  </Show>
+                  <Show when={c.status === 'unconfirmed'}>
+                    <Sending />
+                  </Show>
+                </div>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={titleClass({ draft })}
+                  onClick={() => openIt('view')}
+                >
+                  {title}
+                </button>
+                <div className="mt-1 flex items-center gap-2 pl-[72px]">
+                  {/* Its own button: it opens the screenshot full size. */}
+                  <SavedThumbnail
+                    commentId={c.id}
+                    alt={i18n.t('list.screenshot', [c.sequence_number])}
+                  />
+                  <Show when={detail} as="span" className="truncate text-xs text-muted">
+                    {detail}
+                  </Show>
+                </div>
+                <Show when={c.status === 'unconfirmed'} as="span" className="pl-[72px] text-xs">
+                  <Tag warning>{i18n.t('list.unconfirmed')}</Tag>
+                </Show>
+                <Show when={error} as="p" role="alert" className="pl-[72px] text-xs text-danger">
+                  {error}
+                </Show>
+              </>
+            ),
+          }}
+        />
+      </Keep>
+    </Resize>
   );
 }
 

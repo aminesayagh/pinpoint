@@ -80,8 +80,11 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** The drafts' lines, named by their text. */
+/** The drafts' texts, once they show. */
 const drafts = (canvas: ReturnType<typeof within>) =>
-  canvas.findAllByRole('button', { name: (n: string) => problems.some((p) => n.includes(p.text)) });
+  Promise.all(problems.map((p) => canvas.findByText(p.text)));
+/** A draft's check: "Validate: …" with its text, as in the Comments tab. */
+const checks = { name: (n: string) => n.startsWith(i18n.t('list.validateIt', [''])) };
 
 /** No agent ran yet: only the list of agents, Prices alone. */
 export const Empty: Story = {
@@ -122,14 +125,11 @@ export const Checking: Story = {
   },
 };
 
-/** W08.3: what is wrong, one draft per problem. Opening one shows why it matters. */
+/** W08.3: what is wrong, one draft per problem, in the comment list's card. */
 export const Answered: Story = {
   play: async ({ canvas }) => {
     await canvas.findByText(i18n.t('agents.pricesFound'));
-    const [first] = await drafts(canvas);
-    await expect(canvas.queryByText(problems[0]!.why_it_matters)).toBeNull();
-    await userEvent.click(first!);
-    await canvas.findByText(problems[0]!.why_it_matters, undefined, { timeout: 3000 });
+    await drafts(canvas);
     await expect(canvas.queryByText('Never shown in the panel.')).toBeNull();
   },
 };
@@ -138,13 +138,11 @@ export const Answered: Story = {
 export const Validate: Story = {
   play: async ({ canvas }) => {
     await drafts(canvas);
-    const [check] = canvas.getAllByRole('button', { name: i18n.t('chat.validate') });
+    const [check] = canvas.getAllByRole('button', checks);
     await userEvent.click(check!);
     await canvas.findByRole('button', { name: i18n.t('common.more') });
     // The check fades out: wait for it to go.
-    await waitFor(() =>
-      expect(canvas.getAllByRole('button', { name: i18n.t('chat.validate') })).toHaveLength(1),
-    );
+    await waitFor(() => expect(canvas.getAllByRole('button', checks)).toHaveLength(1));
   },
 };
 
@@ -152,7 +150,7 @@ export const Validate: Story = {
 export const DraftHasOneAction: Story = {
   play: async ({ canvas }) => {
     await drafts(canvas);
-    await expect(canvas.getAllByRole('button', { name: i18n.t('chat.validate') })).toHaveLength(2);
+    await expect(canvas.getAllByRole('button', checks)).toHaveLength(2);
     await expect(canvas.queryByRole('button', { name: i18n.t('common.more') })).toBeNull();
   },
 };

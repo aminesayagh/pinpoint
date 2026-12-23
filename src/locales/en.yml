@@ -368,7 +368,6 @@ chat:
   nothing: Nothing to report.
   notAnswered: I couldn't answer.
   tryAgain: Try again
-  validate: Validate
 agents:
   title: Agents
   what: They check this page for problems.

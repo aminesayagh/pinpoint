@@ -368,7 +368,6 @@ chat:
   nothing: Rien à signaler.
   notAnswered: Je n'ai pas pu répondre.
   tryAgain: Réessayer
-  validate: Valider
 agents:
   title: Agents
   what: Ils vérifient cette page pour trouver des problèmes.

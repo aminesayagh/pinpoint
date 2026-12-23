@@ -2,21 +2,18 @@
 // comments they wrote. The panel never calls the AI: it asks the background to run an agent
 // (MSG.runAgent) and reads the local tables live.
 import { i18n } from '#i18n';
-import { Check, RotateCw } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton } from '@/components/IconButton';
 import { For, Show } from '@/components/Show';
-import { Button, Card } from '@/components/ui';
+import { Button } from '@/components/ui';
 import {
   AI_ANSWER_STATUS,
   listChat,
-  validateComment,
   type Agent,
   type AiAnswerView,
   type CommentView,
 } from '@/lib/db';
-import { CommentMenu } from '@/features/feedback/CommentItem';
-import { useShowOnPage } from '@/features/feedback/FeedbackList';
+import { CommentRow, useShowOnPage } from '@/features/feedback/FeedbackList';
 import { toExtension } from '@/lib/messages';
 import { MSG } from '@/lib/messageNames';
 import { ago } from '@/lib/time';
@@ -59,14 +56,7 @@ export function Chat({
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-1 flex-col gap-5">
         <For each={answers} by={(a) => a.id}>
-          {(a) => (
-            <Answer
-              answer={a}
-              show={show}
-              onRetry={() => a.agent && run(a.agent)}
-              onError={setError}
-            />
-          )}
+          {(a) => <Answer answer={a} show={show} onRetry={() => a.agent && run(a.agent)} />}
         </For>
       </div>
       <Show when={error} as="p" role="alert" className="text-sm text-danger">
@@ -106,12 +96,10 @@ export function Answer({
   answer: a,
   show,
   onRetry,
-  onError,
 }: {
   answer: AiAnswerView;
   show: ShowIt;
   onRetry: () => void;
-  onError: (message: string) => void;
 }) {
   const pending = a.status === AI_ANSWER_STATUS.pending;
   const failed = a.status === AI_ANSWER_STATUS.failed;
@@ -140,7 +128,13 @@ export function Answer({
             <p className="text-sm">{agentOf(a.agent)?.found()}</p>
             <ul className="flex flex-col gap-2">
               <For each={a.comments} by={(c) => c.id} as="li">
-                {(c) => <Draft comment={c} show={show} onError={onError} />}
+                {(c) => (
+                  <CommentRow
+                    comment={c}
+                    numbered={false}
+                    onShow={show.canShow(c) && (() => show.open(c))}
+                  />
+                )}
               </For>
             </ul>
           </>
@@ -149,59 +143,5 @@ export function Answer({
         )}
       </div>
     </article>
-  );
-}
-
-/**
- * A comment the agent wrote, as a line under its answer, in the comment list's card: its author,
- * its time and its one action, then what is wrong (and why it matters once opened). A draft's
- * action is its check (UC-244); validated, its menu: Show on the page, Delete (board W16.10).
- */
-export function Draft({
-  comment: c,
-  show,
-  onError,
-}: {
-  comment: CommentView;
-  show: ShowIt;
-  onError: (message: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const fail = (e: Error) => onError(i18n.t('settings.saveFailed', [e.message]));
-  return (
-    <Card className="flex flex-col gap-0.5 p-2">
-      <div className="flex min-h-7 items-center gap-2">
-        <AgentIcon agent={c.agent} size={24} />
-        <span className="truncate font-medium">{agentOf(c.agent)?.name()}</span>
-        <span className="flex-none text-xs text-muted">{ago(c.created_at)}</span>
-        <span className="ml-auto flex flex-none">
-          {!c.validated_at ? (
-            <IconButton
-              label={i18n.t('chat.validate')}
-              onPress={() => void validateComment(c.id).catch(fail)}
-            >
-              <Check size={16} />
-            </IconButton>
-          ) : c.status === 'draft' ? (
-            <CommentMenu
-              id={c.id}
-              onShow={show.canShow(c) && (() => show.open(c))}
-              onError={onError}
-            />
-          ) : null}
-        </span>
-      </div>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="pl-8 text-left"
-      >
-        <span className={open ? 'block' : 'block truncate'}>{c.content.text}</span>
-      </button>
-      <Show when={open && c.content.why_it_matters} as="p" className="pl-8 text-xs text-muted">
-        {(why) => why}
-      </Show>
-    </Card>
   );
 }
