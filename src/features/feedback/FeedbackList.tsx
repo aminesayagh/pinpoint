@@ -384,8 +384,13 @@ export function CommentRow({
       );
   // Reordered by its handle while the session is in progress, a draft only.
   const movable = !!controls && draft && !check && !ai;
-  // An AI draft isn't opened: its check is its one action.
-  const openIt = (mode: 'view' | 'edit') => !ai && setOpen(mode);
+  // An AI draft opens to be read (never to be edited); its check stays its one action.
+  const openIt = (mode: 'view' | 'edit') => setOpen(ai ? 'view' : mode);
+  const checkIt = ai && !ended && (
+    <IconButton label={i18n.t('list.validateIt', [title])} onPress={validate}>
+      <Check size={16} />
+    </IconButton>
+  );
   // Opened in place, to read or to edit: a new one each time, so editing starts afresh.
   const opened = (mode: 'view' | 'edit') => (
     <CommentItem
@@ -395,6 +400,7 @@ export function CommentRow({
       onShow={onShow}
       // In the chat, no number, opened or not.
       lead={box || (numbered ? undefined : <span />)}
+      check={ai ? checkIt || <></> : undefined}
     />
   );
   // The reviewer's own words first; the issue title is for Linear.
@@ -443,7 +449,7 @@ export function CommentRow({
                   <button
                     type="button"
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-                    aria-label={ai ? undefined : i18n.t('list.open', [c.sequence_number, title])}
+                    aria-label={i18n.t('list.open', [c.sequence_number, title])}
                     onClick={() => openIt('view')}
                   >
                     <AuthorPicture agent={c.agent} user={user} size={24} />
@@ -451,15 +457,11 @@ export function CommentRow({
                     <span className="flex-none text-xs text-muted">{time}</span>
                   </button>
                   {/* Says the row opens, beside its menu (a click anywhere on it opens it too). */}
-                  <Show when={ai && !ended} as="span" className="flex">
-                    <IconButton label={i18n.t('list.validateIt', [title])} onPress={validate}>
-                      <Check size={16} />
-                    </IconButton>
-                  </Show>
-                  <Show when={!ai} as="span" className="flex">
-                    <IconButton label={i18n.t('list.openComment')} onPress={() => openIt('view')}>
-                      <ChevronDown size={16} />
-                    </IconButton>
+                  <IconButton label={i18n.t('list.openComment')} onPress={() => openIt('view')}>
+                    <ChevronDown size={16} />
+                  </IconButton>
+                  <Show when={checkIt} as="span" className="flex">
+                    {checkIt}
                   </Show>
                   <Show when={draft && !ai} as="span" className="flex">
                     <CommentMenu

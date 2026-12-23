@@ -103,8 +103,11 @@ export function CommentItem({
   onClose,
   onShow,
   lead,
+  check,
 }: {
   comment: CommentView;
+  /** An AI draft's one action, its check: in place of its menu, and no reply (W16.10). */
+  check?: ReactNode;
   /** In place of its number: its checkbox, in the ended session. */
   lead?: ReactNode;
   /** Opened by the row's Edit: the comment is being edited from the start. */
@@ -121,6 +124,8 @@ export function CommentItem({
   const [replyText, setReplyText] = useState('');
   // Sent or waiting for a check: what is in Linear is no longer changed from here.
   const draft = c.status === 'draft';
+  // An AI draft is read, then validated: nothing else is done to it here.
+  const editable = draft && !check;
 
   /** Runs a change; resolves true once saved, false after showing why it wasn't. */
   const run = (action: () => Promise<unknown>, then: () => void = () => setEditing(undefined)) =>
@@ -136,7 +141,7 @@ export function CommentItem({
       <span className="flex-none text-xs text-muted">{time}</span>
       <span className="ml-auto flex flex-none gap-0.5">
         {tools}
-        {draft && edits}
+        {check ?? (draft && edits)}
         {c.status === 'unconfirmed' && <Sending />}
       </span>
     </div>
@@ -157,7 +162,7 @@ export function CommentItem({
     c.answers.length > 0 ||
     c.status === 'unconfirmed' ||
     !!error ||
-    (draft && !editing) ||
+    (editable && !editing) ||
     !!c.issue?.url;
 
   return (
@@ -267,7 +272,7 @@ export function CommentItem({
           {error}
         </Show>
         {/* UC-15: an answer completes the comment, in the same issue. */}
-        <Show when={draft && !editing}>
+        <Show when={editable && !editing}>
           <Reply
             user={user}
             members={members}

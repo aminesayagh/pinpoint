@@ -125,6 +125,27 @@ export const Checking: Story = {
   },
 };
 
+/**
+ * W16.10: a click opens a draft, to read it before validating it: its whole text and why it
+ * matters. Opened, its check is still its one action: no menu, no reply. Another click closes it.
+ */
+export const OpenDraft: Story = {
+  play: async ({ canvas }) => {
+    await drafts(canvas);
+    await expect(canvas.queryByText(problems[0]!.why_it_matters, { exact: false })).toBeNull();
+    const [open] = canvas.getAllByRole('button', { name: i18n.t('list.openComment') });
+    await userEvent.click(open!);
+    await canvas.findByText(problems[0]!.why_it_matters, { exact: false });
+    await expect(canvas.getAllByRole('button', checks)).toHaveLength(2);
+    await expect(canvas.queryByRole('button', { name: i18n.t('common.more') })).toBeNull();
+    await expect(canvas.queryByPlaceholderText(i18n.t('field.reply'))).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: i18n.t('comment.closeIt') }));
+    await waitFor(() =>
+      expect(canvas.queryByText(problems[0]!.why_it_matters, { exact: false })).toBeNull(),
+    );
+  },
+};
+
 /** W08.3: what is wrong, one draft per problem, in the comment list's card. */
 export const Answered: Story = {
   play: async ({ canvas }) => {

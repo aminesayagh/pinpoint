@@ -103,6 +103,32 @@ export const OnlyDrafts: Story = {
   },
 };
 
+/** A draft opens to be read: its whole text, its check, and nothing else (no menu, no reply). */
+export const OpenDraft: Story = {
+  play: async ({ canvas }) => {
+    // The draft's own row: the one with its check.
+    const check = await canvas.findByRole('button', { name: validateOf(fee) });
+    const row = check.closest<HTMLElement>('li')!;
+    await userEvent.click(within(row).getByRole('button', { name: i18n.t('list.openComment') }));
+    await canvas.findByRole('button', { name: i18n.t('comment.closeIt') });
+    await canvas.findByRole('button', { name: validateOf(fee) });
+    await expect(canvas.getAllByRole('button', { name: i18n.t('common.more') })).toHaveLength(1);
+    await expect(canvas.queryByPlaceholderText(i18n.t('field.reply'))).toBeNull();
+  },
+};
+
+/** In the ended session, a draft keeps its unchecked checkbox, and opens too. */
+export const EndedOpenDraft: Story = {
+  args: { ended: true },
+  parameters: { seed: { mine: 0, drafts: 1 } },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('list.openComment') }));
+    await canvas.findByRole('button', { name: i18n.t('comment.closeIt') });
+    await expect(await canvas.findByRole('checkbox', { name: validateOf(fee) })).not.toBeChecked();
+    await expect(canvas.queryByRole('button', { name: i18n.t('common.more') })).toBeNull();
+  },
+};
+
 /** A draft's check validates it: it leaves Drafts and goes with the others, with its number. */
 export const ValidateFromList: Story = {
   play: async ({ canvas }) => {
