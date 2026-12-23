@@ -796,3 +796,23 @@ test('ending a send without a parent on the board forgets the trail, log and rec
   assert.deepEqual(await db.listInteractions(s.id), []);
   assert.deepEqual(await db.listSessionVideos(s.id), []);
 });
+
+test("an agent's comment is sent in the developer's version, a validated one only", async () => {
+  const s = await db.createSession({ name: 'Shop review' });
+  const c = await db.addComment({
+    session_id: s.id,
+    ai_answer_id: 'a',
+    content: { text: 'The total is wrong', developer_text: 'Shown 72, expected 68' },
+    page_url: 'https://shop.test/a',
+    metadata: { viewport_width: 1280, viewport_height: 800 },
+  });
+  assert.deepEqual(await db.listComments(s.id), [], 'a draft is not there to send');
+  await db.validateComment(c.id);
+  const linear = fakeLinear(ok);
+  const items = await db.listComments(s.id);
+  await sendBatch(linearClient('key', linear.fetchImpl), s, items, { teamId: 'team' });
+  const create = linear.calls.find((x) => x.body?.includes('issueCreate'))!.body!;
+  const { description } = JSON.parse(create).variables.input;
+  assert.match(description, /^Shown 72, expected 68\n/);
+  assert.doesNotMatch(description, /The total is wrong/);
+});

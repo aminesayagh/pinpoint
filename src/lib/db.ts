@@ -1607,3 +1607,26 @@ export async function setAiAnswer(
   await tx.done;
   if (a) changed();
 }
+
+/** What the session already says about a page, drafts included: an agent never says it twice. */
+export async function listTexts(sessionId: string, pageUrl: string) {
+  const all = await (await db()).getAllFromIndex('comments', 'session_id', sessionId);
+  return all
+    .filter((c) => c.page_url === pageUrl && !c.parent_comment_id && c.content.text)
+    .sort(byTime)
+    .slice(-200)
+    .map((c) => c.content.text.slice(0, 1000));
+}
+
+/** The background just started: a check it was running before is lost, and can be run again. */
+export async function failPendingAnswers() {
+  const tx = (await db()).transaction('ai_answers', 'readwrite');
+  let lost = 0;
+  for (const a of await tx.store.getAll())
+    if (a.status === AI_ANSWER_STATUS.pending) {
+      await tx.store.put({ ...a, status: AI_ANSWER_STATUS.failed });
+      lost++;
+    }
+  await tx.done;
+  if (lost) changed();
+}

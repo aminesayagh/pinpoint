@@ -648,3 +648,24 @@ test('validating a draft gives it the next number, once', async () => {
   const mine = (await db.listComments(s.id))[0]!;
   await assert.rejects(db.validateComment(mine.id), /no longer a draft/, "the reviewer's own");
 });
+
+test('#184: an agent knows what the review says of a page; a check cut short can be run again', async () => {
+  const s = await db.createSession({});
+  const mine = await db.addComment({ ...page, ...text('mine'), session_id: s.id });
+  await db.addComment({
+    ...page,
+    ...text('a reply'),
+    session_id: s.id,
+    parent_comment_id: mine.id,
+  });
+  await db.addComment({ ...page, ...text('a draft'), session_id: s.id, ai_answer_id: 'x' });
+  await db.addComment({ ...page, ...text('other'), session_id: s.id, page_url: 'https://b.test/' });
+  assert.deepEqual((await db.listTexts(s.id, page.page_url)).sort(), ['a draft', 'mine']);
+  const lost = await db.addAiAnswer({ agent: db.AGENT.prices });
+  const done = await db.addAiAnswer({ agent: db.AGENT.prices });
+  await db.setAiAnswer(done.id, { status: db.AI_ANSWER_STATUS.answered });
+  await db.failPendingAnswers();
+  const d = await db.db();
+  assert.equal((await d.get('ai_answers', lost.id))?.status, db.AI_ANSWER_STATUS.failed);
+  assert.equal((await d.get('ai_answers', done.id))?.status, db.AI_ANSWER_STATUS.answered);
+});

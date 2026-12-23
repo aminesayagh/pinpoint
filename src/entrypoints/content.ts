@@ -1,3 +1,4 @@
+import { createReader } from '@/features/ai/page';
 import { createComposer } from '@/features/selection/composer';
 import { createRecBox } from '@/features/selection/recBox';
 import { createPicker } from '@/features/selection/picker';
@@ -28,6 +29,7 @@ export default defineContentScript({
     // Before any call that may shut this script down. The toolkit comes back once the box is gone.
     const composer = createComposer(() => toolkit.hide(false));
     const toolkit = createToolkit();
+    const reader = createReader();
     // Reloading or updating the extension cuts this copy of the script off from it: every call
     // to the extension then throws "Extension context invalidated". It stops instead, and takes
     // its pins and boxes off the page; the new copy is injected on the next load.
@@ -148,6 +150,12 @@ export default defineContentScript({
         composer.close();
         pins.hide(false);
       }
+      if (m.type === MSG.readScreen) {
+        void reader.read(m.read, m.agent).then(reply, () => reply(undefined));
+        return true; // the answer comes later
+      }
+      if (m.type === MSG.pictureTaken) reader.shown(m.read);
+      if (m.type === MSG.describeParts) return void reply(reader.describe(m.read, m.parts));
       if (m.type === MSG.pins) return void reply({ found: pins.set(m.pins, m.current) });
       if (m.type === MSG.reveal) return void reply(pins.reveal(m.id, m.edit));
       reply(true); // ack, so the side panel knows the script is here

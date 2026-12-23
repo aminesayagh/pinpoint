@@ -1,6 +1,7 @@
 import type { Step } from '@/features/selection/trail';
 import type { ViewportRect } from '@/features/selection/crop';
 import type { Agent, CommentElement, PageState } from '@/lib/db';
+import type { Screen as Screenful } from '@/features/ai/screen';
 import { MSG } from './messageNames.ts';
 
 export type Area = NonNullable<CommentElement['area']>;
@@ -42,7 +43,24 @@ export type ToPage =
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
   | { type: typeof MSG.reveal; id: string; edit?: boolean }
   /** MAS-300: the reviewer removed this site: the page script stops and leaves the page. */
-  | { type: typeof MSG.siteRemoved };
+  | { type: typeof MSG.siteRemoved }
+  /**
+   * An agent reads the page (UC-195). Reply: a ScreenRead, once Pinpoint and what the visitor
+   * typed are out of the picture. `read` names this reading for describeParts.
+   */
+  | { type: typeof MSG.readScreen; read: string; agent: Agent }
+  /** The picture is taken: everything shows again. */
+  | { type: typeof MSG.pictureTaken; read: string }
+  /** The agent has answered. Reply: a PageContext (or null, gone from the page) for each part. */
+  | { type: typeof MSG.describeParts; read: string; parts: number[] };
+
+/** The page as an agent gets it, without its picture. */
+export interface ScreenRead {
+  page_url: string;
+  screen: Screenful;
+  /** What the agent's tool measured. */
+  measured: string[];
+}
 
 export interface Pin {
   /** The comment's id: its card reads the comment itself. */

@@ -13,6 +13,9 @@ export const MSG = {
   pins: 'pinpoint:pins',
   reveal: 'pinpoint:reveal',
   siteRemoved: 'pinpoint:site-removed',
+  readScreen: 'pinpoint:read-screen',
+  pictureTaken: 'pinpoint:picture-taken',
+  describeParts: 'pinpoint:describe-parts',
   // Page script and frames → extension (FromPage)
   recBoxCmd: 'pinpoint:rec-box-cmd',
   here: 'pinpoint:here',

@@ -23,6 +23,7 @@
   },
   "packageManager": "pnpm@11.20.0",
   "dependencies": {
+    "@ag-ui/client": "^1.0.6",
     "@floating-ui/dom": "^1.8.0",
     "@medv/finder": "^4.0.2",
     "@react-aria/utils": "^3.34.1",

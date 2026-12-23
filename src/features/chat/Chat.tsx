@@ -55,8 +55,9 @@ export function Chat({ sessionId }: { sessionId: string }) {
   const answers = (chat.value ?? []).flatMap((m) => m.answers);
   const run = (agent: Agent) =>
     tab?.id &&
-    void toExtension({ type: MSG.runAgent, sessionId, tabId: tab.id, agent }).catch((e: Error) =>
-      setError(e.message),
+    void toExtension({ type: MSG.runAgent, sessionId, tabId: tab.id, agent }).then((why) =>
+      // Why it couldn't start, if so.
+      setError(typeof why === 'string' ? why : ''),
     );
   // An agent already checking isn't offered again until it answers.
   const checking = new Set(
