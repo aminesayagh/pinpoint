@@ -26,6 +26,7 @@ import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 import { For, Keep, Show, Variant } from '@/components/Show';
 import { BesideField, Editor, Reply, SavedImages, Sending } from './CommentParts';
+import { useImageInput } from './PastedImages';
 
 /**
  * The ⋯ menu of a comment or an answer: Show on the page (comments only), Edit, Make it its own
@@ -150,10 +151,28 @@ function Entry({
   );
 }
 
+const headClass = tv({
+  base: 'flex h-(--pp-size-button) min-w-0 items-center gap-small',
+  variants: { pressable: { true: 'cursor-pointer', false: '' } },
+});
 /** The header row: the name (shortened with "…"), the time, then its actions at the right. */
-function Head({ name, time, actions }: { name: string; time: string; actions?: ReactNode }) {
+function Head({
+  name,
+  time,
+  actions,
+  onPress,
+}: {
+  name: string;
+  time: string;
+  actions?: ReactNode;
+  /** A click on the row, its actions left out. */
+  onPress?: () => void;
+}) {
   return (
-    <div className="flex h-(--pp-size-button) min-w-0 items-center gap-small">
+    <div
+      className={headClass({ pressable: !!onPress })}
+      onClick={onPress && ((e) => onCard(e) && onPress())}
+    >
       {/* Two text sizes sit on one line: their baselines, not their middles. */}
       <span className="flex min-w-0 items-baseline gap-small">
         <span className="truncate font-medium">{name}</span>
@@ -197,7 +216,10 @@ export function CommentItem({
   /** Closed: one line, and a click anywhere opens it (`onOpen`). */
   open: boolean;
   onOpen?: () => void;
-  /** Open: a click on the picture closes it. Unset: the picture is only a picture. */
+  /**
+   * Open: a click on its top line (picture, name, time, the space beside them) closes it, but
+   * never while something is being written in it. Unset: it stays open.
+   */
   onClose?: () => void;
   /** Show on the page, in the comment's menu. `false`: its page can't show it. */
   onShow?: (() => void) | false;
@@ -228,6 +250,7 @@ export function CommentItem({
   const members = useTeamMembers(c.session_id);
   const [ownError, setError] = useState('');
   const [replyText, setReplyText] = useState('');
+  const replyImages = useImageInput();
   const error = ownError || outsideError;
   // Sent or waiting for a check: what is in Linear is no longer changed from here.
   const draft = c.status === 'draft';
@@ -328,12 +351,16 @@ export function CommentItem({
     );
   }
 
-  const picture = onClose ? (
+  // Closing would lose what is being written: it waits.
+  const writing = !!editing || !!replyText.trim() || replyImages.images.length > 0;
+  const close = writing ? undefined : onClose;
+  // The keyboard's way out; the mouse closes it anywhere on the top line.
+  const picture = close ? (
     <button
       type="button"
       className="flex cursor-pointer rounded-full"
       aria-label={i18n.t('comment.closeIt')}
-      onClick={onClose}
+      onClick={close}
     >
       <AuthorPicture agent={c.agent} user={user} />
     </button>
@@ -350,7 +377,9 @@ export function CommentItem({
     <Keep className="flex flex-col gap-medium" data-ends={endsWithField ? 'field' : undefined}>
       <Entry
         picture={picture}
-        head={<Head name={authorName(c.agent, user)} time={time} actions={actions} />}
+        head={
+          <Head name={authorName(c.agent, user)} time={time} actions={actions} onPress={close} />
+        }
       >
         {/* Reading and editing fade into each other. */}
         <Variant
@@ -407,6 +436,7 @@ export function CommentItem({
           members={members}
           text={replyText}
           onChange={setReplyText}
+          images={replyImages}
           onEscape={onEscape}
           onViewer={onViewer}
           onSave={(text, images) =>

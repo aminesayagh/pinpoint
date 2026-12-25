@@ -118,6 +118,23 @@ export const OpenDraft: Story = {
   },
 };
 
+/** An open comment closes with a click on its top line, but not while a reply is being written. */
+export const CloseFromTopLine: Story = {
+  parameters: { seed: { mine: 1, drafts: 0 } },
+  play: async ({ canvas }) => {
+    const mine = 'The size list hides the last size (1)';
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('list.open', [mine]) }));
+    const reply = await canvas.findByRole('combobox', { name: i18n.t('field.reply') });
+    await userEvent.type(reply, 'Same');
+    const time = () => canvas.getByText(i18n.t('common.justNow'));
+    await userEvent.click(time());
+    await expect(reply).toHaveTextContent('Same');
+    await userEvent.clear(reply);
+    await userEvent.click(time());
+    await canvas.findByRole('button', { name: i18n.t('list.open', [mine]) });
+  },
+};
+
 /** In the ended session, a draft keeps its unchecked checkbox, and opens too. */
 export const EndedOpenDraft: Story = {
   args: { ended: true },

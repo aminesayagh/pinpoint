@@ -114,6 +114,7 @@ export function Reply({
   user,
   text,
   onChange,
+  images: imgs,
   onSave,
   onEscape,
   onViewer,
@@ -123,12 +124,12 @@ export function Reply({
   members?: Member[];
   text: string;
   onChange: (text: string) => void;
+  images: ReturnType<typeof useImageInput>;
   onSave: (text: string, images: Blob[]) => Promise<unknown>;
   /** Esc on an empty reply. */
   onEscape?: () => void;
   onViewer?: (open: boolean) => void;
 }) {
-  const imgs = useImageInput();
   const [saving, setSaving] = useState(false);
   const save = () => {
     if (!text.trim() || saving) return;
