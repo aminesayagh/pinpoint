@@ -1,16 +1,22 @@
-// Images pasted or dropped into a comment (MAS-79, UC-49, UC-105, UC-57): after the text, three at
+// Images pasted or dropped into a comment (MAS-79, UC-49, UC-105, UC-57): after the text, four at
 import { i18n } from '#i18n';
 import { For, Show } from '@/components/Show';
-// a time with ‹ ›; × removes one at once (nothing is uploaded before sending); a click opens the
+// most, or three between ‹ ›; × removes one at once (nothing is uploaded before sending); a click opens the
 // full-screen viewer, which moves from one image to the next ("2 of 4").
 import { Hint, IconButton } from '@/components/IconButton';
 import { MediaViewer } from '@/components/MediaViewer';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEffect, useMemo, useState, type ClipboardEvent, type DragEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type ReactNode,
+} from 'react';
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const SHOWN = 3;
 
 /** The files that can join a comment, and a message for those that can't. */
 export function acceptImages(files: File[]) {
@@ -84,12 +90,19 @@ const keys = new WeakMap<Blob, number>();
 let nextKey = 0;
 const keyOf = (b: Blob) => keys.get(b) ?? (keys.set(b, ++nextKey), nextKey);
 
+/** Up to four fit with no arrow; past four, three show between the arrows (C62, C64, C65). */
+const FIT = 4;
+const BETWEEN = 3;
+
 export function PastedImages({
   images,
+  after,
   onRemove,
   onViewer,
 }: {
   images: Blob[];
+  /** Shown after the images, counted as one of the strip's squares (a comment's video). */
+  after?: ReactNode;
   /** Unset: the images are only shown (a saved comment), with no ×. */
   onRemove?: (i: number) => void;
   /** The viewer opened or closed: a small frame needs the whole window while it shows. */
@@ -98,46 +111,56 @@ export function PastedImages({
   // Keyed by the image itself: its URL is made again whenever the list changes.
   const urls = useMemo(() => images.map((i) => URL.createObjectURL(i)), [images]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
-  const [first, setFirst] = useState(0);
+  // The last square shown. At the start, the first four and the right arrow; then three between
+  // the arrows; at the end, the left arrow and the last three. An arrow with nothing on its side
+  // isn't there, and the right one keeps its place.
+  const [last, setLast] = useState(FIT - 1);
   const [open, setOpenState] = useState<number>();
   // The frame takes the whole window while the viewer shows, and gives it back after.
   const setOpen = (i: number | undefined) => {
     onViewer?.(i !== undefined);
     setOpenState(i);
   };
-  // A removed image can leave the strip past its end: step back.
-  const start = Math.max(0, Math.min(first, images.length - SHOWN));
   const slides = useMemo(() => urls.map((src) => ({ src })), [urls]);
-  if (!images.length) return null;
+  const count = images.length + (after ? 1 : 0);
+  if (!count) return null;
+  const paged = count > FIT;
+  // A removed image can leave the strip past its end: step back.
+  const end = Math.max(FIT - 1, Math.min(last, count - 1));
+  const atStart = !paged || end === FIT - 1;
+  const atEnd = paged && end === count - 1;
+  const from = !paged ? 0 : atStart ? 0 : end - (BETWEEN - 1);
+  const shown = Array.from({ length: (paged ? end + 1 : count) - from }, (_, k) => from + k);
 
   return (
-    <div className="flex items-center gap-1">
-      <Show when={images.length > SHOWN} as="span" className="flex">
+    <div className="flex items-center gap-small">
+      <Show when={paged && !atStart} as="span" className="mr-small flex">
         <IconButton
           label={i18n.t('images.previous')}
-          isDisabled={start === 0}
-          onPress={() => setFirst(start - 1)}
+          className="size-8"
+          onPress={() => setLast(end - 1)}
         >
           <ChevronLeft size={16} />
         </IconButton>
       </Show>
-      <ul className="flex gap-1.5" aria-label={i18n.t('images.pasted')}>
-        {/* Each image comes and goes on its own (pasted, removed, the strip moved). */}
+      <ul className="flex gap-small" aria-label={i18n.t('images.pasted')}>
+        {/* Each square comes and goes on its own (pasted, removed, the strip moved). */}
         <For
-          each={images.slice(start, start + SHOWN)}
-          by={keyOf}
+          each={shown.map((n) => images[n] ?? after)}
+          by={(x) => (x instanceof Blob ? keyOf(x) : -1)}
           as="li"
           layout="position"
-          className="group relative"
+          className="group relative flex"
         >
-          {(image) => {
-            const i = images.indexOf(image);
+          {(item) => {
+            if (!(item instanceof Blob)) return item;
+            const i = images.indexOf(item);
             const url = urls[i]!;
             return (
               <>
                 <button
                   type="button"
-                  className="size-12 cursor-zoom-in overflow-hidden rounded-lg border border-default bg-default/30"
+                  className="size-(--pp-x-size-media) cursor-zoom-in overflow-hidden rounded-small border border-border bg-default"
                   aria-label={i18n.t('images.open', [i + 1, images.length])}
                   onClick={() => setOpen(i)}
                 >
@@ -160,11 +183,11 @@ export function PastedImages({
           }}
         </For>
       </ul>
-      <Show when={images.length > SHOWN} as="span" className="flex">
+      <Show when={paged && !atEnd} as="span" className={atStart ? 'flex' : 'ml-small flex'}>
         <IconButton
           label={i18n.t('images.next')}
-          isDisabled={start + SHOWN >= images.length}
-          onPress={() => setFirst(start + 1)}
+          className="size-8"
+          onPress={() => setLast(end + 1)}
         >
           <ChevronRight size={16} />
         </IconButton>

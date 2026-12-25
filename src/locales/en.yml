@@ -211,13 +211,11 @@ list:
   page: Page
   position: Position
   order: Order
-  check: Check comment $1
-  reorder: Reorder comment $1
-  open: 'Open comment $1: $2'
-  openComment: Open the comment
-  screenshot: Screenshot of comment $1
+  check: 'Choose the comment: $1'
+  reorder: 'Reorder the comment: $1'
+  open: 'Open the comment: $1'
   screenshotOf: 'Screenshot: $1'
-  unconfirmed: 'Not confirmed: the issue may exist in Linear.'
+  unconfirmed: We're not sure it was sent. Press Check.
 sessions:
   noMatch: No session matches.
   readFailed: 'Could not read saved sessions: $1'
@@ -237,11 +235,9 @@ comment:
   sentAs: Sent · $1
   show: Show on the page
   edit: Edit
-  close: Close comment $1
   closeIt: Close the comment
   split: Make it its own issue
   openIssue: Open the issue
-  sent: Sent
 capture:
   needsAccess: Pinpoint needs access to this site. Open a website and allow it when Chrome asks.
   add: Add a comment

@@ -109,7 +109,7 @@ export const OpenDraft: Story = {
     // The draft's own row: the one with its check.
     const check = await canvas.findByRole('button', { name: validateOf(fee) });
     const row = check.closest<HTMLElement>('li')!;
-    await userEvent.click(within(row).getByRole('button', { name: i18n.t('list.openComment') }));
+    await userEvent.click(within(row).getByRole('button', { name: i18n.t('list.open', [fee]) }));
     await canvas.findByRole('button', { name: i18n.t('comment.closeIt') });
     await canvas.findByRole('button', { name: validateOf(fee) });
     await expect(canvas.getAllByRole('button', { name: i18n.t('common.more') })).toHaveLength(1);
@@ -122,18 +122,20 @@ export const EndedOpenDraft: Story = {
   args: { ended: true },
   parameters: { seed: { mine: 0, drafts: 1 } },
   play: async ({ canvas }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('list.openComment') }));
+    await userEvent.click(await canvas.findByRole('button', { name: i18n.t('list.open', [fee]) }));
     await canvas.findByRole('button', { name: i18n.t('comment.closeIt') });
     await expect(await canvas.findByRole('checkbox', { name: validateOf(fee) })).not.toBeChecked();
     await expect(canvas.queryByRole('button', { name: i18n.t('common.more') })).toBeNull();
   },
 };
 
-/** A draft's check validates it: it leaves Drafts and goes with the others, with its number. */
+/** A draft's check validates it: it leaves Drafts and goes with the others, with their menu. */
 export const ValidateFromList: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByRole('button', { name: validateOf(fee) }));
-    await canvas.findByText('#2');
+    await waitFor(() =>
+      expect(canvas.getAllByRole('button', { name: i18n.t('common.more') })).toHaveLength(2),
+    );
     await waitFor(() => expect(canvas.queryByRole('button', { name: validateOf(fee) })).toBeNull());
     await canvas.findByRole('button', { name: validateOf(returns) });
   },

@@ -167,7 +167,9 @@ export const Sent: Story = {
     });
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('link', { name: 'SHOP-42' })).toBeVisible();
+    // "Sent · SHOP-42" in place of the time, and the issue behind the icon at the right.
+    await canvas.findByText(i18n.t('comment.sentAs', ['SHOP-42']));
+    await canvas.findByRole('button', { name: i18n.t('comment.openIssue') });
     await expect(canvas.queryByRole('combobox', { name: i18n.t('field.reply') })).toBeNull();
   },
 };

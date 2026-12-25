@@ -8,9 +8,7 @@ import { Hint } from '@/components/IconButton';
 import { MediaViewer } from '@/components/MediaViewer';
 import { Avatar } from '@/components/Avatar';
 import { Ellipsis, Play } from 'lucide-react';
-import { cn } from '@/components/ui';
-import { Show } from '@/components/Show';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CommentField } from './CommentField';
 import { PastedImages, useImageInput } from './PastedImages';
 import { getMedia, listCommentImages, MEDIA_TYPE, type User } from '@/lib/db';
@@ -76,6 +74,18 @@ export function Editor({
   );
 }
 
+/** A field beside the person's picture: the reply row, an answer being edited. */
+export function BesideField({ user, children }: { user?: User; children: ReactNode }) {
+  return (
+    <div className="flex gap-small">
+      <span className="flex h-(--pp-x-size-field) flex-none items-center">
+        <Avatar name={user?.name} url={user?.avatar_url} />
+      </span>
+      {children}
+    </div>
+  );
+}
+
 /** The reply row, under the comment: the picture, then the shared field, flat (board: comment-card). */
 export function Reply({
   user,
@@ -106,10 +116,7 @@ export function Reply({
       .finally(() => setSaving(false));
   };
   return (
-    <div className="mt-1 flex items-start gap-2.5">
-      <span className="mt-1">
-        <Avatar name={user?.name} url={user?.avatar_url} />
-      </span>
+    <BesideField user={user}>
       <CommentField
         variant="new"
         inCard
@@ -123,24 +130,23 @@ export function Reply({
         // Esc empties the reply first; on an empty one, what holds it decides.
         onEscape={() => (text ? onChange('') : onEscape?.())}
       />
-    </div>
+    </BesideField>
   );
 }
 
 /**
  * The media saved with a comment or an answer, after its text: small squares, opened full
- * screen. The comment's own screenshot first (`screenshot`), so the reviewer sees there is one.
+ * screen. The comment's own screenshot first (`screenshot`), so the reviewer sees there is one; a recording
+ * last, its screenshot as its picture (design: Comment card).
  */
 export function SavedImages({
   commentId,
   screenshot,
   onViewer,
-  className = 'pt-1 pl-[38px]',
 }: {
   commentId: string;
   screenshot?: boolean;
   onViewer?: (open: boolean) => void;
-  className?: string;
 }) {
   const media = useLive(
     async () => {
@@ -172,13 +178,13 @@ export function SavedImages({
   const files = useMemo(() => (video || !shot ? images : [shot, ...images]), [video, shot, images]);
   if (!files.length && !video) return null;
   return (
-    <div className={cn('flex gap-1.5', className)}>
-      <Show when={video} as="span" className="flex">
-        {(video) => <VideoThumb video={video} poster={shot} onViewer={onViewer} />}
-      </Show>
-      <Show when={files.length > 0} as="span" className="flex">
-        <PastedImages images={files} onViewer={onViewer} />
-      </Show>
+    // The video last, as one of the strip's squares: it pages with the images.
+    <div className="flex pt-tiny">
+      <PastedImages
+        images={files}
+        after={video && <VideoThumb video={video} poster={shot} onViewer={onViewer} />}
+        onViewer={onViewer}
+      />
     </div>
   );
 }
@@ -212,7 +218,7 @@ function VideoThumb({
         <button
           type="button"
           aria-label={i18n.t('field.playFull')}
-          className="relative grid size-12 flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-(--pp-x-color-video)"
+          className="relative grid size-(--pp-x-size-media) flex-none cursor-zoom-in place-items-center overflow-hidden rounded-small border border-border bg-(--pp-x-color-video)"
           onClick={() => {
             onViewer?.(true); // a frame takes the whole window while it plays
             setOpen(true);

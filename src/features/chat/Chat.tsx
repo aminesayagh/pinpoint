@@ -128,13 +128,7 @@ export function Answer({
             <p className="text-sm">{agentOf(a.agent)?.found()}</p>
             <ul className="flex flex-col gap-2">
               <For each={a.comments} by={(c) => c.id} as="li">
-                {(c) => (
-                  <CommentRow
-                    comment={c}
-                    numbered={false}
-                    onShow={show.canShow(c) && (() => show.open(c))}
-                  />
-                )}
+                {(c) => <CommentRow comment={c} onShow={show.canShow(c) && (() => show.open(c))} />}
               </For>
             </ul>
           </>

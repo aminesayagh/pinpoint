@@ -12,40 +12,31 @@ import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
 import { Show } from '@/components/Show';
 import { tv } from '@/components/ui';
 
-/** The field: one line, or open into a card; inside the comment card, flat with no shadow. */
+/** The field: one line, or open into a card; inside the comment card, flat, with no border. */
 const fieldClass = tv({
   // The same corners empty and open: the first letter changes only the height.
-  base: 'flex min-w-0 rounded-(--pp-x-radius-comment-field) border-[1.5px]',
+  base: 'flex min-w-0 rounded-(--pp-radius-field)',
   variants: {
+    // One line: 40 high, the send button 4 from the edges, the text 12 from the left.
     open: {
       true: 'relative flex-col',
-      false: 'items-end gap-1.5 py-[7px] pr-[7px] pl-3.5',
+      false: 'items-center gap-small py-tiny pr-tiny pl-medium',
     },
-    inCard: { true: '', false: 'shadow-lg' },
+    inCard: { true: 'bg-default', false: 'border-[1.5px] border-accent bg-surface shadow-lg' },
   },
-  // Inside the comment card, grey whether empty or open: typing changes only the height.
-  compoundVariants: [
-    { inCard: true, class: 'border-default bg-default' },
-    { inCard: false, class: 'border-accent bg-surface' },
-  ],
 });
-/** The open card's text: less room under it when media follow. */
+/** The open card's text: its media follow inside the same padding. */
 const textRowClass = tv({
-  base: 'flex px-3.5 pt-3',
-  variants: { media: { true: 'pb-2', false: 'pb-4' } },
+  base: 'flex px-medium pt-medium',
+  variants: { media: { true: '', false: 'pb-medium' } },
 });
-/**
- * The send button. Larger in the one-line field: with 7px around it and the text centered beside
- * it, the text starts 12px from the top, as in the card (pt-3): the first letter doesn't move it.
- */
-const sendClass = tv({
-  base: 'grid flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors disabled:cursor-default disabled:bg-default disabled:text-muted',
-  variants: { open: { true: 'size-[26px]', false: 'size-[30px]' } },
-});
+/** The send button: grey while there is nothing to send, blue once there is. */
+const sendClass =
+  'grid size-8 flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-default disabled:bg-default-hover disabled:text-muted';
 /** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
 const toolClass = tv({
-  base: 'grid size-7 place-items-center rounded-md text-muted transition-colors hover:bg-default',
-  variants: { active: { true: 'bg-default', false: '' } },
+  base: 'grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-default-hover',
+  variants: { active: { true: 'bg-default-hover', false: '' } },
 });
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { highlightMentions, useMentions } from '@/features/board/useMentions';
@@ -253,9 +244,9 @@ export function CommentField({
         aria-label={i18n.t('field.saveComment')}
         disabled={!text.trim()}
         onClick={onSubmit}
-        className={sendClass({ open })}
+        className={sendClass}
       >
-        <ArrowUp size={14} strokeWidth={2.5} />
+        <ArrowUp size={16} />
       </button>
     </Hint>
   );
@@ -271,15 +262,15 @@ export function CommentField({
               {textarea}
             </div>
             {/* Media after the text (MAS-240), at the bottom of the field, right on its bar. */}
-            <Show when={!!images?.images.length} className="px-3.5 pb-2">
+            <Show when={!!images?.images.length} className="px-medium pt-tiny pb-medium">
               {images && (
                 <PastedImages images={images.images} onRemove={images.remove} onViewer={onViewer} />
               )}
             </Show>
-            <Show when={images?.dragging} className="px-3.5 pb-2">
+            <Show when={images?.dragging} className="px-medium pt-small pb-medium">
               <DropArea />
             </Show>
-            <div className="flex items-center gap-1 border-t border-default px-2 py-1.5">
+            <div className="flex items-center gap-tiny border-t border-border p-tiny">
               <Tool label={i18n.t('field.emoji')} active={emoji} onPress={() => setEmoji(!emoji)}>
                 <Smile size={16} />
               </Tool>
@@ -295,15 +286,15 @@ export function CommentField({
                 </Tool>
               )}
               {variant === 'edit' ? (
-                <span className="ml-auto flex gap-1.5">
+                <span className="ml-auto flex gap-tiny">
                   <Hint plain label={i18n.t('common.cancel')}>
                     <button
                       type="button"
                       aria-label={i18n.t('common.cancel')}
                       onClick={onCancel}
-                      className="grid size-[26px] place-items-center rounded-md border border-default text-foreground hover:bg-default"
+                      className="grid size-8 place-items-center rounded-full border border-border bg-surface text-foreground hover:bg-default"
                     >
-                      <X size={14} />
+                      <X size={16} />
                     </button>
                   </Hint>
                   <Hint plain label={i18n.t('common.save')}>
@@ -312,9 +303,9 @@ export function CommentField({
                       aria-label={i18n.t('common.save')}
                       disabled={!text.trim()}
                       onClick={onSubmit}
-                      className="grid size-[26px] place-items-center rounded-full bg-accent text-accent-foreground transition-colors disabled:bg-default disabled:text-muted"
+                      className="grid size-8 place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:bg-default-hover disabled:text-muted"
                     >
-                      <Check size={14} strokeWidth={2.5} />
+                      <Check size={16} />
                     </button>
                   </Hint>
                 </span>
@@ -360,7 +351,7 @@ export function CommentField({
           <>
             {/* Only moved, never stretched, while the field shrinks back from the card (as the
                 card's text row): without it, the one-line text grows and shrinks with the box. */}
-            <div className="my-[5px] flex min-w-0 flex-1">{textarea}</div>
+            <div className="flex min-w-0 flex-1">{textarea}</div>
             {sendButton}
           </>
         )}

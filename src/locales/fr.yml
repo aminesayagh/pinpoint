@@ -211,13 +211,11 @@ list:
   page: Page
   position: Position
   order: Ordre
-  check: Cocher le commentaire $1
-  reorder: Déplacer le commentaire $1
-  open: 'Ouvrir le commentaire $1 : $2'
-  openComment: Ouvrir le commentaire
-  screenshot: Capture du commentaire $1
+  check: 'Choisir le commentaire : $1'
+  reorder: 'Déplacer le commentaire : $1'
+  open: 'Ouvrir le commentaire : $1'
   screenshotOf: 'Capture : $1'
-  unconfirmed: 'Non confirmé : le ticket existe peut-être dans Linear.'
+  unconfirmed: Nous ne sommes pas sûrs qu'il ait été envoyé. Appuyez sur Vérifier.
 sessions:
   noMatch: Aucune revue ne correspond.
   readFailed: 'Impossible de lire les revues enregistrées : $1'
@@ -237,11 +235,9 @@ comment:
   sentAs: Envoyé · $1
   show: Afficher sur la page
   edit: Modifier
-  close: Fermer le commentaire $1
   closeIt: Fermer le commentaire
   split: En faire un ticket à part
   openIssue: Ouvrir le ticket
-  sent: Envoyé
 capture:
   needsAccess: Pinpoint a besoin d'accéder à ce site. Ouvrez un site web et autorisez-le quand Chrome le demande.
   add: Ajouter un commentaire

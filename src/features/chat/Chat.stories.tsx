@@ -133,8 +133,8 @@ export const OpenDraft: Story = {
   play: async ({ canvas }) => {
     await drafts(canvas);
     await expect(canvas.queryByText(problems[0]!.why_it_matters, { exact: false })).toBeNull();
-    const [open] = canvas.getAllByRole('button', { name: i18n.t('list.openComment') });
-    await userEvent.click(open!);
+    const open = canvas.getByRole('button', { name: i18n.t('list.open', [problems[0]!.text]) });
+    await userEvent.click(open);
     await canvas.findByText(problems[0]!.why_it_matters, { exact: false });
     await expect(canvas.getAllByRole('button', checks)).toHaveLength(2);
     await expect(canvas.queryByRole('button', { name: i18n.t('common.more') })).toBeNull();

@@ -38,6 +38,13 @@
   --pp-x-color-badge: #495057;
   --pp-x-color-badge-text: #ffffff;
 
+  /* The comment card's sizes, measured on its design (not variables there): a person's
+     picture, a header row, an image or a video, the one-line reply field. */
+  --pp-x-size-picture: 28px;
+  --pp-x-size-row: 32px;
+  --pp-x-size-media: 48px;
+  --pp-x-size-field: 40px;
+
   /* Text sizes */
   --pp-x-text-initials: 11px; /* initials in a person's picture */
   --pp-x-text-pill: 13px; /* the hover pill on the page */
