@@ -26,7 +26,8 @@
   display: none;
 }
 /* At most its real size (the library never enlarges it), with the small corner. */
-.yarl__slide_image {
+.yarl__slide_image,
+.yarl__video_container video {
   border-radius: var(--pp-radius-small);
 }
 .yarl__counter {
@@ -36,10 +37,10 @@
   --yarl__counter_filter: none;
   --yarl__counter_color: var(--pp-color-text);
   --yarl__counter_margin: 0;
-  --yarl__counter_padding: var(--pp-space-tiny) var(--pp-space-small);
-  --yarl__counter_line_height: 16px;
+  --yarl__counter_padding: var(--pp-space-tiny) var(--pp-space-medium);
+  --yarl__counter_line_height: 20px;
   transform: translateX(-50%);
-  border-radius: var(--pp-radius-small);
+  border-radius: var(--pp-radius-panel);
   background: var(--pp-color-surface);
-  font-size: var(--pp-text-small, 12px);
+  font-size: var(--pp-text-body);
 }

@@ -355,6 +355,7 @@ media:
   previous: Image précédente
   next: Image suivante
   of: sur
+  viewer: Les médias d'un commentaire
   openFull: '$1 : ouvrir en plein écran'
 ui:
   loading: Chargement…

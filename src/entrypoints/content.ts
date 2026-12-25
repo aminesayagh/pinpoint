@@ -4,6 +4,7 @@ import { createRecBox } from '@/features/selection/recBox';
 import { createPicker } from '@/features/selection/picker';
 import { createPins } from '@/features/selection/pins';
 import { createToolkit } from '@/features/selection/toolkit';
+import { createViewer } from '@/features/selection/viewer';
 import { recordTrail } from '@/features/selection/trail';
 import {
   CONSOLE_EVENT,
@@ -30,6 +31,8 @@ export default defineContentScript({
     const composer = createComposer(() => toolkit.hide(false));
     const toolkit = createToolkit();
     const reader = createReader();
+    // A media clicked in the side panel, shown over this page.
+    const viewer = createViewer();
     // Reloading or updating the extension cuts this copy of the script off from it: every call
     // to the extension then throws "Extension context invalidated". It stops instead, and takes
     // its pins and boxes off the page; the new copy is injected on the next load.
@@ -43,6 +46,7 @@ export default defineContentScript({
       document.removeEventListener('keydown', onShortcut, true);
       picker.stop();
       composer.dispose();
+      viewer.dispose();
       toolkit.remove();
       recBox.hide();
       pins.set([]);

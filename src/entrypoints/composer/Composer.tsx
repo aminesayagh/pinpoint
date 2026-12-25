@@ -8,7 +8,7 @@ import { Show } from '@/components/Show';
 import { fromPage, toPage } from '@/lib/framePort';
 import { Button } from '@/components/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { toExtension, type FromPage } from '@/lib/messages';
+import { toExtension, type FromPage, MAX_IMAGES_BYTES } from '@/lib/messages';
 import {
   CommentField,
   frameHeight,
@@ -22,11 +22,6 @@ import { useResizeObserver } from '@react-aria/utils';
 const BODY = { current: document.body };
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
-/**
- * Images travel to the side panel inside one message, which Chrome caps: past this together, the
- * comment would be dropped without a word.
- */
-const MAX_IMAGES_BYTES = 25 * 1024 * 1024;
 const send = async (m: FromPage) => {
   await toExtension(m);
   toPage('close');

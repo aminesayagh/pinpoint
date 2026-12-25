@@ -567,3 +567,23 @@ export const EditFiveSquares: Story = {
     await expect(card('E3').getByRole('button', { name: i18n.t('images.next') })).toBeVisible();
   },
 };
+
+/** A recorded comment: its video's square opens the series on the video, the last ("3 of 3"). */
+export const VideoInSeries: Story = {
+  args: {
+    sections: [
+      {
+        title: 'One series',
+        rows: [[{ code: 'S1', label: 'two images and a video', media: true, open: true }]],
+      },
+    ],
+  },
+  play: async () => {
+    await userEvent.click(
+      await card('S1').findByRole('button', { name: i18n.t('field.playFull') }),
+    );
+    const page = within(document.documentElement);
+    await page.findByText(`3 ${i18n.t('media.of')} 3`, undefined, { timeout: 5000 });
+    await expect(page.queryByRole('button', { name: i18n.t('media.next') })).toBeNull();
+  },
+};

@@ -44,6 +44,7 @@ import { highlightMentions, useMentions } from '@/features/board/useMentions';
 import type { Member } from '@/features/board/mentions';
 import { emoticonAt } from './emoticons';
 import { DropArea, IMAGE_TYPES, PastedImages, useImageInput } from './PastedImages';
+import type { ViewerSource } from './pageViewer';
 
 // Loaded when the picker first opens (MAS-223); its size held meanwhile, so it doesn't jump.
 const EmojiList = lazy(() => import('./EmojiList'));
@@ -122,7 +123,8 @@ export function CommentField({
   onViewer,
   members = [],
   kept,
-  after,
+  video,
+  source,
 }: {
   text: string;
   setText: (t: string) => void;
@@ -134,7 +136,9 @@ export function CommentField({
   images?: ReturnType<typeof useImageInput>;
   /** A comment being edited: its screenshot first and its video last, kept, with no ×. */
   kept?: Blob[];
-  after?: ReactNode;
+  video?: { file: Blob; poster?: Blob };
+  /** What the viewer over the page reads (from the side panel): see PastedImages. */
+  source?: ViewerSource;
   /** Inside the comment card: flat, no shadow of its own. */
   inCard?: boolean;
   placeholder?: string;
@@ -150,7 +154,7 @@ export function CommentField({
   const backdrop = useRef<HTMLDivElement>(null);
   const mentions = useMentions(members, text, setText, box);
   // Open while an image is dragged over it too: the drop area shows inside, on the bar.
-  const media = !!(images?.images.length || kept?.length || after);
+  const media = !!(images?.images.length || kept?.length || video);
   const open = variant === 'edit' || !!text || media || !!images?.dragging;
   // One floating list at a time: the mention list coming closes the emoji picker, and while the
   // emoji picker is open the mention list waits (its keys too).
@@ -273,7 +277,8 @@ export function CommentField({
                 <PastedImages
                   images={images.images}
                   kept={kept}
-                  after={after}
+                  video={video}
+                  source={source}
                   onRemove={images.remove}
                   onViewer={onViewer}
                 />

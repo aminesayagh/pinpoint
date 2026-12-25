@@ -5,9 +5,8 @@ import type { Member } from '@/features/board/mentions';
 // row, and the media saved with a comment. In a frame, `onViewer` lets the frame take the whole
 // window while the full-screen viewer shows; the side panel needs none.
 import { Hint } from '@/components/IconButton';
-import { MediaViewer } from '@/components/MediaViewer';
 import { Avatar } from '@/components/Avatar';
-import { Ellipsis, Play } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CommentField } from './CommentField';
 import { PastedImages, useImageInput } from './PastedImages';
@@ -70,6 +69,7 @@ export function Editor({
   }, [commentId]);
   // The screenshot is the first image, unless a recording stands for it (as SavedImages).
   const shots = useMemo(() => (kept.video || !kept.shot ? [] : [kept.shot]), [kept]);
+  const video = useMemo(() => kept.video && { file: kept.video, poster: kept.shot }, [kept]);
   const save = () => {
     if (!text.trim() || saving || loaded === 'no') return; // once: a second Enter saves nothing twice
     setSaving(true);
@@ -83,7 +83,9 @@ export function Editor({
       inCard
       images={imgs}
       kept={shots}
-      after={kept.video && <VideoThumb video={kept.video} poster={kept.shot} onViewer={onViewer} />}
+      video={video}
+      // Over the page: the screenshot and video read by the comment's id, the images as now.
+      source={{ commentId, screenshot, images: imgs.images }}
       onViewer={onViewer}
       text={text}
       setText={setText}
@@ -197,79 +199,19 @@ export function SavedImages({
   /* eslint-enable react-hooks/exhaustive-deps */
   // The screenshot is the first image, unless a recording stands for it.
   const files = useMemo(() => (video || !shot ? images : [shot, ...images]), [video, shot, images]);
+  const videoItem = useMemo(() => video && { file: video, poster: shot }, [video, shot]);
   if (!files.length && !video) return null;
   return (
-    // The video last, as one of the strip's squares: it pages with the images.
+    // The video last, as one of the strip's squares: it pages with the images, and is the last of
+    // the viewer's series.
     <div className="flex pt-tiny">
       <PastedImages
         images={files}
-        after={video && <VideoThumb video={video} poster={shot} onViewer={onViewer} />}
+        video={videoItem}
+        source={{ commentId, screenshot }}
         onViewer={onViewer}
       />
     </div>
-  );
-}
-
-/**
- * MAS-239: a recorded box: the screenshot taken when it was drawn, with a play mark, the size of
- * the images. A click plays the video full screen.
- */
-function VideoThumb({
-  video,
-  poster,
-  onViewer,
-}: {
-  video: Blob;
-  poster?: Blob;
-  onViewer?: (open: boolean) => void;
-}) {
-  const url = useMemo(() => URL.createObjectURL(video), [video]);
-  const posterUrl = useMemo(() => poster && URL.createObjectURL(poster), [poster]);
-  useEffect(
-    () => () => {
-      URL.revokeObjectURL(url);
-      if (posterUrl) URL.revokeObjectURL(posterUrl);
-    },
-    [url, posterUrl],
-  );
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Hint plain label={i18n.t('field.play')}>
-        <button
-          type="button"
-          aria-label={i18n.t('field.playFull')}
-          className="relative grid size-(--pp-x-size-media) flex-none cursor-zoom-in place-items-center overflow-hidden rounded-small border border-border bg-(--pp-x-color-video)"
-          onClick={() => {
-            onViewer?.(true); // a frame takes the whole window while it plays
-            setOpen(true);
-          }}
-        >
-          {posterUrl && (
-            <img src={posterUrl} alt="" className="absolute inset-0 size-full object-cover" />
-          )}
-          <span className="relative grid size-6 place-items-center rounded-full bg-(--pp-x-color-video-mark) text-(--pp-x-color-video-mark-icon)">
-            <Play size={12} fill="currentColor" />
-          </span>
-        </button>
-      </Hint>
-      <MediaViewer
-        slides={[
-          {
-            type: 'video',
-            sources: [{ src: url, type: 'video/webm' }],
-            poster: posterUrl,
-            autoPlay: true,
-            controls: true,
-          },
-        ]}
-        index={open ? 0 : undefined}
-        onClose={() => {
-          setOpen(false);
-          onViewer?.(false);
-        }}
-      />
-    </>
   );
 }
 

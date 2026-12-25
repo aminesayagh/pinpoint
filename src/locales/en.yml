@@ -355,6 +355,7 @@ media:
   previous: Previous image
   next: Next image
   of: of
+  viewer: A comment's media
   openFull: '$1: open full screen'
 ui:
   loading: Loading…

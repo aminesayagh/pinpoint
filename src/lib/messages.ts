@@ -315,3 +315,76 @@ export function stayConnected(name: string, onConnect?: () => void) {
     port?.disconnect();
   };
 }
+
+/**
+ * Images travel inside one message (a comment box to the side panel, the panel to the page's
+ * viewer), which Chrome caps: past this together, it would be dropped without a word.
+ */
+export const MAX_IMAGES_BYTES = 25 * 1024 * 1024;
+
+/**
+ * A media of a comment, opened from the side panel over the reviewed page (its viewer frame). A
+ * saved comment's media are read there by its id; images not saved yet come as data URLs.
+ */
+export interface ViewerOpen {
+  /** The comment: its screenshot and video (`screenshot`), and its images unless `images`. */
+  commentId?: string;
+  screenshot?: boolean;
+  images?: string[];
+  /** The place in the series (its strip's order) to open on. */
+  index: number;
+}
+
+/** Side panel ⇄ page script, on the viewer's line: what to show; back, that it closed. */
+export type ToViewer = { show: ViewerOpen };
+export type FromViewer = 'closed';
+export const VIEWER_LINE = 'pinpoint-viewer';
+
+/**
+ * The side panel's line to the viewer on a tab's page. Closing it (or the panel closing) closes
+ * the viewer. `onClosed`: the viewer closed on the page (×, Esc, a click beside the image).
+ */
+export function viewerLine(tabId: number, onClosed: () => void) {
+  const port = browser.tabs.connect(tabId, { name: VIEWER_LINE });
+  port.onMessage.addListener((m: FromViewer) => m === 'closed' && onClosed());
+  port.onDisconnect.addListener(() => onClosed());
+  return {
+    show: (open: ViewerOpen) => port.postMessage({ show: open } satisfies ToViewer),
+    close: () => port.disconnect(),
+  };
+}
+
+/**
+ * Whether a line to the page script is the viewer's, from Pinpoint itself: a tab's line comes
+ * only from the extension, but another extension could name one the same.
+ */
+export const isViewerLine = (
+  port: { name: string; sender?: { id?: string } },
+  extensionId: string,
+) => port.name === VIEWER_LINE && port.sender?.id === extensionId;
+
+/** The page script's side: each line the side panel opens for the viewer. */
+export function onViewerLine(handler: (port: Browser.runtime.Port) => void) {
+  const onConnect = (port: Browser.runtime.Port) => {
+    if (isViewerLine(port, browser.runtime.id)) handler(port);
+  };
+  browser.runtime.onConnect.addListener(onConnect);
+  return () => browser.runtime.onConnect.removeListener(onConnect);
+}
+
+/** What the viewer frame accepts as an opening: anything else is ignored. */
+export function readViewerOpen(data: unknown): ViewerOpen | undefined {
+  const o = data as Partial<Record<keyof ViewerOpen, unknown>> | undefined;
+  if (!o || typeof o !== 'object' || !Number.isInteger(o.index) || (o.index as number) < 0) return;
+  if (o.commentId !== undefined && typeof o.commentId !== 'string') return;
+  if (o.images !== undefined) {
+    if (!Array.isArray(o.images)) return;
+    if (!o.images.every((u) => typeof u === 'string' && u.startsWith('data:image/'))) return;
+  }
+  return {
+    commentId: o.commentId as string | undefined,
+    screenshot: o.screenshot === true,
+    images: o.images as string[] | undefined,
+    index: o.index as number,
+  };
+}

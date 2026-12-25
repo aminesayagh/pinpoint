@@ -70,7 +70,7 @@ export default defineConfig({
     // The comment box, the card and the toolkit are extension frames on the reviewed page.
     web_accessible_resources: [
       {
-        resources: ['composer.html', 'card.html', 'toolkit.html'],
+        resources: ['composer.html', 'card.html', 'toolkit.html', 'viewer.html'],
         matches: ['<all_urls>'],
         // No `use_dynamic_url`: Chrome stops debugging a tab when a frame loads from an extension
         // address other than the debugging extension's, and the per-session address counts as
