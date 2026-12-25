@@ -8,7 +8,8 @@ import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { AttachTrail, NameField, SendSettings } from '@/features/board/SessionDestination';
 import { ExportButton } from '@/features/export/ExportButton';
 
-const BAR = 'sticky bottom-0 -mx-1 -mb-1 mt-auto flex flex-col gap-1 bg-surface p-1 text-sm';
+const BAR =
+  'sticky bottom-0 -mx-medium -mb-medium mt-auto flex flex-col gap-1 bg-surface p-medium text-sm';
 
 /**
  * The footer of the Session screen. In progress (footer.session): only Review done, which ends

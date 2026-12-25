@@ -154,7 +154,7 @@ function Panel({ spec }: { spec: Spec }) {
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
   const all = (items ?? []).filter((c) => c.status === 'draft').map((c) => c.id);
   return (
-    <div className="flex min-h-100 flex-1 flex-col border border-border p-1">
+    <div className="flex min-h-100 flex-1 flex-col border border-border p-medium">
       {!spec.ended && <Capture sessionId={id} allowed addSlot={addSlot} />}
       <SessionTabs
         selected="comments"

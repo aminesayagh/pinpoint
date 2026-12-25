@@ -72,7 +72,7 @@ const meta = {
   args: { sessionId: '', pins: 'none' },
   parameters: { state: 'answered' satisfies State },
   // As wide as the side panel, with its margin (<main> in App.tsx).
-  decorators: [(Story) => <div className="flex w-[360px] flex-col p-1">{Story()}</div>],
+  decorators: [(Story) => <div className="flex w-[360px] flex-col p-medium">{Story()}</div>],
   render: (args) => <Chat {...args} sessionId={sessionId} />,
   beforeEach: ({ parameters }) => seed(parameters.state as State),
 } satisfies Meta<typeof Chat>;
