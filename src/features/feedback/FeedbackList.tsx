@@ -6,6 +6,7 @@ import { IconButton } from '@/components/IconButton';
 import { For, Keep, Resize, Show, Variant } from '@/components/Show';
 import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { isAiDraft, renumberComments, validateComment, type CommentView } from '@/lib/db';
 import { toTab } from '@/lib/messages';
 import { usePins, type PageTab } from './usePins';
@@ -106,7 +107,7 @@ export function useShowOnPage(
 export function FeedbackList({
   items,
   drafts = [],
-  onActions,
+  filterSlot,
   select,
   pins,
 }: {
@@ -124,8 +125,8 @@ export function FeedbackList({
   drafts?: CommentView[];
   /** MAS-254, the ended session: each unsent comment has a checkbox, after its ⋯. */
   select?: { checked: Set<string>; onChange: (checked: Set<string>) => void };
-  /** The place for the session's +, after the filter. */
-  onActions?: (el: HTMLElement | null) => void;
+  /** On the tabs' line, the place for the filter (SessionTabs). */
+  filterSlot?: HTMLElement | null;
 }) {
   const [group, setGroup] = useState<GroupBy>('page');
   const [sort, setSort] = useState<SortBy>('position');
@@ -168,23 +169,19 @@ export function FeedbackList({
   }
 
   return (
-    <section className="flex flex-col gap-3 text-sm">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="mr-auto font-semibold">Comments</h2>
-        <Show when={items.length > 0} as="span" className="flex">
-          <Arrange group={group} sort={sort} onGroup={setGroup} onSort={setSort} />
-        </Show>
-        <div ref={onActions} className="flex items-center" />
-      </div>
-      {/* The hint only before the first comment; + is just above, after "Comments" (MAS-230). */}
+    <section className="flex flex-col text-sm">
+      {filterSlot &&
+        items.length > 0 &&
+        createPortal(
+          <Arrange group={group} sort={sort} onGroup={setGroup} onSort={setSort} />,
+          filterSlot,
+        )}
+      {/* The hint only before the first comment: + is just above, on the tabs' line (MAS-230).
+          Paused or ended, there is no +: Continue review, in the header, brings it back. */}
       <Show
         when={items.length > 0 || drafts.length > 0}
-        className="flex flex-col gap-3"
-        fallback={
-          <p className="text-muted">
-            No comments yet. Press +, then drag over what needs a change on the page.
-          </p>
-        }
+        className="flex flex-col gap-large"
+        fallback={<p className="text-muted">{i18n.t(select ? 'list.emptyEnded' : 'list.empty')}</p>}
       >
         {groups.map((g) => (
           <div key={g.key} className="flex flex-col gap-2">
@@ -293,6 +290,7 @@ function Arrange({
  */
 function Row({ onDropped, ...props }: Omit<RowProps, 'controls'> & { onDropped: () => void }) {
   const controls = useDragControls();
+  const [moving, setMoving] = useState(false);
   return (
     <Reorder.Item
       value={props.comment.id}
@@ -300,7 +298,10 @@ function Row({ onDropped, ...props }: Omit<RowProps, 'controls'> & { onDropped: 
       layout="position"
       dragListener={false}
       dragControls={controls}
-      onDragEnd={onDropped}
+      onDragStart={() => setMoving(true)}
+      onDragEnd={() => (setMoving(false), onDropped())}
+      // Its card is lifted while it moves (rowCardClass).
+      data-moving={moving || undefined}
       className="group/row list-none"
     >
       <CommentRow {...props} controls={controls} />
@@ -460,6 +461,9 @@ const MotionCard = motion.create(Card);
 /** A row's card: shaded on hover while closed. */
 const rowCardClass = tv({
   // More room under a last text or image; a field at the bottom keeps the same space all around.
-  base: 'p-small pb-medium has-data-[ends=field]:pb-small',
-  variants: { open: { true: '', false: 'hover:bg-default/40' } },
+  // Moved, it is lifted over the others, which it hides.
+  base: 'p-small pb-medium group-data-moving/row:bg-surface group-data-moving/row:shadow-overlay has-data-[ends=field]:pb-small',
+  variants: {
+    open: { true: '', false: 'hover:bg-default/40 group-data-moving/row:hover:bg-surface' },
+  },
 });

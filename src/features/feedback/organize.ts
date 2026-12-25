@@ -26,13 +26,13 @@ export function shortPage(page: string) {
   }
 }
 
-/** A screen size as the reviewer reads it, in their language: the keys stay English. */
+/** A screen size by the toolkit's name for it, in the reviewer's language: the keys stay English. */
 const sizeName = (key: string) =>
   key === 'Mobile'
-    ? i18n.t('size.mobile')
+    ? i18n.t('toolkit.phone')
     : key === 'Tablet'
-      ? i18n.t('size.tablet')
-      : i18n.t('size.desktop');
+      ? i18n.t('toolkit.tablet')
+      : i18n.t('toolkit.laptop');
 
 export function sizeLabel(width: number) {
   return width < 768 ? 'Mobile' : width < 1024 ? 'Tablet' : 'Desktop';
@@ -73,7 +73,7 @@ export type SortBy = 'position' | 'order';
 
 export interface Group<T> {
   key: string;
-  /** The page's title ("Checkout"), or "Desktop". */
+  /** The page's title ("Checkout"), or "Laptop". */
   label: string;
   items: T[];
 }

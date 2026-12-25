@@ -206,6 +206,8 @@ destination:
   attach: Les joindre
   attachAgain: Les joindre à nouveau
 list:
+  empty: Aucun commentaire pour l'instant. Appuyez sur +, puis tracez un cadre sur ce qui doit changer dans la page.
+  emptyEnded: Cette revue n'a aucun commentaire. Appuyez sur Reprendre la revue pour en ajouter.
   drafts: Brouillons
   validateIt: 'Valider : $1'
   groupSort: Grouper et trier
@@ -264,10 +266,6 @@ menu:
   record: Enregistrer cet onglet avec Pinpoint
   issuesTitle: Tickets
   accountTitle: Compte
-size:
-  mobile: Mobile
-  tablet: Tablette
-  desktop: Ordinateur
 field:
   edit: Modifier le commentaire
   saveComment: Enregistrer le commentaire

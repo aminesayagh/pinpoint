@@ -100,7 +100,7 @@ export const OnlyDrafts: Story = {
   parameters: { seed: { mine: 0 } },
   play: async ({ canvas }) => {
     await canvas.findByText(i18n.t('list.drafts'));
-    await expect(canvas.queryByText(/No comments yet/)).toBeNull();
+    await expect(canvas.queryByText(i18n.t('list.empty'))).toBeNull();
   },
 };
 

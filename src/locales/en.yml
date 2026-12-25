@@ -206,6 +206,8 @@ destination:
   attach: Attach them
   attachAgain: Attach them again
 list:
+  empty: No comments yet. Press +, then drag over what needs a change on the page.
+  emptyEnded: This review has no comments. Press Continue review to add some.
   drafts: Drafts
   validateIt: 'Validate: $1'
   groupSort: Group and sort
@@ -264,10 +266,6 @@ menu:
   record: Record this tab with Pinpoint
   issuesTitle: Issues
   accountTitle: Account
-size:
-  mobile: Mobile
-  tablet: Tablet
-  desktop: Desktop
 field:
   edit: Edit the comment
   saveComment: Save comment

@@ -14,15 +14,7 @@ import {
   setSessionStatus,
 } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
-import {
-  BUSY_ELSEWHERE,
-  BUSY_MESSAGE,
-  panelTabs,
-  useCaptureBusy,
-  useStored,
-  type PanelTab,
-} from '@/lib/store';
-import { Tab, TabList, TabPanel, Tabs } from 'react-aria-components';
+import { BUSY_ELSEWHERE, BUSY_MESSAGE, panelTabs, useCaptureBusy, useStored } from '@/lib/store';
 import { Chat } from '@/features/chat/Chat';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendScreen } from '@/features/board/SendScreen';
@@ -30,11 +22,8 @@ import { Capture } from '@/features/selection/Capture';
 import { holdRecording } from '@/features/selection/useRecording';
 import { SiteAccess } from './SiteAccess';
 import { SessionFooter } from './SessionFooter';
+import { SessionTabs } from './SessionTabs';
 import { firstPage, suggestedName } from './SessionList';
-
-// The chosen tab is underlined, the other muted (board: Comments | Chat).
-const tab =
-  '-mb-px cursor-default border-b-2 border-transparent pb-2 text-sm text-muted outline-none data-[focus-visible]:ring-2 data-[selected]:border-foreground data-[selected]:text-foreground';
 
 export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
   const session = useLive(() => getSession(id), id);
@@ -54,7 +43,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const [sending, setSending] = useState<string[]>();
   // The header's right side, where the session's actions show (header.session).
   const [actions, setActions] = useState<HTMLElement | null>(null);
-  // After the comments' filter, where + shows.
+  // On the tabs' line, where the comments' filter and + show.
+  const [filterSlot, setFilterSlot] = useState<HTMLElement | null>(null);
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
   // Back changes no status, but leaving this screen drops the capture it holds: a comment box
   // opened from here would lose what is written in it. So Back waits while a comment is open on a
@@ -183,32 +173,19 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                 )}
               </SiteAccess>
             </Show>
-            <Tabs
-              selectedKey={tabs?.[id] ?? 'comments'}
-              onSelectionChange={(k) => void panelTabs.setValue({ ...tabs, [id]: k as PanelTab })}
-              className="flex flex-1 flex-col gap-4"
-            >
-              <TabList
-                aria-label={i18n.t('panel.tabs')}
-                className="flex gap-4 border-b border-border"
-              >
-                <Tab id="comments" className={tab}>
-                  {i18n.t('panel.comments')}
-                </Tab>
-                <Tab id="chat" className={tab}>
-                  {i18n.t('panel.chat')}
-                </Tab>
-              </TabList>
-              <TabPanel id="chat" className="flex flex-1 flex-col outline-none">
-                <Chat sessionId={id} pins={pins} />
-              </TabPanel>
-              <TabPanel id="comments" className="flex flex-1 flex-col outline-none">
+            <SessionTabs
+              selected={tabs?.[id] ?? 'comments'}
+              onSelect={(k) => void panelTabs.setValue({ ...tabs, [id]: k })}
+              onFilterSlot={setFilterSlot}
+              onAddSlot={setAddSlot}
+              chat={<Chat sessionId={id} pins={pins} />}
+              comments={
                 <Show when={items.value} className="flex flex-1 flex-col gap-4">
                   {(items) => (
                     <>
                       <FeedbackList
                         items={items}
-                        onActions={setAddSlot}
+                        filterSlot={filterSlot}
                         pins={pins}
                         drafts={aiDrafts}
                         select={stopped ? { checked, onChange: setChecked } : undefined}
@@ -223,8 +200,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                     </>
                   )}
                 </Show>
-              </TabPanel>
-            </Tabs>
+              }
+            />
           </div>
         ),
       }}
