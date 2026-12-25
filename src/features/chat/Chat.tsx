@@ -104,15 +104,17 @@ export function Answer({
   const pending = a.status === AI_ANSWER_STATUS.pending;
   const failed = a.status === AI_ANSWER_STATUS.failed;
   return (
-    <article className="flex gap-2.5">
+    <article className="flex gap-2.5 text-sm">
       <AgentIcon agent={a.agent} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p className="flex min-h-7 items-center gap-2">
-          <span className="font-medium">{agentOf(a.agent)?.name()}</span>
-          <span className="text-xs text-muted">
-            {pending ? i18n.t('chat.ai') : i18n.t('chat.aiAgo', [ago(a.created_at)])}
-          </span>
-        </p>
+        <div className="flex min-h-7 items-center">
+          <p className="flex min-w-0 items-baseline gap-2">
+            <span className="font-medium">{agentOf(a.agent)?.name()}</span>
+            <span className="text-xs text-muted">
+              {pending ? i18n.t('chat.ai') : i18n.t('chat.aiAgo', [ago(a.created_at)])}
+            </span>
+          </p>
+        </div>
         {pending ? (
           <p className="text-sm text-muted">{i18n.t('chat.checking')}</p>
         ) : failed ? (

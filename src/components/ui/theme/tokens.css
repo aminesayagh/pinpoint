@@ -28,7 +28,7 @@
   /* Text sizes: 1rem is the reader's own text size, 16 px unless they changed it. On the visited
      page they become em, from that same size (pageStyle.ts). */
   --pp-text-small: 0.75rem;
-  --pp-text-body: 0.8125rem;
+  --pp-text-body: 0.875rem;
   --pp-text-large: 1rem;
 
   /* Spaces, in rem as the texts: they grow together. */

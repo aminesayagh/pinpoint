@@ -486,7 +486,7 @@ export function Toolkit() {
         wide
       >
         <MessageSquare size={16} />
-        <span className="tabular-nums">{comments.length}</span>
+        <span className="text-xs tabular-nums">{comments.length}</span>
         <ChevronDown size={14} className={chevronClass({ up: layout.up })} />
       </Tool>
     </span>
@@ -524,8 +524,10 @@ export function Toolkit() {
           return (
             <ListBox.Item key={id} id={id} textValue={label} className="rounded-lg">
               <Icon size={16} className="shrink-0" />
-              <span className="flex-1 truncate text-sm">{label}</span>
-              {n > 0 && <span className="text-xs text-muted tabular-nums">({n})</span>}
+              <span className="flex min-w-0 flex-1 items-baseline gap-3 text-sm">
+                <span className="flex-1 truncate">{label}</span>
+                {n > 0 && <span className="text-xs text-muted tabular-nums">({n})</span>}
+              </span>
               {chosen && <Check size={14} className="shrink-0" />}
             </ListBox.Item>
           );

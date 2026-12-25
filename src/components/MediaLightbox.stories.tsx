@@ -12,7 +12,7 @@ import MediaLightbox from './MediaLightbox';
 function Page() {
   return (
     <div className="min-h-screen bg-white p-8 font-sans text-zinc-900">
-      <header className="mb-8 flex items-center justify-between border-b border-zinc-200 pb-4">
+      <header className="mb-8 flex items-baseline justify-between border-b border-zinc-200 pb-4">
         <span className="text-xl font-bold">Shop</span>
         <nav className="flex gap-6 text-sm">
           <span>Women</span>

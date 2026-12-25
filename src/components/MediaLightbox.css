@@ -38,7 +38,7 @@
   --yarl__counter_color: var(--pp-color-text);
   --yarl__counter_margin: 0;
   --yarl__counter_padding: var(--pp-space-tiny) var(--pp-space-medium);
-  --yarl__counter_line_height: calc(20 / 13);
+  --yarl__counter_line_height: calc(20 / 14);
   transform: translateX(-50%);
   border-radius: var(--pp-radius-panel);
   background: var(--pp-color-surface);

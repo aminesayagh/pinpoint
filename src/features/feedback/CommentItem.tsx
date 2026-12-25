@@ -146,8 +146,11 @@ function Entry({
 function Head({ name, time, actions }: { name: string; time: string; actions?: ReactNode }) {
   return (
     <div className="flex h-(--pp-x-size-row) min-w-0 items-center gap-small">
-      <span className="truncate font-medium">{name}</span>
-      <span className="flex-none text-xs text-muted">{time}</span>
+      {/* Two text sizes sit on one line: their baselines, not their middles. */}
+      <span className="flex min-w-0 items-baseline gap-small">
+        <span className="truncate font-medium">{name}</span>
+        <span className="flex-none text-xs text-muted">{time}</span>
+      </span>
       <span className="ml-auto flex flex-none">{actions}</span>
     </div>
   );

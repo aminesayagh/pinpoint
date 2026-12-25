@@ -4,6 +4,7 @@ import { sb } from 'storybook/test';
 import { MotionConfig } from 'motion/react';
 import '@/assets/tailwind.css';
 import { resetAll } from './fakes';
+import { crookedTexts } from './baselines';
 
 // The team's members come from Linear (through the session's configuration): the page widgets'
 // stories give theirs with mocked(useTeamMembers).
@@ -30,6 +31,12 @@ const preview: Preview = {
   initialGlobals: { theme: 'light', locale: 'en' },
   // Each story starts from an empty database and a fresh fake Chrome.
   beforeEach: resetAll,
+  // Two texts side by side sit on the same line, in every story.
+  afterEach: async () => {
+    await document.fonts.ready;
+    const crooked = crookedTexts(document.body);
+    if (crooked.length) throw new Error(`Texts not on the same line:\n${crooked.join('\n')}`);
+  },
   decorators: [
     (Story, { globals }) => {
       // As src/lib/theme.ts does in the extension: the `dark` class on the root.

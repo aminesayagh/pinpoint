@@ -148,8 +148,10 @@ export function useMentions(
             onClick={() => pick(m)}
           >
             <Avatar name={m.name} url={m.avatarUrl} size={22} />
-            <span className="truncate text-foreground">{m.name}</span>
-            <span className="truncate text-xs text-muted">@{m.displayName}</span>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate text-foreground">{m.name}</span>
+              <span className="truncate text-xs text-muted">@{m.displayName}</span>
+            </span>
           </li>
         ))}
       </ul>
