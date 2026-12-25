@@ -28,7 +28,7 @@ function Page() {
       <div className="grid grid-cols-3 gap-6">
         {['Linen shirt', 'Wool scarf', 'Leather belt'].map((name, i) => (
           <div key={name} className="rounded-xl border border-zinc-200 p-4">
-            <div className="mb-3 h-40 rounded-lg bg-[#e7d8c9]" />
+            <div className="mb-3 h-40 rounded-lg bg-[oklch(0.8903_0.0262_67.48)]" />
             <div className="font-medium">{name}</div>
             <div className="text-sm text-zinc-500">Size M · €{(39 + i * 10).toFixed(2)}</div>
           </div>
@@ -57,33 +57,34 @@ function Viewer({ kind, index }: { kind: Kind; index: number }) {
     void (async () => {
       const url = async (color: string, w: number, h: number) =>
         URL.createObjectURL(await picture(color, w, h));
-      if (kind === 'one') return setSlides([{ src: await url('#2563eb', 336, 56) }]);
+      if (kind === 'one')
+        return setSlides([{ src: await url('oklch(0.5461 0.2152 262.88)', 336, 56) }]);
       if (kind === 'video')
         return setSlides([
           {
             type: 'video',
             sources: [{ src: URL.createObjectURL(new Blob()), type: 'video/webm' }],
-            poster: await url('#0f766e', 820, 560),
+            poster: await url('oklch(0.5109 0.0861 186.39)', 820, 560),
             controls: true,
           },
         ]);
       const video: Slide = {
         type: 'video',
         sources: [{ src: URL.createObjectURL(new Blob()), type: 'video/webm' }],
-        poster: await url('#0f766e', 820, 560),
+        poster: await url('oklch(0.5109 0.0861 186.39)', 820, 560),
         autoPlay: true,
         controls: true,
       };
       if (kind === 'series')
         return setSlides([
-          { src: await url('#2563eb', 820, 560) },
-          { src: await url('#7c3aed', 360, 592) },
+          { src: await url('oklch(0.5461 0.2152 262.88)', 820, 560) },
+          { src: await url('oklch(0.5413 0.2466 293.01)', 360, 592) },
           video,
         ]);
       setSlides([
-        { src: await url('#2563eb', 820, 560) },
-        { src: await url('#7c3aed', 360, 592) },
-        { src: await url('#0f766e', 820, 560) },
+        { src: await url('oklch(0.5461 0.2152 262.88)', 820, 560) },
+        { src: await url('oklch(0.5413 0.2466 293.01)', 360, 592) },
+        { src: await url('oklch(0.5109 0.0861 186.39)', 820, 560) },
       ]);
     })();
   }, [kind]);

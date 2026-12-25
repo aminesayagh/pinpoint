@@ -9,9 +9,16 @@ import undecided from '@/components/ui/theme/undecided.css?inline';
 const ICON = { 16: '/icon/16.png', 32: '/icon/32.png' } as const;
 /** A value of the theme's file, as text: the background has no stylesheet to read it from. */
 const valueOf = (name: string) => undecided.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim();
-/** Dark gray while in progress (not in the design yet). */
-const COLOR = valueOf('--pp-x-color-badge');
-const TEXT = valueOf('--pp-x-color-badge-text');
+/** Chrome's badge takes hex or numbers, not oklch: a theme color as red, green, blue and alpha,
+    painted to find out. */
+function badgeColor(name: string) {
+  const color = valueOf(name);
+  if (!color) return undefined;
+  const ctx = new OffscreenCanvas(1, 1).getContext('2d')!;
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 1, 1);
+  return [...ctx.getImageData(0, 0, 1, 1).data] as [number, number, number, number];
+}
 
 /** The icon, grayed and faded: made once from the icon itself, no other image to keep. */
 let grayIcon: Promise<Record<number, ImageData>> | undefined;
@@ -44,14 +51,17 @@ async function showOn(tab: { id?: number; url?: string }, state: ReviewState) {
   if (!tabId) return;
   const blocked = blockedByChrome(tab.url) || !sitePattern(tab.url);
   const a = browser.action;
+  // Dark gray while in progress (not in the design yet).
+  const color = badgeColor('--pp-x-color-badge');
+  const text = badgeColor('--pp-x-color-badge-text');
   await Promise.all([
     blocked
       ? gray().then((imageData) => a.setIcon({ tabId, imageData }))
       : a.setIcon({ tabId, path: ICON }),
     a.setTitle({ tabId, title: blocked ? i18n.t('badge.blocked') : title(state) }),
     a.setBadgeText({ tabId, text: blocked ? '' : badgeText(state) }),
-    state.kind === 'active' && COLOR && a.setBadgeBackgroundColor({ tabId, color: COLOR }),
-    TEXT && a.setBadgeTextColor({ tabId, color: TEXT }),
+    state.kind === 'active' && color && a.setBadgeBackgroundColor({ tabId, color }),
+    text && a.setBadgeTextColor({ tabId, color: text }),
   ]);
 }
 

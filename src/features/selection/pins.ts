@@ -65,7 +65,7 @@ export function createPins() {
               border-radius: 999px; background: var(--pp-color-surface); color: var(--pp-color-text);
               /* Light or dark, as the browser is set: the colors of the extension's cards. */
               color-scheme: light dark;
-              box-shadow: var(--pp-x-shadow-pill); font: var(--pp-x-text-pill)/18px var(--pp-x-font-page);
+              box-shadow: var(--pp-x-shadow-pill);
               cursor: pointer; z-index: 1; /* over the pins: the picture takes the pin's place */
               /* It grows out of the pin: a short fade and scale, from the pin's side. */
               opacity: 0; visibility: hidden; transform: scale(0.92); transform-origin: 22px 50%;
@@ -82,7 +82,8 @@ export function createPins() {
       .face { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
               display: grid; place-items: center; background: var(--pp-color-neutral);
               color: var(--pp-color-text-muted); font: 600 var(--pp-text-small)/1 var(--pp-x-font-page); }
-      .lines { min-width: 0; display: flex; flex-direction: column; }
+      .lines { min-width: 0; display: flex; flex-direction: column;
+               font: var(--pp-x-text-pill)/calc(18 / 13) var(--pp-x-font-page); }
       /* A long name ends with "…"; the time always shows. */
       .who { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

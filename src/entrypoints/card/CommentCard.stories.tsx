@@ -64,8 +64,11 @@ export const WithMedia: Story = {
     seed([
       {
         text: 'The banner covers the menu on tablet',
-        shot: await picture('#2563eb'),
-        images: [await picture('#16a34a'), await picture('#dc2626')],
+        shot: await picture('oklch(0.5461 0.2152 262.88)'),
+        images: [
+          await picture('oklch(0.6271 0.1699 149.21)'),
+          await picture('oklch(0.5771 0.2152 27.33)'),
+        ],
       },
     ])(),
   play: async ({ canvas }) => {

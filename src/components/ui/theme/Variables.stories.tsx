@@ -145,24 +145,27 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** "#rrggbb" as the browser computes it ("rgb(r, g, b)"). */
-const rgb = (hex: string) => {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
-};
-const light = (v: Variable) => v.value.match(/#[0-9a-f]{6}/gi)?.[0];
-const dark = (v: Variable) => v.value.match(/#[0-9a-f]{6}/gi)?.at(-1);
+/** The oklch() colors a variable gives: its light one, then its dark one (the same if only one). */
+const colors = (v: Variable) => v.value.match(/oklch\([^)]*\)/g) ?? [];
 
 export const AllVariables: Story = {
   play: async ({ canvasElement }) => {
     const bg = (name: string, scheme: string) =>
       getComputedStyle(canvasElement.querySelector(`[data-swatch="${name}:${scheme}"]`)!)
         .backgroundColor;
+    /** A color as the browser writes it. */
+    const computed = (color: string) => {
+      const el = canvasElement.appendChild(document.createElement('span'));
+      el.style.backgroundColor = color;
+      const value = getComputedStyle(el).backgroundColor;
+      el.remove();
+      return value;
+    };
     // Every design color shows its own light value and its own dark value.
     await waitFor(() => expect(canvasElement.querySelector('[data-swatch]')).not.toBeNull());
     for (const v of of('--pp-color-')) {
-      await expect(bg(v.name, 'light')).toBe(rgb(light(v)!));
-      await expect(bg(v.name, 'dark')).toBe(rgb(dark(v)!));
+      await expect(bg(v.name, 'light')).toBe(computed(colors(v)[0]!));
+      await expect(bg(v.name, 'dark')).toBe(computed(colors(v).at(-1)!));
     }
     const faded = getComputedStyle(canvasElement.querySelector('[data-faded]')!).backgroundColor;
     await expect(faded).not.toBe('rgba(0, 0, 0, 0)');
@@ -170,7 +173,7 @@ export const AllVariables: Story = {
     const probe = Object.assign(document.createElement('span'), { className: 'text-sm' });
     canvasElement.append(probe);
     await expect(getComputedStyle(probe).fontSize).toBe(
-      design.find((v) => v.name === '--pp-text-body')!.value,
+      `${parseFloat(design.find((v) => v.name === '--pp-text-body')!.value) * 16}px`,
     );
   },
 };

@@ -107,13 +107,13 @@ export async function seedSession(
 }
 
 /** A small picture, drawn on a canvas: a "screenshot" or a pasted image. */
-export function picture(color = '#2563eb', w = 320, h = 180): Promise<Blob> {
+export function picture(color = 'oklch(0.5461 0.2152 262.88)', w = 320, h = 180): Promise<Blob> {
   const c = document.createElement('canvas');
   Object.assign(c, { width: w, height: h });
   const g = c.getContext('2d')!;
   g.fillStyle = color;
   g.fillRect(0, 0, w, h);
-  g.fillStyle = '#fff';
+  g.fillStyle = 'oklch(1 0 0)';
   g.fillRect(w * 0.1, h * 0.2, w * 0.5, h * 0.15);
   g.fillRect(w * 0.1, h * 0.5, w * 0.8, h * 0.3);
   return new Promise((ok) => c.toBlob((b) => ok(b!), 'image/png'));

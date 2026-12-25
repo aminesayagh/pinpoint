@@ -220,7 +220,7 @@ async function seed(all: Spec[]) {
   const answer = await addAiAnswer({ chat_message_id: m.id, agent: AGENT.prices });
   // Six pictures, drawn once: a comment's own are each a different one, by a shade no one sees.
   const pictures = await Promise.all(
-    Array.from({ length: 6 }, (_, i) => picture(`#d4d4d${i}`, 96, 96)),
+    Array.from({ length: 6 }, (_, i) => picture(`oklch(${0.87 - i / 1000} 0 0)`, 96, 96)),
   );
   const gray = (i: number) => pictures[i]!;
   const d = await db();
@@ -373,7 +373,9 @@ export const AllVariations: Story = {
     const files = await Promise.all(
       [0, 1].map(
         async (i) =>
-          new File([await picture('#d4d4d8', 96, 96)], `${i}.png`, { type: 'image/png' }),
+          new File([await picture('oklch(0.8711 0.0055 286.29)', 96, 96)], `${i}.png`, {
+            type: 'image/png',
+          }),
       ),
     );
     await userEvent.upload(
