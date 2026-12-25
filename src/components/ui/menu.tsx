@@ -29,7 +29,7 @@ const popover = tv({
   base: [
     'scroll-py-1 overflow-y-auto overscroll-contain scrollbar',
     'max-w-[min(100%,calc(100svw-2rem))] min-w-[min(calc(var(--spacing)*55),100%,calc(100svw-2rem))]',
-    'rounded-[min(32px,calc(var(--radius-2xl)+var(--spacing)*1.5))]',
+    'rounded-panel',
   ],
 });
 

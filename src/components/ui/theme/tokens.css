@@ -1,0 +1,45 @@
+/* Pinpoint's design variables (design/pinpoint.figcraft): the only place their values are
+   written. The side panel, the frames and the scripts that draw on the visited page all read
+   them; change a value here and everything follows.
+
+   A color gives its light value, then its dark one: light-dark() picks by the color-scheme of the
+   element that uses it (the theme sets it; on the page, each layer sets its own). Chrome 123+.
+   Names follow the design's (color/action → --pp-color-action); the prefix keeps them apart from
+   Tailwind's own --color-*, --text-*, --radius-*. */
+:root,
+:host {
+  /* Colors */
+  --pp-color-page: light-dark(#f5f5f5, #060607);
+  --pp-color-surface: light-dark(#ffffff, #18181b);
+  --pp-color-text: light-dark(#18181b, #fcfcfc);
+  --pp-color-text-muted: light-dark(#71717a, #9f9fa9);
+  --pp-color-neutral: light-dark(#ebebec, #27272a);
+  --pp-color-neutral-hover: light-dark(#e1e1e2, #2e2e31);
+  --pp-color-action: #3168ff;
+  --pp-color-action-hover: #2959de;
+  --pp-color-action-on: #fcfcfc;
+  --pp-color-action-soft: light-dark(#2b50b4, #6695ff);
+  --pp-color-danger: light-dark(#ff383c, #db3b3e);
+  --pp-color-danger-hover: light-dark(#ff5551, #e15451);
+  --pp-color-warning: light-dark(#f5a524, #f7b750);
+  --pp-color-border: light-dark(#dedee0, #28282c);
+
+  /* Text sizes */
+  --pp-text-small: 12px;
+  --pp-text-body: 14px;
+  --pp-text-large: 16px;
+
+  /* Spaces */
+  --pp-space-tiny: 4px;
+  --pp-space-small: 8px;
+  --pp-space-medium: 12px;
+  --pp-space-large: 16px;
+
+  /* Radii */
+  --pp-radius-small: 8px;
+  --pp-radius-field: 12px;
+  --pp-radius-panel: 24px;
+
+  /* Font: Inter, shipped with the extension (@fontsource-variable/inter, loaded in tailwind.css). */
+  --pp-font: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}

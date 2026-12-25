@@ -3,6 +3,7 @@
 // is open, the pin moves just past the rectangle's top-right corner, the rectangle shows with a
 // handle on each corner to resize it, and the comment card opens next to the pin. The card is an
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
+import { pageVariables } from './pageStyle';
 import { i18n } from '#i18n';
 import { toExtension, type Area, type Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
@@ -46,20 +47,25 @@ export function createPins() {
   // Fixed CSS only, as text: no markup is ever parsed in the page.
   const style = document.createElement('style');
   style.textContent = `
+      ${pageVariables}
       /* The number centered by its line box (the border's 2 px on each side taken out): a grid
          left it a pixel or two off, depending on the font. */
       button { position: fixed; width: ${SIZE}px; height: ${SIZE}px; margin: 0; padding: 0;
                box-sizing: border-box; display: block; text-align: center;
-               border: 2px solid white; border-radius: 50%; background: #2563eb; color: white;
-               font: 600 15px/${SIZE - 4}px system-ui, sans-serif; font-variant-numeric: tabular-nums;
-               box-shadow: 0 2px 6px rgb(15 23 42 / 0.3); cursor: pointer; }
+               border: 2px solid var(--pp-color-surface); border-radius: 50%;
+               background: var(--pp-color-action); color: var(--pp-color-action-on);
+               font: 600 var(--pp-x-text-title)/${SIZE - 4}px var(--pp-x-font-page);
+               font-variant-numeric: tabular-nums; box-shadow: var(--pp-x-shadow-pin); cursor: pointer; }
       /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
-      button[aria-expanded='true'] { background: #1d4ed8; outline: 3px solid rgb(37 99 235 / 0.35); }
+      button[aria-expanded='true'] { background: var(--pp-color-action-hover);
+               outline: 3px solid color-mix(in srgb, var(--pp-color-action) 35%, transparent); }
       /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
       .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
               max-width: 340px; padding: 7px 18px 7px 7px; box-sizing: border-box;
-              border-radius: 999px; background: white; color: #0f172a;
-              box-shadow: 0 6px 20px rgb(15 23 42 / 0.18); font: 13px/18px system-ui, sans-serif;
+              border-radius: 999px; background: var(--pp-color-surface); color: var(--pp-color-text);
+              /* Light or dark, as the browser is set: the colors of the extension's cards. */
+              color-scheme: light dark;
+              box-shadow: var(--pp-x-shadow-pill); font: var(--pp-x-text-pill)/18px var(--pp-x-font-page);
               cursor: pointer; z-index: 1; /* over the pins: the picture takes the pin's place */
               /* It grows out of the pin: a short fade and scale, from the pin's side. */
               opacity: 0; visibility: hidden; transform: scale(0.92); transform-origin: 22px 50%;
@@ -74,24 +80,18 @@ export function createPins() {
                  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
       @media (prefers-reduced-motion: reduce) { .pill, .pill.on { transition: none; } }
       .face { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
-              display: grid; place-items: center; background: #e2e8f0; color: #475569;
-              font: 600 12px/1 system-ui, sans-serif; }
+              display: grid; place-items: center; background: var(--pp-color-neutral);
+              color: var(--pp-color-text-muted); font: 600 var(--pp-text-small)/1 var(--pp-x-font-page); }
       .lines { min-width: 0; display: flex; flex-direction: column; }
       /* A long name ends with "…"; the time always shows. */
       .who { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-      .who span { flex: none; color: #64748b; }
+      .who span { flex: none; color: var(--pp-color-text-muted); }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      /* Dark mode, as the browser is set: the colors of the extension's dark cards. */
-      @media (prefers-color-scheme: dark) {
-        .pill { background: #18181b; color: #fafafa; box-shadow: 0 6px 20px rgb(0 0 0 / 0.5); }
-        .face { background: #3f3f46; color: #d4d4d8; }
-        .who span { color: #a1a1aa; }
-      }
       /* The open comment's rectangle; the rest of the page dims, as when writing. */
-      .area { position: fixed; border: 2px solid rgb(37 99 235 / 0.8); border-radius: 5px;
-              box-sizing: border-box; pointer-events: none;
-              box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
+      .area { position: fixed; border: 2px solid color-mix(in srgb, var(--pp-color-action) 80%, transparent);
+              border-radius: var(--pp-x-radius-mark); box-sizing: border-box; pointer-events: none;
+              box-shadow: 0 0 0 100vmax var(--pp-x-veil-page); }
       ${handleCss('.area')}
       .area.fixed i { display: none; } /* a recorded box keeps its size */
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;

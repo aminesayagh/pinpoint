@@ -1,6 +1,24 @@
 /* From HeroUI's styles (@heroui/styles 3.2.8, Apache License 2.0: LICENSE-heroui), kept as
    Pinpoint's own theme when HeroUI was removed. Change freely: it is ours now. */
 @theme inline {
+  /* The design's font, text sizes, spaces and radii (tokens.css). Tailwind's numbered spacing
+     (p-2…) is counted in --spacing, the design's tiny space; p-small… read each space. */
+  --font-sans: var(--pp-font);
+  --text-xs: var(--pp-text-small);
+  --text-sm: var(--pp-text-body);
+  --text-base: var(--pp-text-large);
+  --spacing-tiny: var(--pp-space-tiny);
+  --spacing-small: var(--pp-space-small);
+  --spacing-medium: var(--pp-space-medium);
+  --spacing-large: var(--pp-space-large);
+  --radius-small: var(--pp-radius-small);
+  --radius-panel: var(--pp-radius-panel);
+
+  /* Outside the design, waiting for a decision (undecided.css). */
+  --text-initials: var(--pp-x-text-initials);
+  --text-title: var(--pp-x-text-title);
+  --shadow-toolkit: var(--pp-x-shadow-toolkit);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 

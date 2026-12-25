@@ -30,7 +30,7 @@ export function highlightMentions(text: string, members: Member[]) {
           .toLowerCase()
       : '';
     return names.has(name) ? (
-      <span key={i} className="rounded bg-[#2563eb]/10 text-[#2563eb]">
+      <span key={i} className="rounded bg-accent/10 text-accent">
         {p}
       </span>
     ) : (

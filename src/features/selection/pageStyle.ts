@@ -1,0 +1,13 @@
+// The design's variables in the layers Pinpoint draws on the visited page. Our stylesheet doesn't
+// reach their shadow roots, so they take the same files, as text, and nothing is copied. In there
+// each value is !important: the page's own styles can't change it (an inner important wins over
+// the page's rules for the host). Light by default; a part that follows the browser's theme says
+// so with its own color-scheme.
+import tokens from '@/components/ui/theme/tokens.css?inline';
+import undecided from '@/components/ui/theme/undecided.css?inline';
+
+const important = (css: string) => css.replace(/;/g, ' !important;');
+
+export const pageVariables = `${important(tokens)}
+${important(undecided)}
+:host { color-scheme: light !important; }`;

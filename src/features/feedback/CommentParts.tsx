@@ -212,7 +212,7 @@ function VideoThumb({
         <button
           type="button"
           aria-label={i18n.t('field.playFull')}
-          className="relative grid size-12 flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-black"
+          className="relative grid size-12 flex-none cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-default bg-(--pp-x-color-video)"
           onClick={() => {
             onViewer?.(true); // a frame takes the whole window while it plays
             setOpen(true);
@@ -221,7 +221,7 @@ function VideoThumb({
           {posterUrl && (
             <img src={posterUrl} alt="" className="absolute inset-0 size-full object-cover" />
           )}
-          <span className="relative grid size-6 place-items-center rounded-full bg-black/60 text-white">
+          <span className="relative grid size-6 place-items-center rounded-full bg-(--pp-x-color-video-mark) text-(--pp-x-color-video-mark-icon)">
             <Play size={12} fill="currentColor" />
           </span>
         </button>

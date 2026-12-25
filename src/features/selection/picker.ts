@@ -7,6 +7,7 @@
 // smallest element around the dragged area, outlined as it grows. Its screenshot is the element.
 // While active, a transparent layer covers the page, so the site receives none of these clicks.
 // The layer is a popover (top layer), placed inside an open modal dialog when there is one.
+import { pageVariables } from './pageStyle';
 import { i18n } from '#i18n';
 import type { CaptureMode, FromPage } from '@/lib/messages';
 import { pageContext } from './context';
@@ -54,17 +55,18 @@ export function createPicker(send: (m: FromPage) => void) {
     const root = layer.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>
+        ${pageVariables}
         /* Focus: the page dims, then everything outside the rectangle stays dim. */
-        :host { background: rgb(15 23 42 / 0.4) !important; }
+        :host { background: var(--pp-x-veil-page) !important; }
         :host(.dragging) { background: transparent !important; }
-        .drag { position: fixed; display: none; border: 2px solid #2563eb; border-radius: 2px;
-                box-sizing: border-box; pointer-events: none;
-                box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
-        .area { position: fixed; display: none; border: 1px dashed #2563eb; box-sizing: border-box;
+        .drag { position: fixed; display: none; border: 2px solid var(--pp-color-action);
+                border-radius: var(--pp-x-radius-drag); box-sizing: border-box; pointer-events: none;
+                box-shadow: 0 0 0 100vmax var(--pp-x-veil-page); }
+        .area { position: fixed; display: none; border: 1px dashed var(--pp-color-action); box-sizing: border-box;
                 pointer-events: none; }
         .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-                font: 12px/1.4 system-ui, sans-serif; color: white; background: #1e293b;
-                padding: 6px 10px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
+                font: var(--pp-text-small)/1.4 var(--pp-x-font-page); color: var(--pp-x-color-hint-text);
+                background: var(--pp-x-color-hint); padding: 6px 10px; border-radius: var(--pp-x-radius-hint); white-space: nowrap; pointer-events: none; }
       </style>
       <div class="drag"></div>
       <div class="area"></div>

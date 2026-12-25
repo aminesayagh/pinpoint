@@ -18,7 +18,7 @@ export default function EmojiList({ onPick }: { onPick: (emoji: string) => void 
     >
       <EmojiPicker.Search
         placeholder={i18n.t('field.searchEmoji')}
-        className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-default px-2.5 py-1.5 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-[#2563eb]/40"
+        className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-default px-2.5 py-1.5 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent/40"
       />
       <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
         <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-xs text-muted">

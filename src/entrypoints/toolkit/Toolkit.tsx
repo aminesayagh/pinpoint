@@ -1,4 +1,5 @@
 import { i18n } from '#i18n';
+import { cssVar } from '@/lib/cssVar';
 import {
   Check,
   ChevronDown,
@@ -89,7 +90,6 @@ const SCREEN_NAME: Record<string, string> = {
 /** From the page: where the list opens, and how wide the bar may be. */
 type Layout = { up: boolean; avail?: number; room?: number };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
-const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
 
 // The bar's classes that change with its state.
 /** The whole frame: the bar on the side it is anchored to. */
@@ -619,7 +619,10 @@ export function Toolkit() {
           }}
           // What leaves is clipped by the shrinking bar, not left floating past it.
           className="overflow-hidden border border-default bg-surface"
-          style={{ borderRadius: 12, boxShadow: SHADOW }}
+          style={{
+            borderRadius: cssVar('--pp-x-radius-toolkit'),
+            boxShadow: cssVar('--pp-x-shadow-toolkit'),
+          }}
         >
           <div className="flex items-center">
             {/* Every button 32 px high: small buttons are 36 px in a narrow window, and the

@@ -114,10 +114,10 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
       role="dialog"
       aria-label={i18n.t('card.comment')}
       className="flex flex-col gap-2.5 rounded-2xl border border-default bg-surface px-3.5 pt-2.5 pb-3.5 text-sm shadow-lg"
-      style={{ marginBottom: menuOpen ? 96 : 0, borderRadius: 16 }}
+      style={{ marginBottom: menuOpen ? 96 : 0, borderRadius: 'var(--pp-x-radius-card-frame)' }}
     >
       <Keep className="flex items-center justify-between">
-        <h1 className="text-[15px] font-medium">{i18n.t('card.comment')}</h1>
+        <h1 className="text-title font-medium">{i18n.t('card.comment')}</h1>
         <IconButton label={i18n.t('card.close')} onPress={() => toPage('close')}>
           <X size={16} />
         </IconButton>

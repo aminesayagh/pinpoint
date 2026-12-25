@@ -5,6 +5,7 @@
 // MAS-223: the frame is loaded once (as the reviewer picks an element) and kept, hidden, between
 // boxes: a box opens without loading and starting its code again.
 
+import { pageVariables } from './pageStyle';
 import { i18n } from '#i18n';
 import { warmFrame } from './connectFrame';
 import { follow, placeBeside } from './float';
@@ -59,11 +60,12 @@ export function createComposer(onClose: () => void = () => {}) {
     const root = layer.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>
+        ${pageVariables}
         /* Focus while writing: everything outside the captured part stays dim. The page still
            takes clicks: the dimming is only drawn. */
-        .outline { position: fixed; border: 2px solid rgb(37 99 235 / 0.6); border-radius: 5px;
-                   box-sizing: border-box; pointer-events: none;
-                   box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
+        .outline { position: fixed; border: 2px solid color-mix(in srgb, var(--pp-color-action) 60%, transparent);
+                   border-radius: var(--pp-x-radius-mark); box-sizing: border-box; pointer-events: none;
+                   box-shadow: 0 0 0 100vmax var(--pp-x-veil-page); }
         ${handleCss('.outline')}
         .outline.fixed i { display: none; } /* a recorded box keeps its size */
         iframe { position: fixed; width: ${WIDTH + 2 * PAD}px; height: ${START}px;

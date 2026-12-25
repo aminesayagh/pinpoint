@@ -88,7 +88,7 @@ export const ListBox = Object.assign(ListBoxRoot, { Item, Section, ItemIndicator
 
 const panel = tv({
   extend: floating,
-  base: 'rounded-[min(32px,var(--radius-3xl))]',
+  base: 'rounded-panel',
 });
 
 function PopoverContent({ className, children, ...props }: PopoverProps) {
@@ -340,7 +340,7 @@ function Trigger(props: ButtonProps) {
 
 const comboPopover = tv({
   extend: floating,
-  base: 'flex min-w-(--trigger-width) flex-col overflow-hidden rounded-[min(32px,var(--radius-2xl))] p-0',
+  base: 'flex min-w-(--trigger-width) flex-col overflow-hidden rounded-panel p-0',
 });
 
 function ComboPopover({ className, children, ...props }: PopoverProps) {

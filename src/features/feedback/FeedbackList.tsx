@@ -1,4 +1,5 @@
 import { i18n } from '#i18n';
+import { cssVar } from '@/lib/cssVar';
 import { Check, ChevronDown, GripVertical, ListFilter } from 'lucide-react';
 import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
@@ -411,7 +412,7 @@ export function CommentRow({
     <Resize
       as={MotionCard}
       // In style, so Motion keeps the corners round while the height changes.
-      style={{ borderRadius: 8 }}
+      style={{ borderRadius: cssVar('--pp-radius-small') }}
       className={rowCardClass({ open: !!open })}
     >
       {/* Only moved, never stretched, while the card changes height. */}

@@ -12,6 +12,10 @@ export default defineConfig({
       // React Aria's own texts (dates, lists) for Pinpoint's languages only, not its 35 (MAS-223).
       { ...optimizeLocales.vite({ locales: ['en-US', 'fr-FR'] }), enforce: 'pre' },
     ],
+    // light-dark() (tokens.css) needs Chrome 123: the CSS is built for it. For an older target,
+    // the minifier rewrites it into a trick that needs color-scheme set in a stylesheet, and the
+    // page layers set theirs at runtime: their colors broke.
+    build: { cssTarget: 'chrome123' },
     // React Scan is a development tool (src/lib/scan.ts): the built extension gets a stand-in.
     resolve:
       env.mode === 'production'

@@ -15,7 +15,7 @@ import { tv } from '@/components/ui';
 /** The field: one line, or open into a card; inside the comment card, flat with no shadow. */
 const fieldClass = tv({
   // The same corners empty and open: the first letter changes only the height.
-  base: 'flex min-w-0 rounded-[18px] border-[1.5px]',
+  base: 'flex min-w-0 rounded-(--pp-x-radius-comment-field) border-[1.5px]',
   variants: {
     open: {
       true: 'relative flex-col',
@@ -26,7 +26,7 @@ const fieldClass = tv({
   // Inside the comment card, grey whether empty or open: typing changes only the height.
   compoundVariants: [
     { inCard: true, class: 'border-default bg-default' },
-    { inCard: false, class: 'border-[#2563eb] bg-surface' },
+    { inCard: false, class: 'border-accent bg-surface' },
   ],
 });
 /** The open card's text: less room under it when media follow. */
@@ -39,7 +39,7 @@ const textRowClass = tv({
  * it, the text starts 12px from the top, as in the card (pt-3): the first letter doesn't move it.
  */
 const sendClass = tv({
-  base: 'grid flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-default disabled:text-muted',
+  base: 'grid flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors disabled:cursor-default disabled:bg-default disabled:text-muted',
   variants: { open: { true: 'size-[26px]', false: 'size-[30px]' } },
 });
 /** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
@@ -312,7 +312,7 @@ export function CommentField({
                       aria-label={i18n.t('common.save')}
                       disabled={!text.trim()}
                       onClick={onSubmit}
-                      className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-default disabled:text-muted"
+                      className="grid size-[26px] place-items-center rounded-full bg-accent text-accent-foreground transition-colors disabled:bg-default disabled:text-muted"
                     >
                       <Check size={14} strokeWidth={2.5} />
                     </button>

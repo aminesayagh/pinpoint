@@ -1,0 +1,57 @@
+/* Values Pinpoint uses that the design (design/pinpoint.figcraft) doesn't define yet. Each is
+   written once, here, and waits for the user's decision in the design: then it moves to
+   tokens.css, or gives way to one of its variables. Not forced to the nearest design value. */
+:root,
+:host {
+  /* Shadows */
+  --pp-x-shadow-surface:
+    0 2px 4px 0 rgba(0, 0, 0, 0.04), 0 1px 2px 0 rgba(0, 0, 0, 0.06), 0 0 1px 0 rgba(0, 0, 0, 0.06);
+  --pp-x-shadow-overlay:
+    0 2px 8px 0 rgba(0, 0, 0, 0.06), 0 -6px 12px 0 rgba(0, 0, 0, 0.03),
+    0 14px 28px 0 rgba(0, 0, 0, 0.08);
+  /* The dark theme draws an inner line in place of the overlay's shadow. */
+  --pp-x-shadow-overlay-dark: 0 0 1px 0 rgba(255, 255, 255, 0.3) inset;
+  /* The toolkit's frame (Tailwind's shadow-md). */
+  --pp-x-shadow-toolkit: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  /* On the page: a pin, and the hover pill (light, then dark). */
+  --pp-x-shadow-pin: 0 2px 6px rgb(15 23 42 / 0.3);
+  --pp-x-shadow-pill: 0 6px 20px light-dark(rgb(15 23 42 / 0.18), rgb(0 0 0 / 0.5));
+
+  /* Veils: over the page while a part of it is chosen or a comment is written; behind a modal. */
+  --pp-x-veil-page: rgb(15 23 42 / 0.4);
+  --pp-x-veil-modal: light-dark(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.6));
+
+  /* Success, and the text on success and warning fills. */
+  --pp-x-color-success: oklch(0.7329 0.1935 150.81);
+  --pp-x-color-on-status: #18181b;
+
+  /* The hint at the bottom of the page while a part of it is chosen. */
+  --pp-x-color-hint: #1e293b;
+  --pp-x-color-hint-text: #ffffff;
+
+  /* A video's square in a comment: its fill, and the round play mark over the picture. */
+  --pp-x-color-video: #000000;
+  --pp-x-color-video-mark: rgb(0 0 0 / 0.6);
+  --pp-x-color-video-mark-icon: #ffffff;
+
+  /* Pinpoint's badge on the browser's toolbar: Chrome takes a plain color (badge.ts reads it). */
+  --pp-x-color-badge: #495057;
+  --pp-x-color-badge-text: #ffffff;
+
+  /* Text sizes */
+  --pp-x-text-initials: 11px; /* initials in a person's picture */
+  --pp-x-text-pill: 13px; /* the hover pill on the page */
+  --pp-x-text-title: 15px; /* a frame's title; a pin's number */
+
+  /* Radii */
+  --pp-x-radius-card-frame: 16px; /* the comment card on the page */
+  --pp-x-radius-comment-field: 18px; /* the comment field */
+  --pp-x-radius-toolkit: 12px; /* the toolkit's frame */
+  --pp-x-radius-mark: 5px; /* a captured part's outline on the page */
+  --pp-x-radius-hint: 4px; /* the hint; the recording's ring */
+  --pp-x-radius-handle: 3px; /* a resize handle */
+  --pp-x-radius-drag: 2px; /* the rectangle being dragged */
+
+  /* The font on the visited page: Inter isn't loaded there (see the theme's notes). */
+  --pp-x-font-page: system-ui, sans-serif;
+}

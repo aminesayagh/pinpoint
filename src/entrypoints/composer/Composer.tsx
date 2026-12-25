@@ -131,7 +131,7 @@ export function Composer({ recorded }: { recorded: boolean }) {
         onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}
       >
         <p className="text-muted">
-          <strong id="discard-title" className="mb-1 block text-[15px] text-foreground">
+          <strong id="discard-title" className="mb-1 block text-title text-foreground">
             {i18n.t('composer.discardTitle')}
           </strong>
           {i18n.t('composer.discardHint')}
@@ -150,7 +150,7 @@ export function Composer({ recorded }: { recorded: boolean }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-start gap-2">
-        <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-[#2563eb] shadow-md" />
+        <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-accent shadow-md" />
         <CommentField
           variant="new"
           text={text}
