@@ -55,17 +55,18 @@ export function createPins() {
                border: 2px solid var(--pp-color-surface); border-radius: 50%;
                background: var(--pp-color-action); color: var(--pp-color-action-on);
                font: 600 var(--pp-text-body)/${SIZE - 4}px var(--pp-x-font-page);
-               font-variant-numeric: tabular-nums; box-shadow: var(--pp-x-shadow-pin); cursor: pointer; }
+               font-variant-numeric: tabular-nums; box-shadow: var(--pp-shadow-page); cursor: pointer; }
       /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
       button[aria-expanded='true'] { background: var(--pp-color-action-hover);
                outline: 3px solid color-mix(in srgb, var(--pp-color-action) 35%, transparent); }
       /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
       .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
-              max-width: 340px; padding: 7px 18px 7px 7px; box-sizing: border-box;
+              max-width: 340px; padding: 6px 17px 6px 6px; box-sizing: border-box;
+              border: 1px solid var(--pp-color-neutral);
               border-radius: 999px; background: var(--pp-color-surface); color: var(--pp-color-text);
               /* Light or dark, as the browser is set: the colors of the extension's cards. */
               color-scheme: light dark;
-              box-shadow: var(--pp-x-shadow-pill);
+              box-shadow: var(--pp-shadow-page);
               cursor: pointer; z-index: 1; /* over the pins: the picture takes the pin's place */
               /* It grows out of the pin: a short fade and scale, from the pin's side. */
               opacity: 0; visibility: hidden; transform: scale(0.92); transform-origin: 22px 50%;
@@ -74,7 +75,7 @@ export function createPins() {
       /* No room on the right: the pill runs left, its picture last, so the picture still sits on
          the pin and the text never runs under it. */
       .pill.right { transform-origin: calc(100% - 22px) 50%; flex-direction: row-reverse;
-                    padding: 7px 7px 7px 18px; }
+                    padding: 6px 6px 6px 17px; }
       /* The text stays left-aligned and stretched, so a long line still ends with "…". */
       .pill.on { opacity: 1; visibility: visible; transform: none;
                  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }

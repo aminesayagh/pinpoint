@@ -178,10 +178,10 @@
     --border-tertiary: color-mix(in oklab, var(--surface) 66%, var(--surface-foreground) 34%);
 
     /* Shadows */
-    --surface-shadow: var(--pp-x-shadow-surface);
+    --surface-shadow: var(--pp-shadow-surface);
     /* Overlay shadow */
-    --overlay-shadow: var(--pp-x-shadow-overlay);
-    --field-shadow: var(--pp-x-shadow-surface);
+    --overlay-shadow: var(--pp-shadow-overlay);
+    --field-shadow: var(--pp-shadow-surface);
   }
 
   .dark,
@@ -225,7 +225,7 @@
 
     /* Shadows */
     --surface-shadow: 0 0 0 0 transparent inset; /* No shadow on dark mode */
-    --overlay-shadow: var(--pp-x-shadow-overlay-dark);
+    --overlay-shadow: var(--pp-shadow-overlay-dark);
     --field-shadow: 0 0 0 0 transparent inset; /* Transparent shadow to allow ring utilities to work */
 
     /* Calculated Colors */

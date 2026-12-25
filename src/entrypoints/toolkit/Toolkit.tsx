@@ -497,7 +497,7 @@ export function Toolkit() {
     <Show
       when={moreOpen && hide > 0}
       grow
-      className="w-60 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+      className="w-60 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-page"
     >
       <ListBox
         aria-label={i18n.t('toolkit.more')}
@@ -540,7 +540,7 @@ export function Toolkit() {
     <Show
       when={listOpen}
       grow
-      className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+      className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-page"
     >
       <Show
         when={comments.length > 0}
@@ -623,7 +623,7 @@ export function Toolkit() {
           className="overflow-hidden border border-default bg-surface"
           style={{
             borderRadius: cssVar('--pp-radius-field'),
-            boxShadow: cssVar('--pp-x-shadow-toolkit'),
+            boxShadow: cssVar('--pp-shadow-page'),
           }}
         >
           <div className="flex items-center">
@@ -839,7 +839,7 @@ export function Toolkit() {
           when={error}
           as="p"
           role="alert"
-          className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
+          className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-page"
         >
           {error}
         </Show>

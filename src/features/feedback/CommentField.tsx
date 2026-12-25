@@ -23,7 +23,7 @@ const fieldClass = tv({
       // 40 high with or without its send button (the empty reply has none).
       false: 'min-h-(--pp-x-size-field) items-center gap-small py-tiny pr-tiny pl-medium',
     },
-    inCard: { true: 'bg-default', false: 'border-[1.5px] border-accent bg-surface shadow-lg' },
+    inCard: { true: 'bg-default', false: 'border-[1.5px] border-accent bg-surface shadow-page' },
   },
 });
 /** The open card's text: its media follow inside the same padding. */
@@ -352,7 +352,7 @@ export function CommentField({
             >
               <Suspense
                 fallback={
-                  <div className="h-[300px] w-[296px] max-w-[calc(100vw-48px)] rounded-xl border border-default bg-surface shadow-lg" />
+                  <div className="h-[300px] w-[296px] max-w-[calc(100vw-48px)] rounded-xl border border-default bg-surface shadow-page" />
                 }
               >
                 <EmojiList

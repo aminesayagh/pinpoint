@@ -5,6 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ReactNode } from 'react';
 import { expect, waitFor } from 'storybook/test';
 import tokens from './tokens.css?inline';
+import styles from './styles.css?inline';
 import undecided from './undecided.css?inline';
 
 type Variable = { name: string; value: string };
@@ -16,7 +17,7 @@ const read = (css: string): Variable[] =>
     value: value!.replace(/\s+/g, ' ').trim(),
   }));
 
-const design = read(tokens);
+const design = [...read(tokens), ...read(styles)];
 const others = read(undecided);
 const of = (prefix: string) => design.filter((v) => v.name.startsWith(prefix));
 
@@ -59,8 +60,8 @@ function Variables() {
   return (
     <div className="flex max-w-[960px] flex-col gap-8 p-6 text-sm text-foreground">
       <p className="text-muted">
-        Read from src/components/ui/theme/tokens.css: changing a value there changes it everywhere.
-        Each color shows its light value, then its dark one.
+        Read from tokens.css and styles.css (src/components/ui/theme): changing a value there
+        changes it everywhere. Each color shows its light value, then its dark one.
       </p>
       <Section title="Colors">
         <div className="grid grid-cols-2 gap-3">
@@ -100,6 +101,19 @@ function Variables() {
               <span
                 className="block size-16 border border-border bg-surface"
                 style={{ borderRadius: `var(${v.name})` }}
+              />
+              <Label v={v} />
+            </div>
+          ))}
+        </div>
+      </Section>
+      <Section title="Shadows">
+        <div className="grid grid-cols-2 gap-6">
+          {of('--pp-shadow-').map((v) => (
+            <div key={v.name} className="flex items-center gap-4">
+              <span
+                className="block size-16 flex-none rounded-card bg-surface"
+                style={{ boxShadow: `var(${v.name})` }}
               />
               <Label v={v} />
             </div>

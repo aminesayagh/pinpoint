@@ -1,0 +1,19 @@
+/* What the design (design/pinpoint.figcraft) holds outside its variables: its shadows, named
+   styles there, and its font. Read like tokens.css, on the visited page too. */
+:root,
+:host {
+  /* A card or a field, on Pinpoint's own background. */
+  --pp-shadow-surface:
+    0 2px 4px 0 oklch(0 0 0 / 0.04), 0 1px 2px 0 oklch(0 0 0 / 0.06), 0 0 1px 0 oklch(0 0 0 / 0.06);
+  /* A menu, a tooltip. The dark theme draws an inner line instead. */
+  --pp-shadow-overlay:
+    0 2px 8px 0 oklch(0 0 0 / 0.06), 0 -6px 12px 0 oklch(0 0 0 / 0.03),
+    0 14px 28px 0 oklch(0 0 0 / 0.08);
+  --pp-shadow-overlay-dark: 0 0 1px 0 oklch(1 0 0 / 0.3) inset;
+  /* Whatever Pinpoint puts on the visited page: toolkit, pins, comment. Short, so that it holds
+     in the 12 px its frames keep around their content. */
+  --pp-shadow-page: 0 4px 6px -1px oklch(0 0 0 / 0.1), 0 2px 4px -2px oklch(0 0 0 / 0.1);
+
+  /* Font: Inter, shipped with the extension (@fontsource-variable/inter, loaded in tailwind.css). */
+  --pp-font: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}

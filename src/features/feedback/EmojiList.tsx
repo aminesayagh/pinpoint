@@ -14,7 +14,7 @@ export default function EmojiList({ onPick }: { onPick: (emoji: string) => void 
       emojibaseUrl={`${location.origin}/emojibase`}
       onEmojiSelect={({ emoji }) => onPick(emoji)}
       // Keep the caret in the text: the picker's own search takes the focus only when clicked.
-      className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-lg"
+      className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-page"
     >
       <EmojiPicker.Search
         placeholder={i18n.t('field.searchEmoji')}

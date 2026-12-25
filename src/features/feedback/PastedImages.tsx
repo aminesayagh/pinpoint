@@ -249,7 +249,7 @@ export function PastedImages({
                     <button
                       type="button"
                       aria-label={i18n.t('images.removeN', [i + 1])}
-                      className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
+                      className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background group-focus-within:grid group-hover:grid"
                       onClick={() => onRemove(i - kept.length)}
                     >
                       <X size={12} />

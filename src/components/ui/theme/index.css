@@ -3,6 +3,7 @@
 @import './base.css' layer(base);
 @import './scrollbar.css' layer(base);
 @import './tokens.css' layer(theme);
+@import './styles.css' layer(theme);
 @import './undecided.css' layer(theme);
 @import './theme.css';
 @import './variables.css' layer(theme);

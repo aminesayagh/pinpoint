@@ -133,7 +133,7 @@ export function useMentions(
         id={id}
         role="listbox"
         aria-label={i18n.t('field.members')}
-        className="flex flex-col gap-0.5 rounded-xl border border-default bg-surface p-1 text-sm shadow-lg"
+        className="flex flex-col gap-0.5 rounded-xl border border-default bg-surface p-1 text-sm shadow-page"
       >
         {found.map((m, i) => (
           <li

@@ -3,20 +3,6 @@
    tokens.css, or gives way to one of its variables. Not forced to the nearest design value. */
 :root,
 :host {
-  /* Shadows */
-  --pp-x-shadow-surface:
-    0 2px 4px 0 oklch(0 0 0 / 0.04), 0 1px 2px 0 oklch(0 0 0 / 0.06), 0 0 1px 0 oklch(0 0 0 / 0.06);
-  --pp-x-shadow-overlay:
-    0 2px 8px 0 oklch(0 0 0 / 0.06), 0 -6px 12px 0 oklch(0 0 0 / 0.03),
-    0 14px 28px 0 oklch(0 0 0 / 0.08);
-  /* The dark theme draws an inner line in place of the overlay's shadow. */
-  --pp-x-shadow-overlay-dark: 0 0 1px 0 oklch(1 0 0 / 0.3) inset;
-  /* The toolkit's frame (Tailwind's shadow-md). */
-  --pp-x-shadow-toolkit: 0 4px 6px -1px oklch(0 0 0 / 0.1), 0 2px 4px -2px oklch(0 0 0 / 0.1);
-  /* On the page: a pin, and the hover pill (light, then dark). */
-  --pp-x-shadow-pin: 0 2px 6px oklch(0.2077 0.0398 265.75 / 0.3);
-  --pp-x-shadow-pill: 0 6px 20px light-dark(oklch(0.2077 0.0398 265.75 / 0.18), oklch(0 0 0 / 0.5));
-
   /* Veils: over the page while a part of it is chosen or a comment is written; behind a modal. */
   --pp-x-veil-page: oklch(0.2077 0.0398 265.75 / 0.4);
   --pp-x-veil-modal: light-dark(oklch(0 0 0 / 0.5), oklch(0 0 0 / 0.6));

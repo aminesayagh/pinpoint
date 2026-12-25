@@ -43,7 +43,4 @@
   --pp-radius-field: 12px;
   --pp-radius-card: 16px; /* a comment card: in the lists, and on the page */
   --pp-radius-panel: 24px;
-
-  /* Font: Inter, shipped with the extension (@fontsource-variable/inter, loaded in tailwind.css). */
-  --pp-font: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 }

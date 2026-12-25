@@ -1,5 +1,5 @@
 /**
- * A design variable's value as the stylesheet sets it (tokens.css, undecided.css), for a style
+ * A design variable's value as the stylesheet sets it (tokens.css, styles.css, undecided.css), for a style
  * Motion animates itself: it corrects corners and shadows during a layout animation only when it
  * can read their values, which a var() hides.
  */

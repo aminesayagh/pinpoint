@@ -122,7 +122,7 @@ export function Composer({ recorded }: { recorded: boolean }) {
       <div
         role="alertdialog"
         aria-labelledby="discard-title"
-        className="ml-8 flex flex-col gap-2.5 rounded-xl border border-default bg-surface px-3.5 py-3 text-sm shadow-lg"
+        className="ml-8 flex flex-col gap-2.5 rounded-xl border border-default bg-surface px-3.5 py-3 text-sm shadow-page"
         onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}
       >
         <p className="text-muted">
@@ -145,7 +145,7 @@ export function Composer({ recorded }: { recorded: boolean }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-start gap-2">
-        <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-accent shadow-md" />
+        <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-accent shadow-page" />
         <CommentField
           variant="new"
           text={text}

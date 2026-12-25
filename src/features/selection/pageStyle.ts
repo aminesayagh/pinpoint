@@ -7,11 +7,13 @@
 // `medium`: the reader's own text size, whatever the site does. Set a size on elements with none
 // above them: em multiply.
 import tokens from '@/components/ui/theme/tokens.css?inline';
+import styles from '@/components/ui/theme/styles.css?inline';
 import undecided from '@/components/ui/theme/undecided.css?inline';
 
 const important = (css: string) =>
   css.replace(/;/g, ' !important;').replace(/([\d.])rem\b/g, '$1em');
 
 export const pageVariables = `${important(tokens)}
+${important(styles)}
 ${important(undecided)}
 :host { color-scheme: light !important; font: medium var(--pp-x-font-page) !important; }`;
