@@ -186,14 +186,14 @@ export function PastedImages({
   const from = !paged ? 0 : atStart ? 0 : end - (BETWEEN - 1);
   const shown = Array.from({ length: (paged ? end + 1 : count) - from }, (_, k) => from + k);
   const square =
-    'relative grid size-(--pp-x-size-media) flex-none cursor-zoom-in place-items-center overflow-hidden rounded-small border border-border';
+    'relative grid size-(--pp-size-image) flex-none cursor-zoom-in place-items-center overflow-hidden rounded-small border border-border';
 
   return (
     <div className="flex items-center gap-small">
       <Show when={paged && !atStart} as="span" className="mr-small flex">
         <IconButton
           label={i18n.t('images.previous')}
-          className="size-8"
+          className="size-(--pp-size-button)"
           onPress={() => setLast(end - 1)}
         >
           <ChevronLeft size={16} />
@@ -265,7 +265,7 @@ export function PastedImages({
       <Show when={paged && !atEnd} as="span" className={atStart ? 'flex' : 'ml-small flex'}>
         <IconButton
           label={i18n.t('images.next')}
-          className="size-8"
+          className="size-(--pp-size-button)"
           onPress={() => setLast(end + 1)}
         >
           <ChevronRight size={16} />

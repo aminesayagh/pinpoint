@@ -54,7 +54,7 @@ export function createPins() {
                box-sizing: border-box; display: block; text-align: center;
                border: 2px solid var(--pp-color-surface); border-radius: 50%;
                background: var(--pp-color-action); color: var(--pp-color-action-on);
-               font: 600 var(--pp-text-body)/${SIZE - 4}px var(--pp-x-font-page);
+               font: 600 var(--pp-text-body)/${SIZE - 4}px var(--pp-font-page);
                font-variant-numeric: tabular-nums; box-shadow: var(--pp-shadow-page); cursor: pointer; }
       /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
       button[aria-expanded='true'] { background: var(--pp-color-action-hover);
@@ -82,9 +82,9 @@ export function createPins() {
       @media (prefers-reduced-motion: reduce) { .pill, .pill.on { transition: none; } }
       .face { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
               display: grid; place-items: center; background: var(--pp-color-neutral);
-              color: var(--pp-color-text-muted); font: 600 var(--pp-text-small)/1 var(--pp-x-font-page); }
+              color: var(--pp-color-text-muted); font: 600 var(--pp-text-small)/1 var(--pp-font-page); }
       .lines { min-width: 0; display: flex; flex-direction: column;
-               font: var(--pp-text-body)/calc(20 / 14) var(--pp-x-font-page); }
+               font: var(--pp-text-body)/calc(20 / 14) var(--pp-font-page); }
       /* A long name ends with "…"; the time always shows. */
       .who { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

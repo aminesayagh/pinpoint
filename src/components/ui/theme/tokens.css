@@ -2,7 +2,7 @@
    written. The side panel, the frames and the scripts that draw on the visited page all read
    them; change a value here and everything follows.
 
-   Colors are in oklch, text sizes and spaces in rem, corners in px. A color gives its light value, then its dark one:
+   Colors are in oklch, text sizes, spaces and sizes in rem, corners in px. A color gives its light value, then its dark one:
    light-dark() picks by the color-scheme of the element that uses it (the theme sets it; on the
    page, each layer sets its own). Chrome 123+.
    Names follow the design's (color/action → --pp-color-action); the prefix keeps them apart from
@@ -37,6 +37,12 @@
   --pp-space-small: 0.5rem;
   --pp-space-medium: 0.75rem;
   --pp-space-large: 1rem;
+
+  /* Sizes, in rem as the texts. */
+  --pp-size-picture: 1.75rem; /* a person's or an agent's round picture */
+  --pp-size-button: 2rem; /* a small button, and the top line of a comment card */
+  --pp-size-field: 2.5rem; /* the reply field, on one line */
+  --pp-size-image: 3rem; /* an image or a video in a comment */
 
   /* Radii */
   --pp-radius-mark: 4px; /* a frame or a handle drawn on the visited page */

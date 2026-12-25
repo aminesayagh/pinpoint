@@ -21,7 +21,7 @@ const fieldClass = tv({
     open: {
       true: 'relative flex-col',
       // 40 high with or without its send button (the empty reply has none).
-      false: 'min-h-(--pp-x-size-field) items-center gap-small py-tiny pr-tiny pl-medium',
+      false: 'min-h-(--pp-size-field) items-center gap-small py-tiny pr-tiny pl-medium',
     },
     inCard: { true: 'bg-default', false: 'border-[1.5px] border-accent bg-surface shadow-page' },
   },
@@ -33,10 +33,10 @@ const textRowClass = tv({
 });
 /** The send button: shown only once there is text to send. */
 const sendClass =
-  'grid size-8 flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover';
+  'grid size-(--pp-size-button) flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover';
 /** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
 const toolClass = tv({
-  base: 'grid size-8 place-items-center rounded-full text-foreground transition-colors hover:bg-default-hover',
+  base: 'grid size-(--pp-size-button) place-items-center rounded-full text-foreground transition-colors hover:bg-default-hover',
   variants: { active: { true: 'bg-default-hover', false: '' } },
 });
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -309,7 +309,7 @@ export function CommentField({
                       type="button"
                       aria-label={i18n.t('common.cancel')}
                       onClick={onCancel}
-                      className="grid size-8 place-items-center rounded-full border border-border bg-surface text-foreground hover:bg-default"
+                      className="grid size-(--pp-size-button) place-items-center rounded-full border border-border bg-surface text-foreground hover:bg-default"
                     >
                       <X size={16} />
                     </button>
@@ -320,14 +320,14 @@ export function CommentField({
                       aria-label={i18n.t('common.save')}
                       disabled={!text.trim()}
                       onClick={onSubmit}
-                      className="grid size-8 place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:bg-default-hover disabled:text-muted"
+                      className="grid size-(--pp-size-button) place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:bg-default-hover disabled:text-muted"
                     >
                       <Check size={16} />
                     </button>
                   </Hint>
                 </span>
               ) : (
-                <span className="ml-auto flex h-8">{sendButton}</span>
+                <span className="ml-auto flex h-(--pp-size-button)">{sendButton}</span>
               )}
             </div>
             <Show

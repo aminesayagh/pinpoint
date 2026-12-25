@@ -101,7 +101,7 @@ export function Editor({
 export function BesideField({ user, children }: { user?: User; children: ReactNode }) {
   return (
     <div className="flex gap-small">
-      <span className="flex h-(--pp-x-size-field) flex-none items-center">
+      <span className="flex h-(--pp-size-field) flex-none items-center">
         <Avatar name={user?.name} url={user?.avatar_url} />
       </span>
       {children}
@@ -225,7 +225,7 @@ export function Sending() {
       <span
         role="img"
         aria-label={i18n.t('field.sending')}
-        className="grid size-8 flex-none place-items-center text-muted"
+        className="grid size-(--pp-size-button) flex-none place-items-center text-muted"
       >
         <Ellipsis size={16} />
       </span>

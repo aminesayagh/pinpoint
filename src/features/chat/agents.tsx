@@ -31,7 +31,7 @@ export function AgentIcon({ agent, size }: { agent?: Agent; size?: number }) {
     <span
       aria-hidden
       style={size ? { width: size, height: size } : undefined}
-      className="grid size-(--pp-x-size-picture) flex-none place-items-center rounded-full bg-foreground text-background [&_svg]:size-1/2"
+      className="grid size-(--pp-size-picture) flex-none place-items-center rounded-full bg-foreground text-background [&_svg]:size-1/2"
     >
       <Icon />
     </span>

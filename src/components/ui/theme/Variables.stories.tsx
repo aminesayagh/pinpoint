@@ -6,7 +6,6 @@ import type { ReactNode } from 'react';
 import { expect, waitFor } from 'storybook/test';
 import tokens from './tokens.css?inline';
 import styles from './styles.css?inline';
-import undecided from './undecided.css?inline';
 
 type Variable = { name: string; value: string };
 
@@ -18,7 +17,6 @@ const read = (css: string): Variable[] =>
   }));
 
 const design = [...read(tokens), ...read(styles)];
-const others = read(undecided);
 const of = (prefix: string) => design.filter((v) => v.name.startsWith(prefix));
 
 const mono = 'font-mono text-xs';
@@ -53,8 +51,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     </section>
   );
 }
-
-const isColor = (v: Variable) => /color/.test(v.name);
 
 function Variables() {
   return (
@@ -94,6 +90,19 @@ function Variables() {
           </div>
         ))}
       </Section>
+      <Section title="Sizes">
+        <div className="flex flex-wrap gap-6">
+          {of('--pp-size-').map((v) => (
+            <div key={v.name} className="flex items-center gap-3">
+              <span
+                className="block border border-border bg-surface"
+                style={{ width: `var(${v.name})`, height: `var(${v.name})` }}
+              />
+              <Label v={v} />
+            </div>
+          ))}
+        </div>
+      </Section>
       <Section title="Radii">
         <div className="flex flex-wrap gap-6">
           {of('--pp-radius-').map((v) => (
@@ -129,21 +138,6 @@ function Variables() {
             <Label v={v} />
           </div>
         ))}
-      </Section>
-      <Section title="Outside the design (undecided.css): waiting for a decision">
-        <div className="grid grid-cols-2 gap-3">
-          {others.map((v) => (
-            <div key={v.name} className="flex items-center gap-3">
-              {isColor(v) ? (
-                <>
-                  <Swatch name={v.name} scheme="light" />
-                  <Swatch name={v.name} scheme="dark" />
-                </>
-              ) : null}
-              <Label v={v} />
-            </div>
-          ))}
-        </div>
       </Section>
       {/* Checked by the test: Tailwind's faded colors (color-mix) still read light-dark(). */}
       <span data-faded className="block size-1 bg-default/40" />

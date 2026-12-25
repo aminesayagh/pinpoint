@@ -374,7 +374,7 @@ export function CommentRow({
     <button
       type="button"
       aria-label={i18n.t('list.reorder', [title])}
-      className="hidden size-(--pp-x-size-picture) cursor-grab touch-none place-items-center text-muted group-hover/row:grid active:cursor-grabbing"
+      className="hidden size-(--pp-size-picture) cursor-grab touch-none place-items-center text-muted group-hover/row:grid active:cursor-grabbing"
       onPointerDown={(e) => controls?.start(e)}
     >
       <GripVertical size={16} />
@@ -433,7 +433,7 @@ function RowCheck({
   return (
     // In a cell the size of the header's buttons: centered on its row.
     <span
-      className="grid size-8 place-items-center"
+      className="grid size-(--pp-size-button) place-items-center"
       onPointerDownCapture={(e) => (shift.current = e.shiftKey)}
       onKeyDownCapture={(e) => (shift.current = e.shiftKey)}
     >

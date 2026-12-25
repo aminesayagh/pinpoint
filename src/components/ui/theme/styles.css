@@ -16,4 +16,7 @@
 
   /* Font: Inter, shipped with the extension (@fontsource-variable/inter, loaded in tailwind.css). */
   --pp-font: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* What is drawn straight on the visited page (pin numbers, the preview over a pin, the hint):
+     the computer's font. Inter would have to be loaded inside that site, which can block it. */
+  --pp-font-page: system-ui, sans-serif;
 }

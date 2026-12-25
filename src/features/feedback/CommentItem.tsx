@@ -108,7 +108,7 @@ export function CommentMenu({
 /** Column 1, the picture: beside the header row, or beside a field (the reply, an edited answer). */
 const pictureClass = tv({
   base: 'flex flex-none items-center',
-  variants: { beside: { row: 'h-(--pp-x-size-row)', field: 'h-(--pp-x-size-field)' } },
+  variants: { beside: { row: 'h-(--pp-size-button)', field: 'h-(--pp-size-field)' } },
 });
 /**
  * A text that is read (the comment, why it matters, an answer): it ends under the header's icon,
@@ -153,7 +153,7 @@ function Entry({
 /** The header row: the name (shortened with "…"), the time, then its actions at the right. */
 function Head({ name, time, actions }: { name: string; time: string; actions?: ReactNode }) {
   return (
-    <div className="flex h-(--pp-x-size-row) min-w-0 items-center gap-small">
+    <div className="flex h-(--pp-size-button) min-w-0 items-center gap-small">
       {/* Two text sizes sit on one line: their baselines, not their middles. */}
       <span className="flex min-w-0 items-baseline gap-small">
         <span className="truncate font-medium">{name}</span>

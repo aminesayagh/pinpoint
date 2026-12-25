@@ -28,7 +28,7 @@ const shape = tv({
   ],
   variants: {
     size: {
-      sm: 'h-9 px-3 md:h-8 data-pressed:scale-98 [&_svg]:size-4',
+      sm: 'h-9 px-3 md:h-(--pp-size-button) data-pressed:scale-98 [&_svg]:size-4',
       md: 'h-10 px-4 md:h-9 [&_svg]:size-5 sm:[&_svg]:size-4',
       lg: 'h-11 px-4 text-base md:h-10 data-pressed:scale-96 [&_svg]:size-5',
     },
@@ -40,7 +40,7 @@ const shape = tv({
     },
   },
   compoundVariants: [
-    { isIconOnly: true, size: 'sm', class: 'w-9 md:w-8' },
+    { isIconOnly: true, size: 'sm', class: 'w-9 md:w-(--pp-size-button)' },
     { isIconOnly: true, size: 'md', class: 'w-10 md:w-9' },
     { isIconOnly: true, size: 'lg', class: 'w-11 md:w-10' },
   ],

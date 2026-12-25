@@ -18,14 +18,14 @@ export function Avatar({ name, url, size }: { name?: string; url?: string; size?
       src={url}
       alt=""
       style={style}
-      className="size-(--pp-x-size-picture) flex-none rounded-full object-cover"
+      className="size-(--pp-size-picture) flex-none rounded-full object-cover"
       onError={() => setFailed(true)}
     />
   ) : (
     <span
       aria-hidden
       style={style}
-      className="grid size-(--pp-x-size-picture) flex-none place-items-center rounded-full bg-default text-xs font-semibold text-default-foreground"
+      className="grid size-(--pp-size-picture) flex-none place-items-center rounded-full bg-default text-xs font-semibold text-default-foreground"
     >
       {initials || '?'}
     </span>
