@@ -341,8 +341,13 @@ export function CommentItem({
     <AuthorPicture agent={c.agent} user={user} />
   );
 
+  // What the card ends with: its bottom space depends on it (FeedbackList's card).
+  const endsWithField =
+    (editable && !editing) ||
+    (!!editing && editing === (c.answers.at(-1)?.id ?? (error ? undefined : c.id)));
+
   return (
-    <Keep className="flex flex-col gap-medium">
+    <Keep className="flex flex-col gap-medium" data-ends={endsWithField ? 'field' : undefined}>
       <Entry
         picture={picture}
         head={<Head name={authorName(c.agent, user)} time={time} actions={actions} />}

@@ -459,6 +459,7 @@ const MotionCard = motion.create(Card);
 
 /** A row's card: shaded on hover while closed. */
 const rowCardClass = tv({
-  base: 'p-small',
+  // More room under a last text or image; a field at the bottom keeps the same space all around.
+  base: 'p-small pb-medium has-data-[ends=field]:pb-small',
   variants: { open: { true: '', false: 'hover:bg-default/40' } },
 });
