@@ -13,7 +13,7 @@
   --pp-color-page: light-dark(oklch(0.9702 0 0), oklch(0.1228 0.0029 285.97));
   --pp-color-surface: light-dark(oklch(1 0 0), oklch(0.2103 0.0059 285.89));
   --pp-color-text: light-dark(oklch(0.2103 0.0059 285.89), oklch(0.9911 0 0));
-  --pp-color-text-muted: light-dark(oklch(0.5517 0.0138 285.94), oklch(0.7057 0.0144 286.02));
+  --pp-color-text-muted: light-dark(oklch(0.5099 0.0141 285.89), oklch(0.7057 0.0144 286.02));
   --pp-color-neutral: light-dark(oklch(0.9404 0.0013 286.37), oklch(0.2739 0.0055 286.03));
   --pp-color-neutral-hover: light-dark(oklch(0.91 0.0013 286.37), oklch(0.3023 0.0053 286.08));
   --pp-color-action: oklch(0.5756 0.2319 264.65);
