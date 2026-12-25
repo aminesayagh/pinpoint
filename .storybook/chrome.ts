@@ -2,14 +2,16 @@
 // chrome.i18n answering from src/locales in the toolbar's language. Imported first by preview.tsx:
 // the code that reads `chrome` must find it already there.
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+// @ts-expect-error -- a virtual module of main.ts: src/locales, read again when they change
+import MESSAGES from 'virtual:pp-messages';
 
-declare const __MESSAGES__: Record<string, Record<string, { message: string }>>;
+const messages = MESSAGES as Record<string, Record<string, { message: string }>>;
 
 export const locale = { current: 'en' };
 
 const i18n = {
   getMessage: (key: string, subs: string | string[] = []) =>
-    __MESSAGES__[locale.current]?.[key]?.message.replace(
+    messages[locale.current]?.[key]?.message.replace(
       /\$(\d)/g,
       (_, i: string) => [subs].flat()[Number(i) - 1] ?? '',
     ) ?? '',
