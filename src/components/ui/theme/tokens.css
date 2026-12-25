@@ -38,6 +38,7 @@
   /* Radii */
   --pp-radius-small: 8px;
   --pp-radius-field: 12px;
+  --pp-radius-card: 16px; /* a comment card: in the lists, and on the page */
   --pp-radius-panel: 24px;
 
   /* Font: Inter, shipped with the extension (@fontsource-variable/inter, loaded in tailwind.css). */

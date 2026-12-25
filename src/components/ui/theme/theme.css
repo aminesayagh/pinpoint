@@ -12,6 +12,7 @@
   --spacing-medium: var(--pp-space-medium);
   --spacing-large: var(--pp-space-large);
   --radius-small: var(--pp-radius-small);
+  --radius-card: var(--pp-radius-card);
   --radius-panel: var(--pp-radius-panel);
 
   /* Outside the design, waiting for a decision (undecided.css). */

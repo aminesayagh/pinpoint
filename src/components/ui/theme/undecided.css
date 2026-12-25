@@ -51,7 +51,6 @@
   --pp-x-text-title: 15px; /* a frame's title; a pin's number */
 
   /* Radii */
-  --pp-x-radius-card-frame: 16px; /* the comment card on the page */
   --pp-x-radius-comment-field: 18px; /* the comment field */
   --pp-x-radius-toolkit: 12px; /* the toolkit's frame */
   --pp-x-radius-mark: 5px; /* a captured part's outline on the page */

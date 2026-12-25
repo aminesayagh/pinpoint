@@ -80,8 +80,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
     <Resize
       role="dialog"
       aria-label={i18n.t('card.comment')}
-      className="flex flex-col gap-2.5 rounded-2xl border border-default bg-surface px-3.5 pt-2.5 pb-3.5 text-sm shadow-lg"
-      style={{ marginBottom: menuOpen ? 96 : 0, borderRadius: 'var(--pp-x-radius-card-frame)' }}
+      className="flex flex-col gap-2.5 rounded-card border border-default bg-surface px-3.5 pt-2.5 pb-3.5 text-sm shadow-lg"
+      style={{ marginBottom: menuOpen ? 96 : 0 }}
     >
       <Keep className="flex items-center justify-between">
         <h1 className="text-title font-medium">{i18n.t('card.comment')}</h1>

@@ -401,7 +401,7 @@ export function CommentRow({
     <Resize
       as={MotionCard}
       // In style, so Motion keeps the corners round while the height changes.
-      style={{ borderRadius: cssVar('--pp-radius-small') }}
+      style={{ borderRadius: cssVar('--pp-radius-card') }}
       className={rowCardClass({ open })}
     >
       {/* Only moved, never stretched, while the card changes height. */}
