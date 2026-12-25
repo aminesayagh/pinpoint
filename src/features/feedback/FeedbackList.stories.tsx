@@ -110,11 +110,23 @@ export const OpenDraft: Story = {
     // The draft's own row: the one with its check.
     const check = await canvas.findByRole('button', { name: validateOf(fee) });
     const row = check.closest<HTMLElement>('li')!;
-    await userEvent.click(within(row).getByRole('button', { name: i18n.t('list.open', [fee]) }));
+    await userEvent.click(
+      await within(row).findByRole('button', { name: i18n.t('list.open', [fee]) }),
+    );
     await canvas.findByRole('button', { name: i18n.t('comment.closeIt') });
     await canvas.findByRole('button', { name: validateOf(fee) });
     await expect(canvas.getAllByRole('button', { name: i18n.t('common.more') })).toHaveLength(1);
     await expect(canvas.queryByPlaceholderText(i18n.t('field.reply'))).toBeNull();
+  },
+};
+
+/** A draft whose whole text fits, with nothing else to show, doesn't open; one that is cut does. */
+export const WholeDraft: Story = {
+  play: async ({ canvas }) => {
+    await canvas.findByRole('button', { name: i18n.t('list.open', [fee]) });
+    await expect(canvas.queryByRole('button', { name: i18n.t('list.open', [returns]) })).toBeNull();
+    await userEvent.click(canvas.getByText(returns));
+    await expect(canvas.queryByRole('button', { name: i18n.t('comment.closeIt') })).toBeNull();
   },
 };
 

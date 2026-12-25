@@ -10,7 +10,7 @@ import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Ellipsis, ExternalLink } from 'lucide-react';
 import { Dropdown, Label, tv } from '@/components/ui';
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   addComment,
   deleteComment,
@@ -124,11 +124,27 @@ const messageClass = tv({
   base: 'pt-tiny pr-small text-xs break-words',
   variants: { error: { true: 'text-danger', false: 'text-muted' } },
 });
+const closedClass = tv({
+  base: 'flex gap-small',
+  variants: { opens: { true: 'cursor-pointer', false: '' } },
+});
 /** The closed card's one line: muted once sent. */
 const lineClass = tv({
-  base: 'w-full cursor-pointer truncate pr-small text-left',
+  base: 'w-full cursor-[inherit] truncate pr-small text-left',
   variants: { sent: { true: 'text-muted', false: '' } },
 });
+
+/** Whether a one-line text is cut by its "…", at the width it has now. */
+function useCut() {
+  const [cut, setCut] = useState(false);
+  const ref = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const seen = new ResizeObserver(() => setCut(el.scrollWidth > el.clientWidth));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  return { cut, ref };
+}
 
 /** A comment or an answer: its picture, then its header and what follows under it. */
 function Entry({
@@ -213,7 +229,10 @@ export function CommentItem({
   onDeleted,
 }: {
   comment: CommentView;
-  /** Closed: one line, and a click anywhere opens it (`onOpen`). */
+  /**
+   * Closed: one line, and a click anywhere opens it (`onOpen`), when there is more to see or a
+   * reply to write. A card that already shows everything doesn't open.
+   */
   open: boolean;
   onOpen?: () => void;
   /**
@@ -251,6 +270,7 @@ export function CommentItem({
   const [ownError, setError] = useState('');
   const [replyText, setReplyText] = useState('');
   const replyImages = useImageInput();
+  const { cut, ref: lineRef } = useCut();
   const error = ownError || outsideError;
   // Sent or waiting for a check: what is in Linear is no longer changed from here.
   const draft = c.status === 'draft';
@@ -323,8 +343,18 @@ export function CommentItem({
 
   if (!open) {
     const line = c.content.text.split('\n')[0] ?? '';
+    const opens =
+      editable ||
+      cut ||
+      line !== c.content.text.trimEnd() ||
+      !!c.content.why_it_matters ||
+      c.answers.length > 0;
     return (
-      <div className="flex cursor-pointer gap-small" onClick={(e) => onCard(e) && onOpen?.()}>
+      <div
+        className={closedClass({ opens })}
+        data-whole={!opens || undefined}
+        onClick={(e) => opens && onCard(e) && onOpen?.()}
+      >
         <span className={pictureClass({ beside: 'row' })}>
           {/* Hovered, a draft's picture makes way for the handle that reorders it. */}
           <span className={handle ? 'flex group-hover/row:hidden' : 'flex'}>
@@ -335,14 +365,21 @@ export function CommentItem({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <Head name={authorName(c.agent, user)} time={time} actions={actions} />
           {/* The keyboard's way in; the mouse opens it anywhere on the card. */}
-          <button
-            type="button"
-            aria-label={i18n.t('list.open', [line])}
-            className={lineClass({ sent: c.status === 'sent' })}
-            onClick={onOpen}
-          >
-            {line}
-          </button>
+          {opens ? (
+            <button
+              ref={lineRef}
+              type="button"
+              aria-label={i18n.t('list.open', [line])}
+              className={lineClass({ sent: c.status === 'sent' })}
+              onClick={onOpen}
+            >
+              {line}
+            </button>
+          ) : (
+            <p ref={lineRef} className={lineClass({ sent: c.status === 'sent' })}>
+              {line}
+            </p>
+          )}
           <SavedImages commentId={c.id} screenshot onViewer={onViewer} />
           {messages}
           <Show when={detail}>{(d) => <Message>{d}</Message>}</Show>
