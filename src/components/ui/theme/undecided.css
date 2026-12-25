@@ -33,6 +33,8 @@
   --pp-x-color-video: #000000;
   --pp-x-color-video-mark: rgb(0 0 0 / 0.6);
   --pp-x-color-video-mark-icon: #ffffff;
+  /* Behind the full-screen viewer: the reviewed page stays visible (Media viewer). */
+  --pp-x-color-viewer-backdrop: rgb(0 0 0 / 0.5);
 
   /* Pinpoint's badge on the browser's toolbar: Chrome takes a plain color (badge.ts reads it). */
   --pp-x-color-badge: #495057;

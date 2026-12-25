@@ -1,0 +1,45 @@
+/* The full-screen viewer of the design (Media viewer, M1 to M5), over the library's own styles:
+   the page seen behind, round buttons of 40 at 16 from the edges, the count at the bottom. */
+.yarl__root {
+  --yarl__color_backdrop: var(--pp-x-color-viewer-backdrop);
+  --yarl__icon_size: 20px;
+  --yarl__button_padding: 10px;
+  --yarl__navigation_button_padding: 10px;
+  --yarl__toolbar_padding: var(--pp-space-large);
+  --yarl__button_background_color: var(--pp-color-surface);
+  --yarl__color_button: var(--pp-color-text);
+  --yarl__color_button_active: var(--pp-color-text);
+  --yarl__button_filter: none;
+}
+.yarl__button {
+  border-radius: 9999px;
+}
+.yarl__navigation_prev {
+  left: var(--pp-space-large);
+}
+.yarl__navigation_next {
+  right: var(--pp-space-large);
+}
+/* An arrow with nothing on its side isn't there (the first and the last). */
+.yarl__navigation_prev:disabled,
+.yarl__navigation_next:disabled {
+  display: none;
+}
+/* At most its real size (the library never enlarges it), with the small corner. */
+.yarl__slide_image {
+  border-radius: var(--pp-radius-small);
+}
+.yarl__counter {
+  --yarl__counter_top: auto;
+  --yarl__counter_bottom: var(--pp-space-large);
+  --yarl__counter_left: 50%;
+  --yarl__counter_filter: none;
+  --yarl__counter_color: var(--pp-color-text);
+  --yarl__counter_margin: 0;
+  --yarl__counter_padding: var(--pp-space-tiny) var(--pp-space-small);
+  --yarl__counter_line_height: 16px;
+  transform: translateX(-50%);
+  border-radius: var(--pp-radius-small);
+  background: var(--pp-color-surface);
+  font-size: var(--pp-text-small, 12px);
+}

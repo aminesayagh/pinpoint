@@ -354,6 +354,7 @@ picker:
 media:
   previous: Image précédente
   next: Image suivante
+  of: sur
   openFull: '$1 : ouvrir en plein écran'
 ui:
   loading: Chargement…
