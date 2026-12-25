@@ -110,14 +110,22 @@ const pictureClass = tv({
   base: 'flex flex-none items-center',
   variants: { beside: { row: 'h-(--pp-x-size-row)', field: 'h-(--pp-x-size-field)' } },
 });
+/**
+ * A text that is read (the comment, why it matters, an answer): it ends under the header's icon,
+ * not at the card's edge. Images and fields keep the full width.
+ */
+const textClass = tv({
+  base: 'pr-small break-words whitespace-pre-wrap',
+  variants: { muted: { true: 'text-muted' } },
+});
 /** A message under a comment: information in muted, an error in red. */
 const messageClass = tv({
-  base: 'pt-tiny text-xs break-words',
+  base: 'pt-tiny pr-small text-xs break-words',
   variants: { error: { true: 'text-danger', false: 'text-muted' } },
 });
 /** The closed card's one line: muted once sent. */
 const lineClass = tv({
-  base: 'w-full cursor-pointer truncate text-left',
+  base: 'w-full cursor-pointer truncate pr-small text-left',
   variants: { sent: { true: 'text-muted', false: '' } },
 });
 
@@ -349,12 +357,8 @@ export function CommentItem({
             read: () => (
               // 2 px under the text, as between the header and the text (design: Words).
               <div className="flex flex-col gap-0.5">
-                <p className="break-words whitespace-pre-wrap">{c.content.text}</p>
-                <Show
-                  when={c.content.why_it_matters}
-                  as="p"
-                  className="break-words whitespace-pre-wrap text-muted"
-                >
+                <p className={textClass()}>{c.content.text}</p>
+                <Show when={c.content.why_it_matters} as="p" className={textClass({ muted: true })}>
                   {(why) => why}
                 </Show>
                 {/* After the text (MAS-240): the screenshot first; a recording last, its screenshot as its picture. */}
@@ -383,7 +387,7 @@ export function CommentItem({
                     />
                   }
                 >
-                  <p className="break-words whitespace-pre-wrap">{a.content.text}</p>
+                  <p className={textClass()}>{a.content.text}</p>
                   <SavedImages commentId={a.id} onViewer={onViewer} />
                 </Entry>
               ),
