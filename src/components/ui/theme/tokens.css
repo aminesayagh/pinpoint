@@ -2,7 +2,7 @@
    written. The side panel, the frames and the scripts that draw on the visited page all read
    them; change a value here and everything follows.
 
-   Colors are in oklch, text sizes in rem. A color gives its light value, then its dark one:
+   Colors are in oklch, text sizes and spaces in rem, corners in px. A color gives its light value, then its dark one:
    light-dark() picks by the color-scheme of the element that uses it (the theme sets it; on the
    page, each layer sets its own). Chrome 123+.
    Names follow the design's (color/action → --pp-color-action); the prefix keeps them apart from
@@ -28,14 +28,14 @@
   /* Text sizes: 1rem is the reader's own text size, 16 px unless they changed it. On the visited
      page they become em, from that same size (pageStyle.ts). */
   --pp-text-small: 0.75rem;
-  --pp-text-body: 0.875rem;
+  --pp-text-body: 0.8125rem;
   --pp-text-large: 1rem;
 
-  /* Spaces */
-  --pp-space-tiny: 4px;
-  --pp-space-small: 8px;
-  --pp-space-medium: 12px;
-  --pp-space-large: 16px;
+  /* Spaces, in rem as the texts: they grow together. */
+  --pp-space-tiny: 0.25rem;
+  --pp-space-small: 0.5rem;
+  --pp-space-medium: 0.75rem;
+  --pp-space-large: 1rem;
 
   /* Radii */
   --pp-radius-small: 8px;

@@ -243,7 +243,7 @@ export function CommentField({
           }
         }}
         // One line to start, growing with the text: the browser sizes it (field-sizing).
-        className="relative field-sizing-content min-h-5 max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-foreground outline-none placeholder:text-muted"
+        className="relative field-sizing-content min-h-5 max-h-35 w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-foreground outline-none placeholder:text-muted"
       />
     </div>
   );

@@ -2,9 +2,9 @@
    the page seen behind, round buttons of 40 at 16 from the edges, the count at the bottom. */
 .yarl__root {
   --yarl__color_backdrop: var(--pp-x-color-viewer-backdrop);
-  --yarl__icon_size: 20px;
-  --yarl__button_padding: 10px;
-  --yarl__navigation_button_padding: 10px;
+  --yarl__icon_size: 1.25rem;
+  --yarl__button_padding: 0.625rem;
+  --yarl__navigation_button_padding: 0.625rem;
   --yarl__toolbar_padding: var(--pp-space-large);
   --yarl__button_background_color: var(--pp-color-surface);
   --yarl__color_button: var(--pp-color-text);
@@ -38,7 +38,7 @@
   --yarl__counter_color: var(--pp-color-text);
   --yarl__counter_margin: 0;
   --yarl__counter_padding: var(--pp-space-tiny) var(--pp-space-medium);
-  --yarl__counter_line_height: calc(20 / 14);
+  --yarl__counter_line_height: calc(20 / 13);
   transform: translateX(-50%);
   border-radius: var(--pp-radius-panel);
   background: var(--pp-color-surface);

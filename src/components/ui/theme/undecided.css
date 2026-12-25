@@ -42,10 +42,10 @@
 
   /* The comment card's sizes, measured on its design (not variables there): a person's
      picture, a header row, an image or a video, the one-line reply field. */
-  --pp-x-size-picture: 28px;
-  --pp-x-size-row: 32px;
-  --pp-x-size-media: 48px;
-  --pp-x-size-field: 40px;
+  --pp-x-size-picture: 1.75rem;
+  --pp-x-size-row: 2rem;
+  --pp-x-size-media: 3rem;
+  --pp-x-size-field: 2.5rem;
 
   /* Text sizes */
   --pp-x-text-initials: 0.6875rem; /* initials in a person's picture */

@@ -6,6 +6,7 @@
   --font-sans: var(--pp-font);
   --text-xs: var(--pp-text-small);
   --text-sm: var(--pp-text-body);
+  --text-sm--line-height: calc(20 / 13); /* the design's lines of 20 */
   --text-base: var(--pp-text-large);
   --spacing-tiny: var(--pp-space-tiny);
   --spacing-small: var(--pp-space-small);
