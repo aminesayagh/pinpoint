@@ -36,7 +36,7 @@ export function Hint({
         {label}
         {/* Lighter on an inner span: Show animates its own opacity. */}
         <Show when={shortcut} as="span">
-          <span className="opacity-50">{` · ${shortcut}`}</span>
+          <span className="text-muted">{` · ${shortcut}`}</span>
         </Show>
       </Tooltip.Content>
     </Tooltip>

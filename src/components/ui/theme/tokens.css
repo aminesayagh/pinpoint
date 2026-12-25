@@ -18,7 +18,7 @@
   --pp-color-neutral-hover: light-dark(oklch(0.91 0.0013 286.37), oklch(0.3023 0.0053 286.08));
   --pp-color-action: oklch(0.5756 0.2319 264.65);
   --pp-color-action-hover: oklch(0.5173 0.2095 264.7);
-  --pp-color-action-on: oklch(0.9911 0 0);
+  --pp-color-action-on: oklch(1 0 0);
   --pp-color-action-soft: light-dark(oklch(0.4654 0.1646 265.14), oklch(0.6859 0.1646 264.46));
   --pp-color-danger: light-dark(oklch(0.5408 0.2103 26.04), oklch(0.6803 0.1794 24.26));
   --pp-color-danger-hover: light-dark(oklch(0.5006 0.1952 26.12), oklch(0.7206 0.1603 24.13));
