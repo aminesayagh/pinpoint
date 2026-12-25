@@ -122,6 +122,10 @@ common:
   deleteFailed: 'Impossible de supprimer : $1'
   sure: Vous confirmez ?
   justNow: à l'instant
+  minutesAgo: il y a $1 min
+  hoursAgo: il y a $1 h
+  yesterday: hier
+  daysAgo: il y a $1 jours
   back: Retour
 popup:
   allowFirst: Autorisez d'abord ce site.
@@ -223,7 +227,7 @@ sessions:
   open: En cours
   noneOpen: Aucune revue en cours.
   ended: Terminées
-  endedAgo: Terminée $1
+  endedAgo: Terminée · $1
   moreFor: Plus d'actions pour $1
   thisSession: cette revue
   openFailed: "Impossible d'ouvrir la revue : $1"

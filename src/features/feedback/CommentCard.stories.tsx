@@ -26,6 +26,7 @@ import {
   type CommentView,
 } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
+import { shortDate } from '@/lib/time';
 import { connect, members, picture } from '../../../.storybook/fakes';
 import { CommentRow } from './FeedbackList';
 
@@ -56,6 +57,8 @@ type Spec = {
   chosen?: boolean;
   /** Its page can't show it (Show on the page, disabled). */
   pageGone?: boolean;
+  /** When it was written, in local time, against the story's fixed clock (C67 to C73). */
+  at?: string;
 };
 type Section = { title: string; rows: Spec[][] };
 
@@ -257,7 +260,12 @@ async function seed(all: Spec[]) {
     if (s.status) await claimComment(c.id, () => FEE);
     if (s.status === 'sent')
       await confirmIssue(c.id, 'WEB-51', 'https://linear.app/shop/issue/WEB-51');
-    await age(c.id, s.ai ? 5 : 29);
+    if (s.at)
+      await d.put('comments', {
+        ...(await d.get('comments', c.id))!,
+        created_at: new Date(s.at).toISOString(),
+      });
+    else await age(c.id, s.ai ? 5 : 29);
   }
   await setAiAnswer(answer.id, { status: AI_ANSWER_STATUS.answered });
 }
@@ -449,5 +457,38 @@ export const C66IssueTooltip: Story = {
       await card('C66').findByRole('button', { name: i18n.t('comment.openIssue') }),
     );
     await within(document.body).findByRole('tooltip');
+  },
+};
+
+/** The story's clock: Christmas 2026 at 15:00, so that the times don't change with the day. */
+const NOW = new Date('2026-12-25T15:00').getTime();
+const times: [string, string, string, string][] = [
+  ['C67', 'under a minute', '2026-12-25T14:59:30', i18n.t('common.justNow')],
+  ['C68', 'under an hour', '2026-12-25T14:31', i18n.t('common.minutesAgo', ['29'])],
+  ['C69', 'under a day', '2026-12-25T12:00', i18n.t('common.hoursAgo', ['3'])],
+  ['C70', 'the day before', '2026-12-24T10:00', i18n.t('common.yesterday')],
+  ['C71', 'under a week', '2026-12-22T10:00', i18n.t('common.daysAgo', ['3'])],
+  ['C72', 'a week or more', '2026-09-12T10:00', ''],
+  ['C73', 'another year', '2025-09-12T10:00', ''],
+];
+
+/** C67 to C73: how long ago a comment was written, against a fixed clock. */
+export const C67To73Time: Story = {
+  name: 'C67 to C73: the time',
+  args: {
+    sections: [
+      { title: 'The time', rows: times.map(([code, label, at]) => [{ code, label, at }]) },
+    ],
+  },
+  beforeEach: () => {
+    const real = Date.now;
+    Date.now = () => NOW;
+    return () => {
+      Date.now = real;
+    };
+  },
+  play: async () => {
+    for (const [code, , at, text] of times)
+      await card(code).findByText(text || shortDate(new Date(at), new Date(NOW)));
   },
 };

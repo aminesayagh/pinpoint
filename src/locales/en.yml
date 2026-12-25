@@ -122,6 +122,10 @@ common:
   deleteFailed: 'Could not delete: $1'
   sure: Are you sure?
   justNow: just now
+  minutesAgo: $1 min ago
+  hoursAgo: $1 h ago
+  yesterday: yesterday
+  daysAgo: $1 days ago
   back: Back
 popup:
   allowFirst: Allow this site first.
@@ -223,7 +227,7 @@ sessions:
   open: Open
   noneOpen: No open session.
   ended: Ended
-  endedAgo: Ended $1
+  endedAgo: Ended · $1
   moreFor: More actions for $1
   thisSession: this session
   openFailed: 'Could not open the session: $1'
