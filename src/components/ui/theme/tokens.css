@@ -24,6 +24,7 @@
   --pp-color-danger-hover: light-dark(oklch(0.6816 0.2068 25.65), oklch(0.6332 0.1767 24.76));
   --pp-color-warning: light-dark(oklch(0.7819 0.1585 72.33), oklch(0.8203 0.1388 76.34));
   --pp-color-border: light-dark(oklch(0.9012 0.0027 286.35), oklch(0.2785 0.0073 285.92));
+  --pp-color-veil: oklch(0 0 0 / 0.4);
 
   /* Text sizes: 1rem is the reader's own text size, 16 px unless they changed it. On the visited
      page they become em, from that same size (pageStyle.ts). */

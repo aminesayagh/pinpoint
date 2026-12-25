@@ -77,7 +77,6 @@
     --separator: var(--pp-color-border);
     --focus: var(--accent);
     --link: var(--foreground);
-    --backdrop: var(--pp-x-veil-modal);
   }
 
   :root,

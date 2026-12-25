@@ -65,7 +65,7 @@ export function createComposer(onClose: () => void = () => {}) {
            takes clicks: the dimming is only drawn. */
         .outline { position: fixed; border: 2px solid color-mix(in srgb, var(--pp-color-action) 60%, transparent);
                    border-radius: var(--pp-radius-mark); box-sizing: border-box; pointer-events: none;
-                   box-shadow: 0 0 0 100vmax var(--pp-x-veil-page); }
+                   box-shadow: 0 0 0 100vmax var(--pp-color-veil); }
         ${handleCss('.outline')}
         .outline.fixed i { display: none; } /* a recorded box keeps its size */
         iframe { position: fixed; width: ${WIDTH + 2 * PAD}px; height: ${START}px;

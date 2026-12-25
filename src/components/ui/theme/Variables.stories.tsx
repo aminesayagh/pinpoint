@@ -54,7 +54,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const isColor = (v: Variable) => /color|veil/.test(v.name);
+const isColor = (v: Variable) => /color/.test(v.name);
 
 function Variables() {
   return (

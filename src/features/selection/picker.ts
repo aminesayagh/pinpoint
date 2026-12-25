@@ -57,11 +57,11 @@ export function createPicker(send: (m: FromPage) => void) {
       <style>
         ${pageVariables}
         /* Focus: the page dims, then everything outside the rectangle stays dim. */
-        :host { background: var(--pp-x-veil-page) !important; }
+        :host { background: var(--pp-color-veil) !important; }
         :host(.dragging) { background: transparent !important; }
         .drag { position: fixed; display: none; border: 2px solid var(--pp-color-action);
                 border-radius: var(--pp-radius-mark); box-sizing: border-box; pointer-events: none;
-                box-shadow: 0 0 0 100vmax var(--pp-x-veil-page); }
+                box-shadow: 0 0 0 100vmax var(--pp-color-veil); }
         .area { position: fixed; display: none; border: 1px dashed var(--pp-color-action); box-sizing: border-box;
                 pointer-events: none; }
         .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
