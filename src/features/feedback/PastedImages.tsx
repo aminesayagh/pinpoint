@@ -226,7 +226,8 @@ export function PastedImages({
                         className="absolute inset-0 size-full object-cover"
                       />
                     )}
-                    <span className="relative grid size-6 place-items-center rounded-full bg-foreground text-surface">
+                    {/* Black in both themes: a white one is lost on the picture of a white page. */}
+                    <span className="relative grid size-6 place-items-center rounded-full bg-foreground text-surface scheme-light">
                       <Play size={12} fill="currentColor" />
                     </span>
                   </button>
