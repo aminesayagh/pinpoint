@@ -23,10 +23,14 @@ type Story = StoryObj<typeof meta>;
 const field = (canvas: ReturnType<typeof within>) =>
   canvas.getByRole('combobox', { name: i18n.t('capture.add') });
 
-/** Just opened on a selection: the text waits for the first word. */
+const send = (canvas: ReturnType<typeof within>) =>
+  canvas.queryByRole('button', { name: i18n.t('field.saveComment') });
+
+/** Just opened on a selection: the text waits for the first word, with no send button yet. */
 export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(field(canvas)).toBeVisible();
+    await expect(send(canvas)).toBeNull();
   },
 };
 
@@ -34,6 +38,8 @@ export const WithText: Story = {
   play: async ({ canvas }) => {
     await userEvent.type(field(canvas), 'The total price is wrong after the coupon');
     await expect(field(canvas)).toHaveValue('The total price is wrong after the coupon');
+    // The send button comes with the first letter.
+    await expect(send(canvas)).toBeVisible();
   },
 };
 

@@ -31,9 +31,9 @@ const textRowClass = tv({
   base: 'flex px-medium pt-medium',
   variants: { media: { true: '', false: 'pb-medium' } },
 });
-/** The send button: grey while there is nothing to send, blue once there is. */
+/** The send button: shown only once there is text to send. */
 const sendClass =
-  'grid size-8 flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-default disabled:bg-default-hover disabled:text-muted';
+  'grid size-8 flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover';
 /** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
 const toolClass = tv({
   base: 'grid size-8 place-items-center rounded-full text-foreground transition-colors hover:bg-default-hover',
@@ -237,23 +237,21 @@ export function CommentField({
       />
     </div>
   );
-  // In the card (the reply), only once there is something to send: it comes with the first
-  // letter. Elsewhere (the comment box on the page), grey until then.
-  const sendButton =
-    inCard && !text.trim() ? null : (
-      // Left of the button: the one-line box's frame has no room above or below it.
-      <Hint plain label={i18n.t('field.saveComment')} placement="left">
-        <button
-          type="button"
-          aria-label={i18n.t('field.saveComment')}
-          disabled={!text.trim()}
-          onClick={onSubmit}
-          className={sendClass}
-        >
-          <ArrowUp size={16} />
-        </button>
-      </Hint>
-    );
+  // Only once there is something to send: it comes with the first letter (images alone are not
+  // enough). The field keeps its height without it, and the text doesn't move when it comes.
+  const sendButton = !text.trim() ? null : (
+    // Left of the button: the one-line box's frame has no room above or below it.
+    <Hint plain label={i18n.t('field.saveComment')} placement="left">
+      <button
+        type="button"
+        aria-label={i18n.t('field.saveComment')}
+        onClick={onSubmit}
+        className={sendClass}
+      >
+        <ArrowUp size={16} />
+      </button>
+    </Hint>
+  );
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm" {...images?.drop}>
