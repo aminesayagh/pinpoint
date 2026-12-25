@@ -48,8 +48,6 @@
   --color-default: var(--default);
   --color-default-foreground: var(--default-foreground);
 
-  --color-warning: var(--warning);
-
   --color-danger: var(--danger);
   --color-danger-foreground: var(--danger-foreground);
 
@@ -93,10 +91,6 @@
   --color-danger-soft: var(--danger-soft);
   --color-danger-soft-foreground: var(--danger-soft-foreground);
   --color-danger-soft-hover: var(--danger-soft-hover);
-
-  --color-warning-soft: var(--warning-soft);
-  --color-warning-soft-foreground: var(--warning-soft-foreground);
-  --color-warning-soft-hover: var(--warning-soft-hover);
 
   /* Separator Colors - Levels */
   --color-separator-secondary: var(--separator-secondary);

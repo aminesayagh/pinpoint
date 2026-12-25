@@ -317,7 +317,7 @@ function Result({
           ),
         )}
       </ul>
-      <Show when={result?.mediaFailed} as="p" className="text-warning">
+      <Show when={result?.mediaFailed} as="p" className="text-danger">
         {(failed) => i18n.t('send.mediaFailed', failed)}
       </Show>
       <Button variant="secondary" onPress={onDone}>
@@ -350,7 +350,7 @@ function Unconfirmed({
   return (
     <li className="flex flex-col gap-1">
       <span className="truncate">{label}</span>
-      <span className="text-warning">{i18n.t('send.unconfirmed')}</span>
+      <span className="text-muted">{i18n.t('send.unconfirmed')}</span>
       <span className="text-muted">
         {state === 'unclear'
           ? i18n.t('send.stillUnclear')

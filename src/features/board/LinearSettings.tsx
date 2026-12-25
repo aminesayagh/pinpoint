@@ -335,7 +335,7 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
             <p id="import-title" className="font-semibold">
               {i18n.t('settings.replaceTitle')}
             </p>
-            <Show when={incoming.rejected.length > 0} as="p" className="text-warning">
+            <Show when={incoming.rejected.length > 0} as="p" className="text-muted">
               {i18n.t('settings.leftOut', [incoming.rejected.join(', ')])}
             </Show>
             <div className="flex gap-2">
