@@ -39,9 +39,6 @@
     --accent: var(--pp-color-action);
     --accent-foreground: var(--pp-color-action-on);
 
-    --success: var(--pp-x-color-success);
-    --success-foreground: var(--pp-x-color-on-status);
-
     /* no border by default on form fields */
     --field-border: transparent;
 
@@ -69,7 +66,6 @@
     --field-foreground: var(--pp-color-text);
     --field-placeholder: var(--muted);
     --warning: var(--pp-color-warning);
-    --warning-foreground: var(--pp-x-color-on-status);
     --danger: var(--pp-color-danger);
     --danger-foreground: var(--pp-color-action-on);
     --danger-hover: var(--pp-color-danger-hover);
@@ -131,9 +127,6 @@
     --background-tertiary: color-mix(in oklab, var(--background) 92%, var(--foreground) 8%);
     --background-inverse: var(--foreground);
 
-    --success-hover: color-mix(in oklab, var(--success) 90%, var(--success-foreground) 10%);
-    --warning-hover: color-mix(in oklab, var(--warning) 90%, var(--warning-foreground) 10%);
-
     --field-hover: color-mix(
       in oklab,
       var(--field-background, var(--default)) 90%,
@@ -165,10 +158,6 @@
     --warning-soft: color-mix(in oklab, var(--warning) 15%, transparent);
     --warning-soft-foreground: color-mix(in oklab, var(--warning) 80%, var(--foreground) 70%);
     --warning-soft-hover: color-mix(in oklab, var(--warning) 20%, transparent);
-
-    --success-soft: color-mix(in oklab, var(--success) 15%, transparent);
-    --success-soft-foreground: color-mix(in oklab, var(--success) 80%, var(--foreground) 60%);
-    --success-soft-hover: color-mix(in oklab, var(--success) 20%, transparent);
 
     --separator-secondary: color-mix(in oklab, var(--surface) 85%, var(--surface-foreground) 15%);
     --separator-tertiary: color-mix(in oklab, var(--surface) 81%, var(--surface-foreground) 19%);
@@ -234,9 +223,6 @@
     --background-tertiary: color-mix(in oklab, var(--background) 92%, var(--foreground) 8%);
     --background-inverse: var(--foreground);
 
-    --success-hover: color-mix(in oklab, var(--success) 90%, var(--success-foreground) 10%);
-    --warning-hover: color-mix(in oklab, var(--warning) 90%, var(--warning-foreground) 10%);
-
     --field-hover: color-mix(
       in oklab,
       var(--field-background, var(--default)) 90%,
@@ -269,10 +255,6 @@
     --warning-soft-foreground: color-mix(in oklab, var(--warning) 80%, var(--foreground) 30%);
     --warning-soft-hover: color-mix(in oklab, var(--warning) 16%, transparent);
 
-    --success-soft: color-mix(in oklab, var(--success) 12%, transparent);
-    --success-soft-foreground: color-mix(in oklab, var(--success) 80%, var(--foreground) 30%);
-    --success-soft-hover: color-mix(in oklab, var(--success) 16%, transparent);
-
     --separator-secondary: color-mix(in oklab, var(--surface) 85%, var(--surface-foreground) 15%);
     --separator-tertiary: color-mix(in oklab, var(--surface) 81%, var(--surface-foreground) 19%);
 
@@ -284,13 +266,11 @@
   [data-vibrant-palette='true']:not(.dark):not([data-theme='dark']) {
     --danger-soft-foreground: color-mix(in oklab, var(--danger) 92%, var(--foreground) 8%);
     --warning-soft-foreground: color-mix(in oklab, var(--warning) 92%, var(--foreground) 8%);
-    --success-soft-foreground: color-mix(in oklab, var(--success) 92%, var(--foreground) 8%);
   }
 
   [data-vibrant-palette='true'].dark,
   [data-vibrant-palette='true'][data-theme='dark'] {
     --danger-soft-foreground: color-mix(in oklab, var(--danger) 92%, var(--foreground) 8%);
     --warning-soft-foreground: color-mix(in oklab, var(--warning) 92%, var(--foreground) 8%);
-    --success-soft-foreground: color-mix(in oklab, var(--success) 92%, var(--foreground) 8%);
   }
 }

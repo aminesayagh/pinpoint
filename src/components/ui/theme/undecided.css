@@ -3,23 +3,6 @@
    tokens.css, or gives way to one of its variables. Not forced to the nearest design value. */
 :root,
 :host {
-  /* Success, and the text on success and warning fills. */
-  --pp-x-color-success: oklch(0.7329 0.1935 150.81);
-  --pp-x-color-on-status: oklch(0.2103 0.0059 285.89);
-
-  /* The hint at the bottom of the page while a part of it is chosen. */
-  --pp-x-color-hint: oklch(0.2795 0.0368 260.03);
-  --pp-x-color-hint-text: oklch(1 0 0);
-
-  /* A video's square in a comment: its fill, and the round play mark over the picture. */
-  --pp-x-color-video: oklch(0 0 0);
-  --pp-x-color-video-mark: oklch(0 0 0 / 0.6);
-  --pp-x-color-video-mark-icon: oklch(1 0 0);
-
-  /* Pinpoint's badge on the browser's toolbar: Chrome takes a plain color (badge.ts reads it). */
-  --pp-x-color-badge: oklch(0.4276 0.0147 248.17);
-  --pp-x-color-badge-text: oklch(1 0 0);
-
   /* The comment card's sizes, measured on its design (not variables there): a person's
      picture, a header row, an image or a video, the one-line reply field. */
   --pp-x-size-picture: 1.75rem;

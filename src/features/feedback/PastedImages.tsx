@@ -216,7 +216,7 @@ export function PastedImages({
                   <button
                     type="button"
                     aria-label={i18n.t('field.playFull')}
-                    className={`${square} bg-(--pp-x-color-video)`}
+                    className={`${square} bg-default`}
                     onClick={(e) => void show(images.length, e.currentTarget)}
                   >
                     {videoUrls?.poster && (
@@ -226,7 +226,7 @@ export function PastedImages({
                         className="absolute inset-0 size-full object-cover"
                       />
                     )}
-                    <span className="relative grid size-6 place-items-center rounded-full bg-(--pp-x-color-video-mark) text-(--pp-x-color-video-mark-icon)">
+                    <span className="relative grid size-6 place-items-center rounded-full bg-foreground text-surface">
                       <Play size={12} fill="currentColor" />
                     </span>
                   </button>

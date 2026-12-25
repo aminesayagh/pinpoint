@@ -65,8 +65,8 @@ export function createPicker(send: (m: FromPage) => void) {
         .area { position: fixed; display: none; border: 1px dashed var(--pp-color-action); box-sizing: border-box;
                 pointer-events: none; }
         .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-                font: var(--pp-text-small)/1.4 var(--pp-x-font-page); color: var(--pp-x-color-hint-text);
-                background: var(--pp-x-color-hint); padding: 6px 10px; border-radius: var(--pp-radius-field); white-space: nowrap; pointer-events: none; }
+                font: var(--pp-text-small)/1.4 var(--pp-x-font-page); color: var(--pp-color-surface);
+                background: var(--pp-color-text); padding: 6px 10px; border-radius: var(--pp-radius-field); white-space: nowrap; pointer-events: none; }
       </style>
       <div class="drag"></div>
       <div class="area"></div>
