@@ -75,7 +75,8 @@ const meta = {
   component: Tab,
   args: { ended: false },
   parameters: { seed: {} },
-  decorators: [(Story) => <div className="w-[360px]">{Story()}</div>],
+  // As wide as the side panel, with its margin (<main> in App.tsx).
+  decorators: [(Story) => <div className="w-[360px] p-1">{Story()}</div>],
   beforeEach: ({ parameters }) => seed(parameters.seed as Parameters<typeof seed>[0]),
 } satisfies Meta<typeof Tab>;
 export default meta;
