@@ -1,4 +1,4 @@
-import { locale } from './chrome'; // first: see the file
+import { LOADED_LOCALE, locale } from './chrome'; // first: see the file
 import type { Preview } from '@storybook/react-vite';
 import { sb } from 'storybook/test';
 import { MotionConfig } from 'motion/react';
@@ -38,6 +38,11 @@ const preview: Preview = {
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.body.classList.add('bg-background', 'text-foreground');
       locale.current = globals.locale;
+      // Another language than the one the modules loaded with: loaded again in it (dates).
+      if (globals.locale !== LOADED_LOCALE) {
+        sessionStorage.setItem('pp-locale', globals.locale);
+        location.reload();
+      }
       // Redrawn when the language changes, so every text is asked again.
       return (
         // As each extension page: less motion when the system asks for it.
