@@ -47,14 +47,6 @@
   --pp-x-size-media: 3rem;
   --pp-x-size-field: 2.5rem;
 
-  /* Radii */
-  --pp-x-radius-comment-field: 18px; /* the comment field */
-  --pp-x-radius-toolkit: 12px; /* the toolkit's frame */
-  --pp-x-radius-mark: 5px; /* a captured part's outline on the page */
-  --pp-x-radius-hint: 4px; /* the hint; the recording's ring */
-  --pp-x-radius-handle: 3px; /* a resize handle */
-  --pp-x-radius-drag: 2px; /* the rectangle being dragged */
-
   /* The font on the visited page: Inter isn't loaded there (see the theme's notes). */
   --pp-x-font-page: system-ui, sans-serif;
 }

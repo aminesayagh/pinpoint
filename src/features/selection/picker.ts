@@ -60,13 +60,13 @@ export function createPicker(send: (m: FromPage) => void) {
         :host { background: var(--pp-x-veil-page) !important; }
         :host(.dragging) { background: transparent !important; }
         .drag { position: fixed; display: none; border: 2px solid var(--pp-color-action);
-                border-radius: var(--pp-x-radius-drag); box-sizing: border-box; pointer-events: none;
+                border-radius: var(--pp-radius-mark); box-sizing: border-box; pointer-events: none;
                 box-shadow: 0 0 0 100vmax var(--pp-x-veil-page); }
         .area { position: fixed; display: none; border: 1px dashed var(--pp-color-action); box-sizing: border-box;
                 pointer-events: none; }
         .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
                 font: var(--pp-text-small)/1.4 var(--pp-x-font-page); color: var(--pp-x-color-hint-text);
-                background: var(--pp-x-color-hint); padding: 6px 10px; border-radius: var(--pp-x-radius-hint); white-space: nowrap; pointer-events: none; }
+                background: var(--pp-x-color-hint); padding: 6px 10px; border-radius: var(--pp-radius-field); white-space: nowrap; pointer-events: none; }
       </style>
       <div class="drag"></div>
       <div class="area"></div>

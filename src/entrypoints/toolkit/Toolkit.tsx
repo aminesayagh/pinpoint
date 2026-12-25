@@ -622,7 +622,7 @@ export function Toolkit() {
           // What leaves is clipped by the shrinking bar, not left floating past it.
           className="overflow-hidden border border-default bg-surface"
           style={{
-            borderRadius: cssVar('--pp-x-radius-toolkit'),
+            borderRadius: cssVar('--pp-radius-field'),
             boxShadow: cssVar('--pp-x-shadow-toolkit'),
           }}
         >

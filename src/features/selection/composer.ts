@@ -64,7 +64,7 @@ export function createComposer(onClose: () => void = () => {}) {
         /* Focus while writing: everything outside the captured part stays dim. The page still
            takes clicks: the dimming is only drawn. */
         .outline { position: fixed; border: 2px solid color-mix(in srgb, var(--pp-color-action) 60%, transparent);
-                   border-radius: var(--pp-x-radius-mark); box-sizing: border-box; pointer-events: none;
+                   border-radius: var(--pp-radius-mark); box-sizing: border-box; pointer-events: none;
                    box-shadow: 0 0 0 100vmax var(--pp-x-veil-page); }
         ${handleCss('.outline')}
         .outline.fixed i { display: none; } /* a recorded box keeps its size */

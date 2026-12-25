@@ -38,6 +38,7 @@
   --pp-space-large: 1rem;
 
   /* Radii */
+  --pp-radius-mark: 4px; /* a frame or a handle drawn on the visited page */
   --pp-radius-small: 8px;
   --pp-radius-field: 12px;
   --pp-radius-card: 16px; /* a comment card: in the lists, and on the page */
