@@ -19,6 +19,7 @@ import { useHold } from '@/lib/panelHold';
 export function Editor({
   value,
   commentId,
+  screenshot,
   onSave,
   onCancel,
   onViewer,
@@ -26,6 +27,8 @@ export function Editor({
 }: {
   value: string;
   commentId: string;
+  /** A comment, not an answer: its screenshot and video stay in the strip, with no ×. */
+  screenshot?: boolean;
   members?: Member[];
   onViewer?: (open: boolean) => void;
   /** `images` unset: they couldn't be read, leave the stored ones as they are. */
@@ -42,15 +45,31 @@ export function Editor({
   // Saving waits for them: saved before, the comment would lose them all. Unreadable: the text
   // saves alone, the stored images untouched.
   const [loaded, setLoaded] = useState<'no' | 'yes' | 'failed'>('no');
+  // Its screenshot and video, shown as when read and never saved again: only the images are
+  // given to onSave. Read with them, so the strip shows at once as it was.
+  const [kept, setKept] = useState<{ shot?: Blob; video?: Blob }>({});
   useEffect(() => {
     let live = true;
-    void listCommentImages(commentId).then(
-      (m) => live && (reset(m.map((x) => x.file)), setLoaded('yes')),
+    const one = (type: (typeof MEDIA_TYPE)[keyof typeof MEDIA_TYPE]) =>
+      screenshot ? getMedia(commentId, type).then((m) => m?.file) : undefined;
+    void Promise.all([
+      listCommentImages(commentId),
+      one(MEDIA_TYPE.element_screenshot),
+      one(MEDIA_TYPE.video),
+    ]).then(
+      ([m, shot, video]) => {
+        if (!live) return;
+        reset(m.map((x) => x.file));
+        setKept({ shot, video });
+        setLoaded('yes');
+      },
       () => live && setLoaded('failed'),
     );
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when editing starts
   }, [commentId]);
+  // The screenshot is the first image, unless a recording stands for it (as SavedImages).
+  const shots = useMemo(() => (kept.video || !kept.shot ? [] : [kept.shot]), [kept]);
   const save = () => {
     if (!text.trim() || saving || loaded === 'no') return; // once: a second Enter saves nothing twice
     setSaving(true);
@@ -63,6 +82,8 @@ export function Editor({
       variant="edit"
       inCard
       images={imgs}
+      kept={shots}
+      after={kept.video && <VideoThumb video={kept.video} poster={kept.shot} onViewer={onViewer} />}
       onViewer={onViewer}
       text={text}
       setText={setText}

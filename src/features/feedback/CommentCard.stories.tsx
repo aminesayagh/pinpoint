@@ -20,6 +20,9 @@ import {
   createSession,
   db,
   getComment,
+  getMedia,
+  listCommentImages,
+  MEDIA_TYPE,
   saveUser,
   setAiAnswer,
   validateComment,
@@ -49,6 +52,8 @@ type Spec = {
   status?: 'unconfirmed' | 'sent';
   /** Two images and a video; or this many images. */
   media?: true | number;
+  /** With a number of images: the automatic screenshot too, first. */
+  shot?: boolean;
   answers?: (keyof typeof ANSWERS | 'me+images')[];
   open?: boolean;
   /** Edited from the start: the comment, or its first answer. */
@@ -213,8 +218,10 @@ async function seed(all: Spec[]) {
     screen: SCREEN.laptop,
   });
   const answer = await addAiAnswer({ chat_message_id: m.id, agent: AGENT.prices });
-  // Six pictures, drawn once: a comment's own are each a different one.
-  const pictures = await Promise.all(Array.from({ length: 6 }, () => picture('#d4d4d8', 96, 96)));
+  // Six pictures, drawn once: a comment's own are each a different one, by a shade no one sees.
+  const pictures = await Promise.all(
+    Array.from({ length: 6 }, (_, i) => picture(`#d4d4d${i}`, 96, 96)),
+  );
   const gray = (i: number) => pictures[i]!;
   const d = await db();
   const age = async (id: string, minutes: number) => {
@@ -225,7 +232,10 @@ async function seed(all: Spec[]) {
     const media =
       s.media === true
         ? { shot: gray(0), images: [gray(1), gray(2)], video: new Blob(['x']) }
-        : { images: Array.from({ length: s.media ?? 0 }, (_, i) => gray(i)) };
+        : {
+            shot: s.shot ? gray(0) : undefined,
+            images: Array.from({ length: s.media ?? 0 }, (_, i) => gray(i + (s.shot ? 1 : 0))),
+          };
     const c = await addComment(
       {
         ...page,
@@ -233,7 +243,7 @@ async function seed(all: Spec[]) {
         ai_answer_id: s.ai ? answer.id : undefined,
         content: s.ai ? { text: FEE, why_it_matters: WHY } : { text: ME },
       },
-      'shot' in media ? media.shot : undefined,
+      media.shot,
       undefined,
       media.images,
       'video' in media ? media.video : undefined,
@@ -490,5 +500,70 @@ export const C67To73Time: Story = {
   play: async () => {
     for (const [code, , at, text] of times)
       await card(code).findByText(text || shortDate(new Date(at), new Date(NOW)));
+  },
+};
+
+/** Editing a comment: its screenshot and video stay in the strip, with no × (only added images). */
+const edited = (spec: Omit<Spec, 'edit' | 'open'>): Section[] => [
+  { title: 'Edited', rows: [[{ ...spec, edit: 'comment', open: true }]] },
+];
+const squares = (code: string) => document.querySelectorAll(`[data-testid="${code}"] li`).length;
+// Hidden until hover or focus: found by their label, not by their role.
+const removers = (code: string) =>
+  [
+    ...document.querySelectorAll<HTMLElement>(`[data-testid="${code}"] li button[aria-label]`),
+  ].filter((b) => b.getAttribute('aria-label')!.startsWith(i18n.t('images.remove')));
+
+/** A screenshot and two images: three squares, × on the two images. Removing one keeps the rest. */
+export const EditScreenshot: Story = {
+  args: {
+    sections: edited({ code: 'E1', label: 'a screenshot and two images', shot: true, media: 2 }),
+  },
+  play: async () => {
+    await waitFor(() => expect(removers('E1')).toHaveLength(2));
+    await expect(squares('E1')).toBe(3);
+    const xs = removers('E1');
+    await expect(xs.map((b) => b.getAttribute('aria-label'))).toEqual([
+      i18n.t('images.removeN', ['2']),
+      i18n.t('images.removeN', ['3']),
+    ]);
+    const { id } = made.E1!;
+    const shot = await getMedia(id, MEDIA_TYPE.element_screenshot);
+    const second = (await listCommentImages(id))[1]!.file;
+    await userEvent.hover(document.querySelectorAll('[data-testid="E1"] li')[1]!);
+    await userEvent.click(xs[0]!);
+    await waitFor(() => expect(squares('E1')).toBe(2));
+    await userEvent.click(card('E1').getByRole('button', { name: i18n.t('common.save') }));
+    await waitFor(async () => expect(await listCommentImages(id)).toHaveLength(1));
+    const [left] = await listCommentImages(id);
+    const bytes = async (b: Blob) => [...new Uint8Array(await b.arrayBuffer())].join();
+    // The second image is the one left; the screenshot is untouched, and not saved as an image.
+    await expect(await bytes(left!.file)).toBe(await bytes(second));
+    await expect(await getMedia(id, MEDIA_TYPE.element_screenshot)).toEqual(shot);
+  },
+};
+
+/** A recorded comment: its two images, then its video (the screenshot is its picture), no × on it. */
+export const EditVideo: Story = {
+  args: { sections: edited({ code: 'E2', label: 'two images and a video', media: true }) },
+  play: async () => {
+    await waitFor(() => expect(removers('E2')).toHaveLength(2));
+    await expect(squares('E2')).toBe(3);
+    await expect(
+      card('E2').getByRole('button', { name: i18n.t('field.playFull') }),
+    ).toBeInTheDocument();
+  },
+};
+
+/** Five squares: the arrows count the screenshot too, as when the comment is read. */
+export const EditFiveSquares: Story = {
+  args: {
+    sections: edited({ code: 'E3', label: 'a screenshot and four images', shot: true, media: 4 }),
+  },
+  play: async () => {
+    // The first four, the right arrow: the screenshot and three of the four images.
+    await waitFor(() => expect(removers('E3')).toHaveLength(3));
+    await expect(squares('E3')).toBe(4);
+    await expect(card('E3').getByRole('button', { name: i18n.t('images.next') })).toBeVisible();
   },
 };

@@ -92,22 +92,27 @@ const keyOf = (b: Blob) => keys.get(b) ?? (keys.set(b, ++nextKey), nextKey);
 
 /** Up to four fit with no arrow; past four, three show between the arrows (C62, C64, C65). */
 const FIT = 4;
+const NONE: Blob[] = [];
 const BETWEEN = 3;
 
 export function PastedImages({
-  images,
+  images: added,
+  kept = NONE,
   after,
   onRemove,
   onViewer,
 }: {
   images: Blob[];
+  /** Shown before the images, with no ×: a comment's screenshot while it is edited. */
+  kept?: Blob[];
   /** Shown after the images, counted as one of the strip's squares (a comment's video). */
   after?: ReactNode;
-  /** Unset: the images are only shown (a saved comment), with no ×. */
+  /** Unset: the images are only shown (a saved comment), with no ×. Its index is in `images`. */
   onRemove?: (i: number) => void;
   /** The viewer opened or closed: a small frame needs the whole window while it shows. */
   onViewer?: (open: boolean) => void;
 }) {
+  const images = useMemo(() => [...kept, ...added], [kept, added]);
   // Keyed by the image itself: its URL is made again whenever the list changes.
   const urls = useMemo(() => images.map((i) => URL.createObjectURL(i)), [images]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
@@ -166,13 +171,13 @@ export function PastedImages({
                 >
                   <img src={url} alt="" className="size-full object-cover" />
                 </button>
-                {onRemove && (
+                {onRemove && i >= kept.length && (
                   <Hint plain label={i18n.t('images.remove')}>
                     <button
                       type="button"
                       aria-label={i18n.t('images.removeN', [i + 1])}
                       className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-foreground text-background shadow group-focus-within:grid group-hover:grid"
-                      onClick={() => onRemove(i)}
+                      onClick={() => onRemove(i - kept.length)}
                     >
                       <X size={12} />
                     </button>

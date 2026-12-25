@@ -121,6 +121,8 @@ export function CommentField({
   onCancel,
   onViewer,
   members = [],
+  kept,
+  after,
 }: {
   text: string;
   setText: (t: string) => void;
@@ -130,6 +132,9 @@ export function CommentField({
   variant: 'new' | 'edit';
   /** Pasted, dropped and picked images (new comments and replies). */
   images?: ReturnType<typeof useImageInput>;
+  /** A comment being edited: its screenshot first and its video last, kept, with no ×. */
+  kept?: Blob[];
+  after?: ReactNode;
   /** Inside the comment card: flat, no shadow of its own. */
   inCard?: boolean;
   placeholder?: string;
@@ -145,7 +150,8 @@ export function CommentField({
   const backdrop = useRef<HTMLDivElement>(null);
   const mentions = useMentions(members, text, setText, box);
   // Open while an image is dragged over it too: the drop area shows inside, on the bar.
-  const open = variant === 'edit' || !!text || !!images?.images.length || !!images?.dragging;
+  const media = !!(images?.images.length || kept?.length || after);
+  const open = variant === 'edit' || !!text || media || !!images?.dragging;
   // One floating list at a time: the mention list coming closes the emoji picker, and while the
   // emoji picker is open the mention list waits (its keys too).
   const mentioning = !!mentions.list;
@@ -260,13 +266,17 @@ export function CommentField({
       <div className={fieldClass({ open, inCard })}>
         {open ? (
           <>
-            <div className={textRowClass({ media: !!(images?.images.length || images?.dragging) })}>
-              {textarea}
-            </div>
+            <div className={textRowClass({ media: media || !!images?.dragging })}>{textarea}</div>
             {/* Media after the text (MAS-240), at the bottom of the field, right on its bar. */}
-            <Show when={!!images?.images.length} className="px-medium pt-small pb-medium">
+            <Show when={media} className="px-medium pt-small pb-medium">
               {images && (
-                <PastedImages images={images.images} onRemove={images.remove} onViewer={onViewer} />
+                <PastedImages
+                  images={images.images}
+                  kept={kept}
+                  after={after}
+                  onRemove={images.remove}
+                  onViewer={onViewer}
+                />
               )}
             </Show>
             <Show when={images?.dragging} className="px-medium pt-small pb-medium">

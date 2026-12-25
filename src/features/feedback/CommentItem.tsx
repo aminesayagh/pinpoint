@@ -279,6 +279,7 @@ export function CommentItem({
     <Editor
       value={x.content.text}
       commentId={x.id}
+      screenshot={!x.parent_comment_id}
       members={members}
       onViewer={onViewer}
       onSave={(text, images) => run(() => editComment(x.id, text, images))}
