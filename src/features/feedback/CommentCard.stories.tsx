@@ -587,5 +587,9 @@ export const VideoInSeries: Story = {
     const page = within(document.documentElement);
     await page.findByText(`3 ${i18n.t('media.of')} 3`, undefined, { timeout: 5000 });
     await expect(page.queryByRole('button', { name: i18n.t('media.next') })).toBeNull();
+    // Once it has faded in: the previous arrow, back to the images.
+    await waitFor(() =>
+      expect(page.getByRole('button', { name: i18n.t('media.previous') })).toBeVisible(),
+    );
   },
 };
