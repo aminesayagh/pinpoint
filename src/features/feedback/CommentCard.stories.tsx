@@ -345,11 +345,13 @@ export const AllVariations: Story = {
     await press('C64', i18n.t('images.next'));
     await press('C65', i18n.t('images.next'));
     await press('C65', i18n.t('images.next'));
-    for (const code of ['C40', 'C41'])
-      await userEvent.type(
+    // Pasted in one step: typed letter by letter, the cards were unfinished for seconds.
+    for (const code of ['C40', 'C41']) {
+      await userEvent.click(
         await card(code).findByRole('combobox', { name: i18n.t('field.reply') }),
-        ANSWERS.me,
       );
+      await userEvent.paste(ANSWERS.me);
+    }
     const files = await Promise.all(
       [0, 1].map(
         async (i) =>
@@ -440,6 +442,9 @@ export const C66IssueTooltip: Story = {
     }),
   },
   play: async () => {
+    // React Aria shows a tooltip on hover once it has seen the mouse pressed: a fresh page has
+    // not yet. A click on the caption, which does nothing, tells it.
+    await userEvent.click(card('C66').getByText('C66'));
     await userEvent.hover(
       await card('C66').findByRole('button', { name: i18n.t('comment.openIssue') }),
     );

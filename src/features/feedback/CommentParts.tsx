@@ -262,7 +262,7 @@ export function Sending() {
       <span
         role="img"
         aria-label={i18n.t('field.sending')}
-        className="grid size-8 flex-none place-items-center text-muted opacity-50"
+        className="grid size-8 flex-none place-items-center text-muted"
       >
         <Ellipsis size={16} />
       </span>

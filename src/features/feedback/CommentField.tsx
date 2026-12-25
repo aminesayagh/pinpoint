@@ -20,7 +20,8 @@ const fieldClass = tv({
     // One line: 40 high, the send button 4 from the edges, the text 12 from the left.
     open: {
       true: 'relative flex-col',
-      false: 'items-center gap-small py-tiny pr-tiny pl-medium',
+      // 40 high with or without its send button (the empty reply has none).
+      false: 'min-h-(--pp-x-size-field) items-center gap-small py-tiny pr-tiny pl-medium',
     },
     inCard: { true: 'bg-default', false: 'border-[1.5px] border-accent bg-surface shadow-lg' },
   },
@@ -35,7 +36,7 @@ const sendClass =
   'grid size-8 flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-default disabled:bg-default-hover disabled:text-muted';
 /** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
 const toolClass = tv({
-  base: 'grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-default-hover',
+  base: 'grid size-8 place-items-center rounded-full text-foreground transition-colors hover:bg-default-hover',
   variants: { active: { true: 'bg-default-hover', false: '' } },
 });
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -236,20 +237,23 @@ export function CommentField({
       />
     </div>
   );
-  const sendButton = (
-    // Left of the button: the one-line box's frame has no room above or below it.
-    <Hint plain label={i18n.t('field.saveComment')} placement="left">
-      <button
-        type="button"
-        aria-label={i18n.t('field.saveComment')}
-        disabled={!text.trim()}
-        onClick={onSubmit}
-        className={sendClass}
-      >
-        <ArrowUp size={16} />
-      </button>
-    </Hint>
-  );
+  // In the card (the reply), only once there is something to send: it comes with the first
+  // letter. Elsewhere (the comment box on the page), grey until then.
+  const sendButton =
+    inCard && !text.trim() ? null : (
+      // Left of the button: the one-line box's frame has no room above or below it.
+      <Hint plain label={i18n.t('field.saveComment')} placement="left">
+        <button
+          type="button"
+          aria-label={i18n.t('field.saveComment')}
+          disabled={!text.trim()}
+          onClick={onSubmit}
+          className={sendClass}
+        >
+          <ArrowUp size={16} />
+        </button>
+      </Hint>
+    );
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm" {...images?.drop}>
@@ -262,7 +266,7 @@ export function CommentField({
               {textarea}
             </div>
             {/* Media after the text (MAS-240), at the bottom of the field, right on its bar. */}
-            <Show when={!!images?.images.length} className="px-medium pt-tiny pb-medium">
+            <Show when={!!images?.images.length} className="px-medium pt-small pb-medium">
               {images && (
                 <PastedImages images={images.images} onRemove={images.remove} onViewer={onViewer} />
               )}
@@ -310,7 +314,7 @@ export function CommentField({
                   </Hint>
                 </span>
               ) : (
-                <span className="ml-auto">{sendButton}</span>
+                <span className="ml-auto flex h-8">{sendButton}</span>
               )}
             </div>
             <Show

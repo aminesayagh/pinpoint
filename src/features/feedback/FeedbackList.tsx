@@ -444,8 +444,8 @@ function RowCheck({
         className="[--accent-foreground:var(--background)] [--accent:var(--foreground)]"
       >
         <Checkbox.Content>
-          {/* Unchecked, outlined in muted (the theme's field border is transparent). */}
-          <Checkbox.Control className="border-muted">
+          {/* Unchecked, a 1 px outline in muted (the theme's field border is 0 px and transparent). */}
+          <Checkbox.Control className="border-muted [border-width:1px]">
             <Checkbox.Indicator />
           </Checkbox.Control>
         </Checkbox.Content>

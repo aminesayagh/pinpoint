@@ -343,7 +343,8 @@ export function CommentItem({
           views={{
             edit: () => editor(c),
             read: () => (
-              <div className="flex flex-col">
+              // 2 px under the text, as between the header and the text (design: Words).
+              <div className="flex flex-col gap-0.5">
                 <p className="break-words whitespace-pre-wrap">{c.content.text}</p>
                 <Show
                   when={c.content.why_it_matters}
