@@ -126,7 +126,7 @@ export function Composer({ recorded }: { recorded: boolean }) {
         onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}
       >
         <p className="text-muted">
-          <strong id="discard-title" className="mb-1 block text-title text-foreground">
+          <strong id="discard-title" className="mb-1 block text-foreground">
             {i18n.t('composer.discardTitle')}
           </strong>
           {i18n.t('composer.discardHint')}

@@ -47,11 +47,6 @@
   --pp-x-size-media: 3rem;
   --pp-x-size-field: 2.5rem;
 
-  /* Text sizes */
-  --pp-x-text-initials: 0.6875rem; /* initials in a person's picture */
-  --pp-x-text-pill: 0.8125rem; /* the hover pill on the page */
-  --pp-x-text-title: 0.9375rem; /* a frame's title; a pin's number */
-
   /* Radii */
   --pp-x-radius-comment-field: 18px; /* the comment field */
   --pp-x-radius-toolkit: 12px; /* the toolkit's frame */

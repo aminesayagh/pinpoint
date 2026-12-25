@@ -84,7 +84,7 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
       style={{ marginBottom: menuOpen ? 96 : 0 }}
     >
       <Keep className="flex items-center justify-between">
-        <h1 className="text-title font-medium">{i18n.t('card.comment')}</h1>
+        <h1 className="font-medium">{i18n.t('card.comment')}</h1>
         <IconButton label={i18n.t('card.close')} onPress={() => toPage('close')}>
           <X size={16} />
         </IconButton>

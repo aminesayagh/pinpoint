@@ -25,7 +25,7 @@ export function Avatar({ name, url, size }: { name?: string; url?: string; size?
     <span
       aria-hidden
       style={style}
-      className="grid size-(--pp-x-size-picture) flex-none place-items-center rounded-full bg-default text-initials font-semibold text-default-foreground"
+      className="grid size-(--pp-x-size-picture) flex-none place-items-center rounded-full bg-default text-xs font-semibold text-default-foreground"
     >
       {initials || '?'}
     </span>

@@ -17,8 +17,6 @@
   --radius-panel: var(--pp-radius-panel);
 
   /* Outside the design, waiting for a decision (undecided.css). */
-  --text-initials: var(--pp-x-text-initials);
-  --text-title: var(--pp-x-text-title);
   --shadow-toolkit: var(--pp-x-shadow-toolkit);
 
   --color-background: var(--background);
