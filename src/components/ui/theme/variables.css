@@ -67,7 +67,7 @@
     --field-placeholder: var(--muted);
     --warning: var(--pp-color-warning);
     --danger: var(--pp-color-danger);
-    --danger-foreground: var(--pp-color-action-on);
+    --danger-foreground: var(--pp-color-danger-on);
     --danger-hover: var(--pp-color-danger-hover);
     --border: var(--pp-color-border);
     --separator: var(--pp-color-border);
