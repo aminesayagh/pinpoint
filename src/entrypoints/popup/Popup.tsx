@@ -82,10 +82,13 @@ export function Popup() {
     if (!tab?.id || !tab.url || busy) return;
     setError(undefined);
     setBusy(true);
-    // The background starts it once the site is allowed: Chrome's prompt may close the popup.
-    void pendingStart.setValue(stamped({ tabId: tab.id, url: tab.url }));
-    // Chrome's prompt, while the click still counts as the reviewer's action.
-    void requestSiteAccess(tab.url)
+    const { id: tabId, url } = tab;
+    // The background starts it once the site is allowed: Chrome's prompt closes the popup. Saved
+    // before asking: sent together, the closing popup lost it one time in four, and nothing started.
+    void pendingStart
+      .setValue(stamped({ tabId, url }))
+      // Chrome's prompt, while the click still counts as the reviewer's action (a few seconds).
+      .then(() => requestSiteAccess(url))
       .then(async (ok) => {
         if (ok) return toBackground('startPending');
         await pendingStart.removeValue();
