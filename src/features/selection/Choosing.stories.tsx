@@ -10,11 +10,14 @@ import { Composer } from '@/entrypoints/composer/Composer';
 import { useTeamMembers } from '@/features/board/useMentions';
 import { ToolkitBar, type Tool } from '@/features/toolkit/ToolkitBar';
 import { MSG } from '@/lib/messageNames';
-import { members } from '../../../.storybook/fakes';
+import { fakeBackground, members } from '../../../.storybook/fakes';
 import { placeBeside } from './float';
 import { createPicker } from './picker';
 import { createRecBox } from './recBox';
 import { addHandles, handleCss } from './resize';
+
+/** The box closes once saved or cancelled, as its frame does on a real page. */
+let closeBox = () => {};
 
 const SHOP = ['Boots', 'Coat', 'Bag', 'Scarf'];
 
@@ -101,6 +104,7 @@ function Page({ start }: { start?: Tool }) {
       over.showPopover();
     };
     script.current = { choose, save };
+    closeBox = () => setChosen(undefined);
     over.showPopover();
     if (start) choose(start);
     return () => (picker.stop(), recBox.hide());
@@ -134,21 +138,24 @@ function Page({ start }: { start?: Tool }) {
       >
         <UNSAFE_PortalProvider getContainer={() => over}>
           <div className="absolute bottom-6 left-1/2 -translate-x-1/2">
-            <ToolkitBar
-              counts={{ laptop: 2, tablet: 1, phone: 1 }}
-              size="laptop"
-              tool={tool}
-              video={recording && { seconds, paused: recording === 'paused' }}
-              onTool={(t) => script.current?.choose(t)}
-              onSize={fn()}
-              onChat={fn()}
-              onDone={fn()}
-              onVideo={(action) =>
-                action === 'save'
-                  ? script.current?.save()
-                  : setRecording(action === 'pause' ? 'paused' : 'on')
-              }
-            />
+            {/* Gone while she writes: it could cover the part she chose. */}
+            {!chosen && (
+              <ToolkitBar
+                counts={{ laptop: 2, tablet: 1, phone: 1 }}
+                size="laptop"
+                tool={tool}
+                video={recording && { seconds, paused: recording === 'paused' }}
+                onTool={(t) => script.current?.choose(t)}
+                onSize={fn()}
+                onChat={fn()}
+                onDone={fn()}
+                onVideo={(action) =>
+                  action === 'save'
+                    ? script.current?.save()
+                    : setRecording(action === 'pause' ? 'paused' : 'on')
+                }
+              />
+            )}
           </div>
         </UNSAFE_PortalProvider>
       </div>
@@ -162,6 +169,11 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
     mocked(useTeamMembers).mockReturnValue(members);
+    const closes = () => {
+      closeBox();
+      return true;
+    };
+    fakeBackground({ [MSG.composeSave]: closes, [MSG.composeCancel]: closes });
   },
 } satisfies Meta<typeof Page>;
 export default meta;
@@ -257,8 +269,9 @@ export const J06Drawn: Story = {
     const r = await draw(canvas, true);
     const box = (await canvas.findByTestId('chosen')).getBoundingClientRect();
     await expect(Math.round(box.width)).toBe(Math.round(r.right - r.x));
-    await expect(canvas.getByTestId('chosen').querySelectorAll('i')).toHaveLength(4);
+    await waitFor(() => expect(canvas.getByTestId('chosen').querySelectorAll('i')).toHaveLength(4));
     await canvas.findByRole('combobox');
+    await expect(canvas.queryByRole('button', { name: i18n.t('toolkit.doneLabel') })).toBeNull();
   },
 };
 
@@ -275,6 +288,17 @@ export const J08Recording: Story = {
     await draw(canvas, true);
     await waitFor(() => expect(document.querySelector('pinpoint-rec-box')).not.toBeNull());
     await expect(overlay()).toBeNull();
+  },
+};
+
+/** Saved: the box closes, and the toolkit is back. */
+export const Saved: Story = {
+  args: { start: 'area' },
+  play: async ({ canvas }) => {
+    await draw(canvas, true);
+    await userEvent.type(await canvas.findByRole('combobox'), 'Too small{Enter}');
+    await canvas.findByRole('button', { name: i18n.t('toolkit.doneLabel') });
+    await expect(canvas.queryByRole('combobox')).toBeNull();
   },
 };
 
