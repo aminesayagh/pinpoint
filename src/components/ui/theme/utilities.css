@@ -69,3 +69,44 @@
 @utility status-pending {
   @apply pointer-events-none;
 }
+
+/**
+ * Glass, for what floats on the visited page (design: Toolkit, glass): the page shows through,
+ * blurred. It sets the theme's colors for what is on it, so buttons and texts follow. Light by
+ * default; `glass-dark` over a dark page, whatever Pinpoint's own theme; `glass-thick` under words.
+ * Never inside an element that fades (opacity under 1): the blur would stop there.
+ */
+@utility glass {
+  --foreground: var(--glass-ink, oklch(0.23 0 0));
+  --default-foreground: var(--foreground);
+  --overlay-foreground: var(--foreground);
+  --muted: var(--glass-muted, oklch(0.23 0 0 / 0.68));
+  --danger: var(--glass-danger, oklch(0.5 0.2 27));
+  --default: var(--glass-hover, oklch(0 0 0 / 0.06));
+  --chosen: var(--glass-chosen, oklch(0 0 0 / 0.1));
+  --chosen-hover: var(--glass-chosen-hover, oklch(0 0 0 / 0.16));
+  --overlay: var(--glass-over, var(--glass-fill, oklch(1 0 0 / 0.6)));
+  color: var(--foreground);
+  background-color: var(--overlay);
+  border: 1px solid var(--glass-line, oklch(1 0 0 / 0.7));
+  backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow: 0 6px 28px oklch(0 0 0 / 0.14);
+  @media (prefers-reduced-transparency: reduce) {
+    --overlay: var(--glass-solid, oklch(1 0 0));
+  }
+}
+@utility glass-dark {
+  --glass-ink: oklch(1 0 0);
+  --glass-muted: oklch(1 0 0 / 0.72);
+  --glass-danger: oklch(0.8 0.12 22);
+  --glass-hover: oklch(1 0 0 / 0.12);
+  --glass-chosen: oklch(1 0 0 / 0.22);
+  --glass-chosen-hover: oklch(1 0 0 / 0.3);
+  --glass-fill: oklch(0.23 0 0 / 0.5);
+  --glass-words: oklch(0.23 0 0 / 0.72);
+  --glass-line: oklch(1 0 0 / 0.2);
+  --glass-solid: oklch(0.23 0 0);
+}
+@utility glass-thick {
+  --glass-over: var(--glass-words, oklch(1 0 0 / 0.82));
+}

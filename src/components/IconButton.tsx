@@ -14,6 +14,7 @@ export function Hint({
   placement,
   offset,
   shortcut,
+  className,
   children,
 }: {
   label: string;
@@ -23,6 +24,8 @@ export function Hint({
   placement?: Placement;
   /** Gap to the trigger, in px (3 by default). */
   offset?: number;
+  /** The tooltip's own look, for one that floats on the visited page. */
+  className?: string;
   children: ReactElement;
 }) {
   return (
@@ -32,7 +35,7 @@ export function Hint({
       ) : (
         children
       )}
-      <Tooltip.Content placement={placement} offset={offset}>
+      <Tooltip.Content placement={placement} offset={offset} className={className}>
         {label}
         {/* Lighter on an inner span: Show animates its own opacity. */}
         <Show when={shortcut} as="span">

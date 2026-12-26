@@ -9,16 +9,43 @@ import { ToolkitBar } from './ToolkitBar';
 
 type Props = ComponentProps<typeof ToolkitBar>;
 const told = { onTool: fn(), onSize: fn(), onChat: fn(), onDone: fn(), onVideo: fn() };
-const page = tv({
-  base: 'flex h-52 justify-center rounded-field bg-default py-6',
-  variants: { up: { true: 'items-end', false: 'items-start' } },
+const ground = tv({
+  base: 'relative isolate flex h-65 justify-center overflow-hidden rounded-field border border-border py-6',
+  variants: {
+    up: { true: 'items-end', false: 'items-start' },
+    page: { light: 'bg-white text-neutral-900', dark: 'bg-neutral-950 text-white' },
+  },
 });
-/** The bottom of the reviewed page, where the bar floats (its top, for a page taller than the window). */
-const Page = (props: Partial<Props>) => (
-  <div className={page({ up: props.up ?? true })}>
-    <ToolkitBar counts={{ laptop: 2, tablet: 1, phone: 1 }} size="laptop" {...told} {...props} />
-  </div>
-);
+/** An invented shop, so that the glass has something behind it: white, or dark. */
+function Page({ page = 'light', up = true, ...props }: Partial<Props>) {
+  return (
+    <div className={ground({ page, up })}>
+      <div aria-hidden className="absolute inset-0 -z-10 flex flex-col px-6 pt-5 text-sm">
+        <span className="text-3xl font-bold">Autumn collection</span>
+        <span className="mt-1">New arrivals, in stores and online from Monday.</span>
+        <div className="mt-4 grid grid-cols-4 gap-2 font-semibold">
+          {['Scarf', 'Coat', 'Bag', 'Boots'].map((name, n) => (
+            <span key={name} className="flex flex-col gap-2">
+              <span
+                className="h-28 rounded-lg"
+                style={{ background: `oklch(0.68 0.18 ${70 + n * 90})` }}
+              />
+              {name} · 45 €
+            </span>
+          ))}
+        </div>
+      </div>
+      <ToolkitBar
+        counts={{ laptop: 2, tablet: 1, phone: 1 }}
+        size="laptop"
+        {...told}
+        {...props}
+        up={up}
+        page={page}
+      />
+    </div>
+  );
+}
 const v = (code: string, label: string, props: Partial<Props> = {}) => ({
   code,
   label,
@@ -68,13 +95,27 @@ const sections: Section[] = [
       ],
     ],
   },
+  {
+    title: 'On a dark page',
+    rows: [
+      [
+        v('K01 dark', 'in progress', { page: 'dark' }),
+        v('K05 dark', 'a video is recording', {
+          page: 'dark',
+          video: { seconds: 12, paused: false },
+        }),
+        v('K10 dark', 'the sizes are open', { page: 'dark', narrow: true }),
+        v('K12 dark', 'something failed', { page: 'dark', error: i18n.t('toolkit.sizeFailed') }),
+      ],
+    ],
+  },
 ];
 
 const meta = {
   title: 'Page/Toolkit bar',
   component: Board,
   parameters: { layout: 'fullscreen' },
-  args: { width: 520 },
+  args: { width: 546 },
 } satisfies Meta<typeof Board>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -89,14 +130,12 @@ export const AllVariations: Story = {
       userEvent.click(inside(code).getByRole('button', { name }));
     const size = (code: string, key: 'laptopSize' | 'tabletSizeFull' | 'phoneSizeFull') =>
       inside(code).getByRole('radio', { name: (n) => n.startsWith(i18n.t(`toolkit.${key}`)) });
-    // The thin lines are in the middle of the bar.
-    const middle = (e: Element) => {
-      const r = e.getBoundingClientRect();
-      return r.top + r.height / 2;
-    };
-    const bar = inside('K01').getByRole('toolbar');
-    for (const line of within(bar).getAllByRole('separator'))
-      await expect(Math.abs(middle(line) - middle(bar))).toBeLessThan(1);
+    // The page is blurred behind each piece of glass: nothing around it fades (opacity under 1).
+    for (const piece of document.querySelectorAll('.glass')) {
+      await expect(getComputedStyle(piece).backdropFilter).toContain('blur');
+      for (let e = piece.parentElement; e; e = e.parentElement)
+        await expect(getComputedStyle(e).opacity).toBe('1');
+    }
     // The tools: chosen, then pressed again to give up.
     await press('K01', i18n.t('toolkit.drawArea'));
     await expect(told.onTool).toHaveBeenLastCalledWith('area');
@@ -125,6 +164,7 @@ export const AllVariations: Story = {
     await expect(told.onDone).toHaveBeenCalledOnce();
     await inside('K11').findByText(i18n.t('timer.finish'));
     // Left open, as drawn.
+    await press('K10 dark', i18n.t('toolkit.screenSize'));
     const more = inside('K10').getByRole('button', { name: i18n.t('toolkit.screenSize') });
     await expect(more).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(more);
@@ -177,7 +217,9 @@ export const Extremes: Story = {
 
 /** What the page and the extension do around the bar, faked. */
 function Live() {
-  const [s, set] = useState<Pick<Props, 'counts' | 'size' | 'tool' | 'video' | 'chat' | 'narrow'>>({
+  const [s, set] = useState<
+    Pick<Props, 'counts' | 'size' | 'tool' | 'video' | 'chat' | 'narrow' | 'page'>
+  >({
     counts: none,
     size: 'laptop',
   });
@@ -227,10 +269,17 @@ function Live() {
         <Button size="sm" variant="tertiary" onPress={() => change({ narrow: !s.narrow })}>
           Narrow or wide page
         </Button>
+        <Button
+          size="sm"
+          variant="tertiary"
+          onPress={() => change({ page: s.page === 'dark' ? 'light' : 'dark' })}
+        >
+          Light or dark page
+        </Button>
         <p className="text-muted">{say}</p>
       </div>
-      <div className="flex h-80 items-end justify-center rounded-field bg-default pb-6">
-        <ToolkitBar
+      <div className="w-130">
+        <Page
           {...s}
           writing={!!s.tool}
           onTool={(tool) => (setEnded(false), change({ tool }))}
