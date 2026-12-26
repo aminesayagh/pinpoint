@@ -30,7 +30,8 @@ const preview: Preview = {
   },
   initialGlobals: { theme: 'light', locale: 'en' },
   // Each story starts from an empty database and a fresh fake Chrome.
-  beforeEach: resetAll,
+  // `parameters.frame`: a frame inside a story, on that story's database.
+  beforeEach: ({ parameters }) => (parameters.frame ? undefined : resetAll()),
   // Two texts side by side sit on the same line, in every story.
   afterEach: async () => {
     await document.fonts.ready;

@@ -27,6 +27,32 @@ export function find(selector: string) {
   }
 }
 
+/** The AI's picture, as in the extension's pages (Lucide's sparkles). */
+const SPARKLES = [
+  'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z',
+  'M20 2v4M22 4h-4',
+  'M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+];
+function sparkles() {
+  const svg = (name: string, set: Record<string, string>) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [k, v] of Object.entries(set)) el.setAttribute(k, v);
+    return el;
+  };
+  const icon = svg('svg', {
+    viewBox: '0 0 24 24',
+    width: '14',
+    height: '14',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  });
+  icon.append(...SPARKLES.map((d) => svg('path', { d })));
+  return icon;
+}
+
 export function createPins() {
   let pins: { pin: Pin; el: Element; button: HTMLButtonElement; left: number; top: number }[] = [];
   let open:
@@ -64,10 +90,9 @@ export function createPins() {
                border-radius: 1px; background: currentColor;
                transform: translate(-50%, -50%) rotate(45deg); }
       button[aria-expanded='true']::after { transform: translate(-50%, -50%) rotate(-45deg); }
-      /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
-      .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
-              max-width: 340px; padding: 6px 17px 6px 6px; box-sizing: border-box;
-              border: 1px solid var(--pp-color-neutral);
+      /* The hover pill (design: Pins on the page): it opens over the pin, the picture in its place. */
+      .pill { position: fixed; display: flex; align-items: center; gap: 8px; width: max-content;
+              max-width: 340px; padding: 8px 16px 8px 8px; box-sizing: border-box;
               border-radius: 999px; background: var(--pp-color-surface); color: var(--pp-color-text);
               /* Light or dark, as the browser is set: the colors of the extension's cards. */
               color-scheme: light dark;
@@ -80,20 +105,21 @@ export function createPins() {
       /* No room on the right: the pill runs left, its picture last, so the picture still sits on
          the pin and the text never runs under it. */
       .pill.right { transform-origin: calc(100% - 22px) 50%; flex-direction: row-reverse;
-                    padding: 6px 6px 6px 17px; }
+                    padding: 8px 8px 8px 16px; }
       /* The text stays left-aligned and stretched, so a long line still ends with "…". */
       .pill.on { opacity: 1; visibility: visible; transform: none;
                  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
       @media (prefers-reduced-motion: reduce) { .pill, .pill.on { transition: none; } }
-      .face { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
+      .face { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover;
               display: grid; place-items: center; background: var(--pp-color-neutral);
-              color: var(--pp-color-text-muted); font: 600 var(--pp-text-small)/1 var(--pp-font-page); }
+              color: var(--pp-color-text); font: 600 var(--pp-text-small)/1 var(--pp-font-page); }
+      .face.ai { background: var(--pp-color-text); color: var(--pp-color-surface); }
       .lines { min-width: 0; display: flex; flex-direction: column;
                font: var(--pp-text-body)/calc(20 / 14) var(--pp-font-page); }
       /* A long name ends with "…"; the time always shows. */
-      .who { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+      .who { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-      .who span { flex: none; color: var(--pp-color-text-muted); }
+      .who span { flex: none; color: var(--pp-color-text-muted); font-size: var(--pp-text-small); }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* The open comment's rectangle; the rest of the page dims, as when writing. */
       .area { position: fixed; border: 2px solid var(--pp-color-action);
@@ -181,6 +207,11 @@ export function createPins() {
   function face(author?: Pin['author']) {
     const fallback = document.createElement('span');
     fallback.className = 'face';
+    if (author === 'ai') {
+      fallback.classList.add('ai');
+      fallback.append(sparkles());
+      return fallback;
+    }
     fallback.textContent = initials(author?.name ?? '?');
     if (!author?.avatar_url) return fallback;
     const img = document.createElement('img');
@@ -198,7 +229,12 @@ export function createPins() {
     const who = document.createElement('div');
     who.className = 'who';
     const name = document.createElement('b');
-    name.textContent = p.pin.author?.name ?? i18n.t('pins.comment', [p.pin.n]);
+    const { author } = p.pin;
+    // The first name only, as on the comment's card.
+    name.textContent =
+      author === 'ai'
+        ? i18n.t('chat.ai')
+        : (author?.name.trim().split(/\s+/)[0] ?? i18n.t('pins.comment', [p.pin.n]));
     const when = document.createElement('span');
     when.textContent = p.pin.created_at ? ago(p.pin.created_at) : '';
     who.append(name, when);
@@ -226,9 +262,9 @@ export function createPins() {
     const r = new DOMRect(p.left, p.top, SIZE, SIZE);
     const width = document.documentElement.clientWidth;
     const w = pill.offsetWidth;
-    const right = r.left - 7 + w > width; // no room on the right: the pill runs left
+    const right = r.left - 6 + w > width; // no room on the right: the pill runs left
     pill.classList.toggle('right', right);
-    const left = right ? Math.max(0, r.right + 7 - w) : r.left - 7;
+    const left = right ? Math.max(0, r.right + 6 - w) : r.left - 6;
     Object.assign(pill.style, {
       left: `${left}px`,
       top: `${r.top + r.height / 2 - pill.offsetHeight / 2}px`,
@@ -252,27 +288,29 @@ export function createPins() {
     // until the comments change.
     for (const p of pins) if (!p.el.isConnected) p.el = find(p.pin.selector) ?? p.el;
     const boxes = pins.map((p) => boxOf(p));
-    // Two comments on the same rectangle (an answer made its own issue) sit side by side.
+    // Comments on the same rectangle (an answer made its own issue) sit side by side, in order and
+    // centered together.
+    const keys = pins.map(({ pin }) => `${pin.selector}|${JSON.stringify(pin.area ?? null)}`);
+    const all = Map.groupBy(keys, (k) => k);
     const same = new Map<string, number>();
     frameEl.hidden = true;
     pins.forEach((p, i) => {
       const { pin, el, button } = p;
       const r = boxes[i]!;
-      const key = `${pin.selector}|${JSON.stringify(pin.area ?? null)}`;
+      const key = keys[i]!;
       const k = same.get(key) ?? 0;
       same.set(key, k + 1);
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
       button.hidden = hidden || off;
       // At the center of the rectangle; on its top-right corner once its card is open. Inside
       // the window, EDGE from its sides: its width without the scrollbar (innerWidth counts it).
-      // Side by side, leftward; rightward instead when the window's left edge is in the way.
       const isOpen = open?.id === pin.id && !button.hidden;
       // Open: just past the corner, so the corner's handle stays free to drag.
+      const step = isOpen ? 0 : k * (SIZE + 2);
+      const row = isOpen ? SIZE : all.get(key)!.length * (SIZE + 2) - 2;
       const x = isOpen ? r.right + SIZE / 2 + 8 : r.left + r.width / 2;
       const y = isOpen ? r.top - SIZE / 2 - 8 : r.top + r.height / 2;
-      const start = Math.max(EDGE, Math.min(x - SIZE / 2, width - SIZE - EDGE));
-      const step = k * (SIZE + 2);
-      p.left = start - step >= EDGE ? start - step : start + step;
+      p.left = Math.max(EDGE, Math.min(x - row / 2, width - row - EDGE)) + step;
       p.top = Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE));
       button.style.left = `${p.left}px`;
       button.style.top = `${p.top}px`;
@@ -294,7 +332,7 @@ export function createPins() {
       if (!p || p.button.hidden) close();
       else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
       else {
-        // Beside the rectangle and its pin (pins of one rectangle step leftward, into it). The
+        // Beside the rectangle and its pin. The
         // pin's place as just written: reading it back would lay the page out again.
         const box = boxes[i]!;
         const left = Math.min(p.left, box.left);

@@ -38,7 +38,7 @@ export function AgentIcon({ agent, size }: { agent?: Agent; size?: number }) {
   );
 }
 
-/** The picture of a comment's author. */
+/** The picture of a comment's author: the AI's own, whichever agent wrote it. */
 export function AuthorPicture({
   agent,
   user,
@@ -49,20 +49,18 @@ export function AuthorPicture({
   size?: number;
 }) {
   return agent ? (
-    <AgentIcon agent={agent} size={size} />
+    <AgentIcon size={size} />
   ) : (
     <Avatar name={user?.name} url={user?.avatar_url} size={size} />
   );
 }
 
 /**
- * The name of a comment's author: an agent's whole name; a person's first name only (their
- * picture's initials still come from the whole name).
+ * The name of a comment's author: "AI", whichever agent wrote it; a person's first name only
+ * (their picture's initials still come from the whole name).
  */
 export const authorName = (agent: Agent | undefined, user: Pick<User, 'name'> | undefined) =>
-  agent
-    ? (agentOf(agent)?.name() ?? i18n.t('chat.ai'))
-    : (user?.name?.trim().split(/\s+/)[0] ?? i18n.t('card.you'));
+  agent ? i18n.t('chat.ai') : (user?.name?.trim().split(/\s+/)[0] ?? i18n.t('card.you'));
 
 /** A comment as it is read: what is wrong, then why it matters when an agent wrote it. */
 export const readText = ({ content }: Pick<Comment, 'content'>) =>

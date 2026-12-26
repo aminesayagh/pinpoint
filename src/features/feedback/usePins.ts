@@ -75,7 +75,7 @@ export function usePins(items: CommentView[], tab: PageTab | undefined, draw: bo
       screen: screenOf(c.metadata),
       text: c.content.text.split('\n')[0],
       created_at: c.created_at,
-      author,
+      author: c.agent ? ('ai' as const) : author,
       recorded: recorded.has(c.id),
     }));
     const check = () =>

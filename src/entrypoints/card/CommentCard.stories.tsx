@@ -185,7 +185,7 @@ export const Sent: Story = {
   },
 };
 
-/** A comment Prices wrote, validated: the agent's icon and name, and no Edit in its menu. */
+/** A comment Prices wrote, validated: the AI's icon and name, and no Edit in its menu. */
 export const WrittenByAnAgent: Story = {
   beforeEach: async () => {
     await connect();
@@ -206,7 +206,7 @@ export const WrittenByAnAgent: Story = {
     id = (await validateComment(c.id)).id;
   },
   play: async ({ canvas }) => {
-    await canvas.findByText(i18n.t('agents.prices'));
+    await canvas.findByText(i18n.t('chat.ai'));
     await userEvent.click(await canvas.findByRole('button', { name: i18n.t('common.more') }));
     const body = within(document.body);
     await body.findByRole('menuitem', { name: i18n.t('common.delete') });

@@ -78,8 +78,8 @@ export interface Pin {
   /** MAS-239: a recorded box (the comment has a video): its rectangle can't be resized. */
   recorded?: boolean;
   created_at?: string;
-  /** The connected person (MAS-221), the comments' author. */
-  author?: { name: string; avatar_url?: string };
+  /** Who wrote it: the connected person (MAS-221), or the AI. */
+  author?: { name: string; avatar_url?: string } | 'ai';
 }
 
 /** Content script → extension. */

@@ -11,6 +11,7 @@ import { useTeamMembers } from '@/features/board/useMentions';
 import { ToolkitBar, type Tool } from '@/features/toolkit/ToolkitBar';
 import { MSG } from '@/lib/messageNames';
 import { fakeBackground, members } from '../../../.storybook/fakes';
+import { Shop } from '../../../.storybook/Shop';
 import { placeBeside } from './float';
 import { createPicker } from './picker';
 import { createRecBox } from './recBox';
@@ -18,8 +19,6 @@ import { addHandles, handleCss } from './resize';
 
 /** The box closes once saved or cancelled, as its frame does on a real page. */
 let closeBox = () => {};
-
-const SHOP = ['Boots', 'Coat', 'Bag', 'Scarf'];
 
 /** The part she chose, lit, its four corners to drag; its pin, and the comment box beside it. */
 function Chosen({ rect, onRect }: { rect: DOMRect; onRect: (r: DOMRect) => void }) {
@@ -116,20 +115,7 @@ function Page({ start }: { start?: Tool }) {
   }, [recording]);
 
   return (
-    <div className="-m-4 min-h-screen bg-white px-10 pt-8 text-sm text-neutral-900">
-      <h1 className="text-3xl font-bold">Autumn collection</h1>
-      <p className="mt-1">New arrivals, in stores and online from Monday.</p>
-      <div className="mt-6 flex w-fit gap-2 font-semibold" data-testid="products">
-        {SHOP.map((name, n) => (
-          <div key={name} data-testid={name} className="flex w-32 flex-col gap-2 p-2">
-            <span
-              className="pointer-events-none h-28 rounded-lg"
-              style={{ background: `oklch(0.7 0.17 ${70 + n * 90})` }}
-            />
-            <span className="pointer-events-none">{name} · 45 €</span>
-          </div>
-        ))}
-      </div>
+    <Shop>
       {chosen && <Chosen rect={chosen} onRect={setChosen} />}
       <div
         ref={setOver}
@@ -159,7 +145,7 @@ function Page({ start }: { start?: Tool }) {
           </div>
         </UNSAFE_PortalProvider>
       </div>
-    </div>
+    </Shop>
   );
 }
 

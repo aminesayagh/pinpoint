@@ -175,7 +175,7 @@ export const ValidateFromList: Story = {
 export const AgentComment: Story = {
   parameters: { seed: { mine: 1, drafts: 1, validated: 1 } },
   play: async ({ canvas }) => {
-    await canvas.findByText(i18n.t('agents.prices'));
+    await canvas.findByText(i18n.t('chat.ai'));
     await expect(canvas.queryByText(i18n.t('list.drafts'))).toBeNull();
     const menus = await canvas.findAllByRole('button', { name: i18n.t('common.more') });
     await userEvent.click(menus[1]!);
@@ -197,6 +197,6 @@ export const EndedOnlyDrafts: Story = {
     await expect(box).not.toBeChecked();
     await userEvent.click(box);
     await waitFor(() => expect(canvas.queryByText(i18n.t('list.drafts'))).toBeNull());
-    await canvas.findByText(i18n.t('agents.prices'));
+    await canvas.findByText(i18n.t('chat.ai'));
   },
 };
