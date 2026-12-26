@@ -41,8 +41,8 @@ function focusFirst() {
 }
 
 /**
- * `edit`: opened by the side panel's Edit, the comment is being edited from the start. Its pin
- * closes it (pins.ts), so the card has no ×; `gone`: what she selected left the page, there is no
+ * `edit`: opened by the side panel's Edit, the comment is being edited from the start. A
+ * click elsewhere or Esc closes it (pins.ts), so the card has no ×; `gone`: what she selected left the page, there is no
  * pin, and the card says so with its own ×. `gone` and `ai` wait for the page script and the
  * backend: only the stories give them.
  */

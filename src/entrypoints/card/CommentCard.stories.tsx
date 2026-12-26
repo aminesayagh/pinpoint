@@ -227,7 +227,6 @@ function OnPage({ code, state, gone }: { code: string; state?: AiReply['state'];
   return (
     <ChosenPage
       height={code === 'G02' ? 'tall' : 'card'}
-      pin={open ? 'close' : 4}
       onPin={() => setOpen(!open)}
       gone={
         gone && (

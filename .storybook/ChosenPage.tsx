@@ -1,4 +1,3 @@
-import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { tv } from '@/components/ui';
 
@@ -16,14 +15,11 @@ const page = tv({
  */
 export function ChosenPage({
   height,
-  pin = 4,
   onPin,
   gone,
   children,
 }: {
   height: 'box' | 'card' | 'tall';
-  /** Its number, or the × that closes the open card. */
-  pin?: number | 'close';
   onPin?: () => void;
   /** The toolkit, when the part is gone. */
   gone?: ReactNode;
@@ -63,9 +59,9 @@ export function ChosenPage({
             type="button"
             onClick={onPin}
             aria-label="Comment 4"
-            className="absolute top-[74px] left-32 grid size-8 place-items-center rounded-full border-2 border-white bg-accent font-semibold text-accent-foreground hover:bg-accent-hover"
+            className="absolute top-[74px] left-32 grid size-8 place-items-center rounded-full border-2 border-white bg-accent font-semibold text-accent-foreground"
           >
-            {pin === 'close' ? <X size={16} /> : pin}
+            4
           </button>
           <div className="absolute top-[90px] left-43 w-82">{children}</div>
         </>

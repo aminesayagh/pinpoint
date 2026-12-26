@@ -82,14 +82,6 @@ export function createPins() {
                background: var(--pp-color-action); color: var(--pp-color-action-on);
                font: 600 var(--pp-text-body)/${SIZE - 4}px var(--pp-font-page);
                font-variant-numeric: tabular-nums; box-shadow: var(--pp-shadow-page); cursor: pointer; }
-      /* The open one closes its card: a × in place of its number (Lucide's, 16 px). */
-      button[aria-expanded='true'] { font-size: 0; }
-      button[aria-expanded='true']:hover { background: var(--pp-color-action-hover); }
-      button[aria-expanded='true']::before, button[aria-expanded='true']::after {
-               content: ''; position: absolute; top: 50%; left: 50%; width: 12px; height: 1.5px;
-               border-radius: 1px; background: currentColor;
-               transform: translate(-50%, -50%) rotate(45deg); }
-      button[aria-expanded='true']::after { transform: translate(-50%, -50%) rotate(-45deg); }
       /* The hover pill (design: Pins on the page): it opens over the pin, the picture in its place. */
       .pill { position: fixed; display: flex; align-items: center; gap: 8px; width: max-content;
               max-width: 340px; padding: 8px 16px 8px 8px; box-sizing: border-box;
@@ -332,8 +324,8 @@ export function createPins() {
       if (!p || p.button.hidden) close();
       else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
       else {
-        // Beside the rectangle and its pin. The
-        // pin's place as just written: reading it back would lay the page out again.
+        // Beside the rectangle and its pin. The pin's place as just written: reading it back would
+        // lay the page out again.
         const box = boxes[i]!;
         const left = Math.min(p.left, box.left);
         const top = Math.min(p.top, box.top);

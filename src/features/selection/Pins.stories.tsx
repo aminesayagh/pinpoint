@@ -121,7 +121,7 @@ async function hover(n: number) {
   return pill();
 }
 
-/** To try by hand: the mouse on a pin, a click to open its comment, the × or Esc to close it. */
+/** To try by hand: the mouse on a pin, a click to open its comment, a click elsewhere or Esc to close it. */
 export const TryIt: Story = {};
 
 export const Y01Saved: Story = {
