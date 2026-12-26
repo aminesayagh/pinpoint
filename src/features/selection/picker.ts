@@ -51,7 +51,10 @@ export function createPicker(send: (m: FromPage) => void) {
     layer.setAttribute('popover', 'manual');
     layer.style.cssText =
       'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;' +
-      'border:0;padding:0;background:transparent;overflow:visible;z-index:2147483647;cursor:crosshair;';
+      'border:0;padding:0;background:transparent;overflow:visible;z-index:2147483647;' +
+      // The computer's own cursors, never a drawn one (the user's choice): the hand takes what it
+      // is on, the cross aims at an exact place.
+      `cursor:${pick ? 'pointer' : 'crosshair'};`;
     const root = layer.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>

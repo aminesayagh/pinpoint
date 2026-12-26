@@ -14,12 +14,19 @@ const ground = tv({
   variants: {
     up: { true: 'items-end', false: 'items-start' },
     page: { light: 'bg-white text-neutral-900', dark: 'bg-neutral-950 text-white' },
+    /** The cursor over the page, as picker.ts sets it. */
+    tool: {
+      pin: 'cursor-crosshair',
+      element: 'cursor-pointer',
+      area: 'cursor-crosshair',
+      record: 'cursor-crosshair',
+    },
   },
 });
 /** An invented shop, so that the glass has something behind it: white, or dark. */
 function Page({ page = 'light', up = true, ...props }: Partial<Props>) {
   return (
-    <div className={ground({ page, up })}>
+    <div className={ground({ page, up, tool: props.tool })}>
       <div aria-hidden className="absolute inset-0 -z-10 flex flex-col px-6 pt-5 text-sm">
         <span className="text-3xl font-bold">Autumn collection</span>
         <span className="mt-1">New arrivals, in stores and online from Monday.</span>
@@ -35,14 +42,16 @@ function Page({ page = 'light', up = true, ...props }: Partial<Props>) {
           ))}
         </div>
       </div>
-      <ToolkitBar
-        counts={{ laptop: 2, tablet: 1, phone: 1 }}
-        size="laptop"
-        {...told}
-        {...props}
-        up={up}
-        page={page}
-      />
+      <div className="cursor-default">
+        <ToolkitBar
+          counts={{ laptop: 2, tablet: 1, phone: 1 }}
+          size="laptop"
+          {...told}
+          {...props}
+          up={up}
+          page={page}
+        />
+      </div>
     </div>
   );
 }
