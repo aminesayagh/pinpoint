@@ -1,7 +1,7 @@
 // "Toolkit" (#184): the twelve variations of the design, then one to try.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState, type ComponentProps } from 'react';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { i18n } from '#i18n';
 import { Button, tv } from '@/components/ui';
 import { Board, type Section } from '../../../.storybook/Board';
@@ -197,8 +197,8 @@ function Live() {
         <Button
           size="sm"
           variant="tertiary"
-          isDisabled={!s.tool}
           onPress={() =>
+            s.tool &&
             change(
               s.tool === 'record' ? { tool: undefined, video: { seconds: 0, paused: false } } : add,
             )
@@ -241,5 +241,15 @@ export const TryIt: Story = {
     await canvas.findByRole('radio', {
       name: (n) => n.endsWith(i18n.t('toolkit.commentCount', 1)),
     });
+    // Over once the bar has finished growing for the number: Motion's own animation, not CSS's.
+    let width = 0;
+    await waitFor(
+      () => {
+        const before = width;
+        width = canvas.getByRole('toolbar').parentElement!.getBoundingClientRect().width;
+        return expect(width).toBe(before);
+      },
+      { interval: 100 },
+    );
   },
 };
