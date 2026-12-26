@@ -73,6 +73,10 @@ send:
   endedSettings: Linear ended the connection. Connect again in Settings.
   check: Check on Linear
 toolkit:
+  sizeFailed: "The page couldn't change size. Try again."
+  chat: Chat
+  chatWorking: Chat · working on it
+  chatAnswer: Chat · a new answer
   doneLabel: Done
   name: Pinpoint toolkit
   laptop: Laptop
@@ -99,6 +103,7 @@ toolkit:
   tabRecResume: Resume the tab recording
   tabRecPause: Pause the tab recording
   done: End the review, then send from the side panel
+  dropPin: Put a pin on the page
   selectElement: Select a page element
   drawArea: Draw over what needs a change
   recordBox: Record a box of the page

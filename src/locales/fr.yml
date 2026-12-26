@@ -73,6 +73,10 @@ send:
   endedSettings: Linear a mis fin à la connexion. Reconnectez-vous dans les Paramètres.
   check: Vérifier sur Linear
 toolkit:
+  sizeFailed: "La page n'a pas pu changer de taille. Réessayez."
+  chat: Chat
+  chatWorking: Chat · en cours
+  chatAnswer: Chat · une nouvelle réponse
   doneLabel: Terminé
   name: Boîte à outils Pinpoint
   laptop: Ordinateur
@@ -99,6 +103,7 @@ toolkit:
   tabRecResume: Reprendre l'enregistrement de l'onglet
   tabRecPause: Mettre en pause l'enregistrement de l'onglet
   done: Terminer la revue, puis l'envoyer depuis le panneau latéral
+  dropPin: Placer un repère sur la page
   selectElement: Sélectionner un élément de la page
   drawArea: Dessiner sur ce qui doit changer
   recordBox: Enregistrer une zone de la page

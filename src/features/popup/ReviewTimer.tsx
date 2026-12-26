@@ -8,6 +8,7 @@ import { Avatar } from '@/components/Avatar';
 import { IconButton } from '@/components/IconButton';
 import { tv } from '@/components/ui';
 import type { Client } from '@/features/chat/Message';
+import { clock } from '@/lib/clock';
 import { Dial, type DialLook } from './Dial';
 
 export type TimerView =
@@ -39,14 +40,6 @@ export type TimerView =
       /** The step in which each problem was found, in order. */
       found: number[];
     };
-
-/** 0:07, 12:48, 1:02:05. */
-export function clock(seconds: number) {
-  const s = Math.floor(seconds);
-  const two = (n: number) => String(n).padStart(2, '0');
-  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
-  return `${h ? `${h}:${two(m)}` : m}:${two(s % 60)}`;
-}
 
 /** The problems of a step share the way to it. The first step has no way before it: a short one. */
 export function spread(found: number[]) {

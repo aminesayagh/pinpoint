@@ -1,11 +1,11 @@
 // A component's variations as its design board shows them: sections, rows, a code and a few words
-// over each one, on the side panel's width. To hold beside the design.
+// over each one, on the side panel's width (or `width`, in px). To hold beside the design.
 import type { ReactNode } from 'react';
 
 export type Shown = { code: string; label: string; view: ReactNode };
 export type Section = { title: string; rows: Shown[][] };
 
-export function Board({ sections }: { sections: Section[] }) {
+export function Board({ sections, width = 360 }: { sections: Section[]; width?: number }) {
   return (
     <div className="flex flex-col gap-12 bg-background p-10 text-sm text-foreground">
       {sections.map((s) => (
@@ -14,7 +14,8 @@ export function Board({ sections }: { sections: Section[] }) {
           {s.rows.map((row) => (
             <div
               key={row[0]!.code}
-              className="grid grid-cols-[repeat(4,360px)] items-stretch gap-8"
+              className="grid items-stretch gap-8"
+              style={{ gridTemplateColumns: `repeat(4, ${width}px)` }}
             >
               {row.map((v) => (
                 <figure key={v.code} data-testid={v.code} className="flex flex-col gap-2">
