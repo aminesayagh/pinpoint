@@ -2,7 +2,7 @@
 // field by "@". The field holds the keyboard (useAtList): here is only what is shown.
 import { i18n } from '#i18n';
 import { Plus } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { Separator, tv } from '@/components/ui';
 import type { Client } from './Message';
@@ -10,29 +10,68 @@ import type { Client } from './Message';
 const plusClass = tv({
   base: 'grid size-(--pp-size-picture) flex-none place-items-center rounded-full',
   // On a gray row, the disc turns white.
-  variants: { on: { true: 'bg-surface', false: 'bg-default in-data-hovered:bg-surface' } },
+  variants: {
+    disc: {
+      white: 'bg-surface',
+      gray: 'bg-default',
+      hover: 'bg-default in-data-hovered:bg-surface',
+    },
+  },
+});
+const rowClass = tv({
+  base: 'flex w-full min-w-0 items-center gap-small p-small text-left',
+  variants: { off: { true: 'opacity-50' } },
 });
 
-/** A client's picture, name and line; without a client, "New client". */
-export function ClientRow({ client, on = false }: { client?: Client; on?: boolean }) {
+/** A picture, a title and a gray line; without a picture, a "+": the row that makes a new one. */
+export function Row({
+  picture,
+  title,
+  titleRef,
+  line,
+  after,
+  on = false,
+  off = false,
+}: {
+  picture?: Pick<Client, 'name' | 'picture'>;
+  title: string;
+  titleRef?: Ref<HTMLSpanElement>;
+  line: string;
+  /** At the right of the row. */
+  after?: ReactNode;
+  on?: boolean;
+  /** It can't be picked now. */
+  off?: boolean;
+}) {
   return (
-    <span className="flex w-full min-w-0 items-center gap-small p-small text-left">
-      {client ? (
-        <Avatar name={client.name} url={client.picture} />
+    <span className={rowClass({ off })}>
+      {picture ? (
+        <Avatar name={picture.name} url={picture.picture} />
       ) : (
-        <span className={plusClass({ on })}>
+        <span className={plusClass({ disc: off ? 'gray' : on ? 'white' : 'hover' })}>
           <Plus size={16} />
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium">{client ? client.name : i18n.t('client.new')}</span>
-        <span className="truncate text-xs text-muted">
-          {client ? client.who : i18n.t('client.newHint')}
+        <span ref={titleRef} className="truncate font-medium">
+          {title}
         </span>
+        <span className="truncate text-xs text-muted">{line}</span>
       </span>
+      {after}
     </span>
   );
 }
+
+/** A client's row; without a client, "New client". */
+export const ClientRow = ({ client, on }: { client?: Client; on?: boolean }) => (
+  <Row
+    picture={client}
+    title={client ? client.name : i18n.t('client.new')}
+    line={client ? client.who : i18n.t('client.newHint')}
+    on={on}
+  />
+);
 
 const optionClass = tv({
   base: 'cursor-pointer rounded-field',

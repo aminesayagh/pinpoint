@@ -399,6 +399,12 @@ client:
   edit: Edit client
   delete: Delete client
 story:
+  yours: What your clients did from this page
+  none: No story on this page yet.
+  new: New story
+  newHint: A client does it from this page
+  wait: Wait for this story to end, or stop it.
+  today: Today
   plan: Plan
   todo: To do
   doing: In progress

@@ -47,7 +47,9 @@ function Field({
           tagged={tagged}
           onTag={setTagged}
           onNewClient={newClient}
-          onStories={() => {}}
+          stories={[]}
+          onStory={() => {}}
+          onNewStory={() => {}}
           quote={quote}
           onDetach={() => setQuote(undefined)}
           onSend={() => (sent(text, tagged?.name), setText(''))}

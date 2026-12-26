@@ -399,6 +399,12 @@ client:
   edit: Modifier le client
   delete: Supprimer le client
 story:
+  yours: Ce que vos clients ont fait depuis cette page
+  none: Aucun scénario sur cette page.
+  new: Nouveau scénario
+  newHint: Un client le joue depuis cette page
+  wait: Attendez la fin de ce scénario, ou arrêtez-le.
+  today: Aujourd'hui
   plan: Plan
   todo: À faire
   doing: En cours

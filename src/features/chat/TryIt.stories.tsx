@@ -37,6 +37,8 @@ type Said = {
   offers?: 'start' | 'clients' | 'stories';
   card?: boolean;
   steps?: Step[];
+  /** With steps: what the client came to do. */
+  story?: string;
   ended?: boolean;
 };
 const PAGES = ['Checkout', 'Cart'];
@@ -50,6 +52,17 @@ const STORIES = [
   'Return a pair of shoes',
   'Find the delivery price',
 ];
+/** Run in an earlier review: in the list of stories, not in this chat. */
+const EARLIER: Said = {
+  id: 'earlier',
+  page: PAGES[0]!,
+  at: new Date(Date.now() - 8 * 86_400_000).toISOString(),
+  from: known[2]!,
+  story: STORIES[2]!,
+  text: 'Nothing got in my way.',
+  steps: plan(),
+  ended: true,
+};
 const FIVE = '5 things got in my way.';
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -67,6 +80,8 @@ function Conversation({ pace = 900 }: { pace?: number }) {
   const describing = useRef(false);
   const images = useImageInput();
   const bottom = useRef<HTMLDivElement>(null);
+  const chat = useRef<HTMLDivElement>(null);
+  const [earlier, setEarlier] = useState([EARLIER]);
   const [said, setSaid] = useState<Said[]>([
     {
       id: 'welcome',
@@ -122,7 +137,23 @@ function Conversation({ pace = 900 }: { pace?: number }) {
     change(id, { ended: true, text: again ? '1 thing is still in my way.' : FIVE });
     setRunning(undefined);
   }
-  const story = (client: Client) => void run(say({ from: client, steps: plan() }), false);
+  const story = (client: Client, text: string) =>
+    void run(say({ from: client, story: text, steps: plan() }), false);
+  /** Goes up to the plan; one of an earlier review comes at the bottom, under its sentence. */
+  function show(id: string) {
+    setOnly(undefined);
+    const old = earlier.find((m) => m.id === id);
+    if (old && !said.includes(old)) {
+      say({ from: 'me', text: old.story });
+      setSaid((all) => [...all, old]);
+      return setEarlier((all) => all.filter((m) => m !== old));
+    }
+    requestAnimationFrame(() =>
+      chat.current
+        ?.querySelector(`[data-said="${id}"]`)
+        ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+    );
+  }
 
   async function answer(asked: string, to?: Client, quote?: string) {
     const last = said.at(-1);
@@ -136,7 +167,7 @@ function Conversation({ pace = 900 }: { pace?: number }) {
         text: 'I expected to see 42 in the list, as on my shoes.',
       });
     }
-    if (client) return story(client);
+    if (client) return story(client, asked);
     if (describing.current) {
       describing.current = false;
       const id = say({ from: 'ai', tone: 'muted', text: 'Writing your client…' });
@@ -272,7 +303,7 @@ function Conversation({ pace = 900 }: { pace?: number }) {
                       onRunAgain: () => void run(m.id, true),
                       onEdit: () => {
                         setTagged(client);
-                        setText(STORIES[0]!);
+                        setText(m.story!);
                       },
                       onDelete: () => setSaid(said.filter((x) => x.id !== m.id)),
                     }
@@ -313,11 +344,16 @@ function Conversation({ pace = 900 }: { pace?: number }) {
             }
             comments={<p className="text-sm text-muted">The Comments tab opens here.</p>}
             chat={
-              <div className="flex flex-col gap-large">
+              <div ref={chat} className="flex flex-col gap-large">
                 {only && <OnlyPage name={only} onAll={() => setOnly(undefined)} />}
                 {said.map((m, i) =>
                   only && m.page !== only ? null : (
-                    <div key={m.id} className="flex flex-col gap-large">
+                    <div
+                      key={m.id}
+                      // A story's sentence is the message before its plan.
+                      data-said={said[i + 1]?.story ? said[i + 1]!.id : undefined}
+                      className="flex scroll-mt-small flex-col gap-large"
+                    >
                       {!only && m.page !== said[i - 1]?.page && <PageDivider name={m.page} />}
                       {row(m)}
                     </div>
@@ -338,7 +374,18 @@ function Conversation({ pace = 900 }: { pace?: number }) {
               tagged={tagged}
               onTag={setTagged}
               onNewClient={() => send(START[1]!)}
-              onStories={() => {}}
+              stories={[...said, ...earlier]
+                .filter((m) => m.story && m.page === page)
+                .map((m) => ({
+                  id: m.id,
+                  text: m.story!,
+                  client: m.from as Client,
+                  at: m.at,
+                  running: m.id === running,
+                }))
+                .sort((a, b) => b.at.localeCompare(a.at))}
+              onStory={show}
+              onNewStory={() => say({ from: 'ai', text: 'Who does it?', offers: 'clients' })}
               asked={
                 last.offers === 'stories'
                   ? 'client'
@@ -359,7 +406,7 @@ function Conversation({ pace = 900 }: { pace?: number }) {
 }
 
 const meta = {
-  title: 'Chat/7 Try it',
+  title: 'Chat/8 Try it',
   component: Conversation,
 } satisfies Meta<typeof Conversation>;
 export default meta;
@@ -396,5 +443,33 @@ export const TheWholeWay: Story = {
     await waitFor(() => expect(canvas.getAllByRole('region')).toHaveLength(1));
     // What was validated in the first run stays in view after the second.
     await expect(canvas.getByRole('button', { name: LONG })).toBeVisible();
+  },
+};
+
+/** From the stories icon: one of an earlier review comes at the bottom, once; then a new one. */
+export const AStoryAgain: Story = {
+  args: { pace: 30 },
+  play: async ({ canvas }) => {
+    const body = within(document.body);
+    const open = async () =>
+      userEvent.click(await canvas.findByRole('button', { name: i18n.t('chat.stories') }));
+    const pick = async (name: RegExp) =>
+      userEvent.click(await body.findByRole('menuitem', { name }));
+    await open();
+    await pick(new RegExp(STORIES[2]!));
+    await canvas.findByText('Nothing got in my way.');
+    await waitFor(() => expect(body.queryByRole('menu')).toBeNull());
+    await open();
+    await pick(new RegExp(STORIES[2]!));
+    await waitFor(() => expect(body.queryByRole('menu')).toBeNull());
+    await expect(canvas.getAllByRole('region')).toHaveLength(1);
+    await open();
+    await pick(new RegExp(i18n.t('story.new')));
+    await userEvent.click(await canvas.findByRole('button', { name: /First-time customer/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: STORIES[1]! }));
+    await canvas.findByText(FIVE);
+    await waitFor(() => expect(body.queryByRole('menu')).toBeNull());
+    await open();
+    await waitFor(() => expect(body.getAllByRole('menuitem')).toHaveLength(3));
   },
 };

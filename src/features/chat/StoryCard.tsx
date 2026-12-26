@@ -125,7 +125,7 @@ const markClass = tv({
     },
   },
 });
-const Mark = ({ state }: { state: Step['state'] }) => (
+export const Mark = ({ state }: { state: Step['state'] }) => (
   <span role="img" aria-label={i18n.t(`story.${state}`)} className={markClass({ state })}>
     {state === 'doing' && <span className="size-2 rounded-full bg-foreground" />}
     {state === 'done' && <Check size={12} />}

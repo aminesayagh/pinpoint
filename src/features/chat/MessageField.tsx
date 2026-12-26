@@ -4,7 +4,7 @@
 // it. A comment opened in a plan is attached above the text: the message is then about it.
 import { i18n } from '#i18n';
 import { ArrowUp, AtSign, ImagePlus, Play, X } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Hint, IconButton } from '@/components/IconButton';
 import { useAtList } from '@/features/board/useMentions';
 import { sendClass, Tool } from '@/features/feedback/CommentField';
@@ -16,6 +16,7 @@ import {
 } from '@/features/feedback/PastedImages';
 import { ClientList } from './ClientList';
 import { ClientTag, Quote, type Client } from './Message';
+import { StoryList, type Story } from './StoryList';
 
 /** Letters without accents or capitals: "etu" finds "Étudiante". */
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -28,7 +29,9 @@ export function MessageField({
   tagged,
   onTag,
   onNewClient,
-  onStories,
+  stories,
+  onStory,
+  onNewStory,
   asked,
   quote,
   onDetach,
@@ -44,7 +47,11 @@ export function MessageField({
   tagged?: Client;
   onTag: (client?: Client) => void;
   onNewClient: () => void;
-  onStories: () => void;
+  /** Those started on the page she sees: the stories icon lists them. */
+  stories: Story[];
+  /** Shows a story's plan. */
+  onStory: (id: string) => void;
+  onNewStory: () => void;
   /** Whose question waits for an answer: the empty field says so. */
   asked?: 'ai' | 'client';
   /** The comment attached to the message, and what removes it. */
@@ -56,6 +63,8 @@ export function MessageField({
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const whole = useRef<HTMLDivElement>(null);
+  const [storiesOpen, setStoriesOpen] = useState(false);
   /** The text without the "@letters" that opened the list. */
   const without = (at: { start: number }, caret: number) =>
     text.slice(0, at.start) + text.slice(caret).replace(/^ /, '');
@@ -106,7 +115,7 @@ export function MessageField({
   }
 
   return (
-    <div className="relative text-sm" {...images.drop}>
+    <div ref={whole} className="relative text-sm" {...images.drop}>
       {list.open && (
         <div className="absolute inset-x-0 bottom-full z-20 mb-small">
           <ClientList
@@ -119,6 +128,14 @@ export function MessageField({
           />
         </div>
       )}
+      <StoryList
+        field={whole}
+        open={storiesOpen}
+        onOpen={setStoriesOpen}
+        stories={stories}
+        onPick={onStory}
+        onNew={onNewStory}
+      />
       <div className="flex flex-col rounded-(--pp-radius-field) bg-default">
         {quote && (
           <div className="group relative flex h-(--pp-size-button) items-center gap-small pl-medium pr-medium hover:pr-0 has-focus-visible:pr-0">
@@ -168,8 +185,17 @@ export function MessageField({
           <Tool label={i18n.t('chat.tagClient')} active={list.open && 'white'} onPress={toggleList}>
             <AtSign size={16} />
           </Tool>
-          {/* ponytail: a stand-in, its icon is chosen with the list of stories */}
-          <Tool label={i18n.t('chat.stories')} onPress={onStories}>
+          {/* ponytail: a stand-in, until the icons are chosen */}
+          <Tool
+            label={i18n.t('chat.stories')}
+            active={storiesOpen && 'white'}
+            onPress={() => {
+              // One list at a time: the "@letters" go with theirs.
+              const caret = box.current?.selectionStart ?? 0;
+              if (list.open) setText(without({ start: caret - list.query!.length - 1 }, caret));
+              setStoriesOpen(true);
+            }}
+          >
             <Play size={16} />
           </Tool>
           <Tool label={i18n.t('field.addImage')} onPress={() => picker.current?.click()}>
