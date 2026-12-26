@@ -111,6 +111,7 @@ export default defineContentScript({
       // Pins stay out of the screenshot: hidden from the selection until the comment box opens,
       // which is after the screenshot.
       if (m.type === MSG.selectStart) {
+        viewer.close(); // a media open over the page: out of the screenshot
         pins.hide(true);
         toolkit.hide(true); // out of the screenshot too
         picker.start(m.mode);
@@ -158,7 +159,7 @@ export default defineContentScript({
         void reader.read(m.read, m.agent).then(reply, () => reply(undefined));
         return true; // the answer comes later
       }
-      if (m.type === MSG.pictureTaken) reader.shown(m.read);
+      if (m.type === MSG.pictureTaken) return void reply(reader.shown(m.read));
       if (m.type === MSG.describeParts) return void reply(reader.describe(m.read, m.parts));
       if (m.type === MSG.pins) return void reply({ found: pins.set(m.pins, m.current) });
       if (m.type === MSG.reveal) return void reply(pins.reveal(m.id, m.edit));

@@ -22,6 +22,11 @@ import { cropScreenshot } from '@/features/selection/crop';
 import { check } from './backend';
 import { pagePicture, toBase64, withAround } from './picture';
 
+/** Chrome stops the background after 30 s without a call to it, even while it waits an answer. */
+const KEEP_ALIVE = 20_000;
+/** The checks under way: one at a time for an agent in a session, or it writes a problem twice. */
+const running = new Set<string>();
+
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Why it can't start, to show the reviewer; nothing once it is started: the answer says the rest. */
@@ -29,6 +34,25 @@ export async function runAgent(
   sessionId: string,
   tabId: number,
   agent: Agent,
+): Promise<string | undefined> {
+  const key = `${sessionId}:${agent}`;
+  if (running.has(key)) return; // its answer is on its way
+  running.add(key);
+  let started = false;
+  try {
+    const why = await start(sessionId, tabId, agent, () => running.delete(key));
+    started = why === undefined;
+    return why;
+  } finally {
+    if (!started) running.delete(key);
+  }
+}
+
+async function start(
+  sessionId: string,
+  tabId: number,
+  agent: Agent,
+  onDone: () => void,
 ): Promise<string | undefined> {
   const tab = await browser.tabs.get(tabId);
   const session = await getSession(sessionId);
@@ -44,13 +68,19 @@ export async function runAgent(
   });
   const answer = await addAiAnswer({ chat_message_id: message.id, agent });
   // Not waited for: the panel only needs to know that it started.
-  void work().then(
-    () => setAiAnswer(answer.id, { status: AI_ANSWER_STATUS.answered }),
-    (e: Error) => {
-      console.warn('Pinpoint: the agent could not answer.', e.message);
-      return setAiAnswer(answer.id, { status: AI_ANSWER_STATUS.failed });
-    },
-  );
+  const awake = setInterval(() => void browser.runtime.getPlatformInfo(), KEEP_ALIVE);
+  void work()
+    .then(
+      () => setAiAnswer(answer.id, { status: AI_ANSWER_STATUS.answered }),
+      (e: Error) => {
+        console.warn('Pinpoint: the agent could not answer.', e.message);
+        return setAiAnswer(answer.id, { status: AI_ANSWER_STATUS.failed });
+      },
+    )
+    .finally(() => {
+      clearInterval(awake);
+      onDone();
+    });
   return;
 
   async function work() {
@@ -58,14 +88,17 @@ export async function runAgent(
     const page = await toTab<ScreenRead>(tabId, { type: MSG.readScreen, read, agent });
     if (!page) throw new Error('the page could not be read');
     let shot: string;
+    let hidden: unknown;
     try {
       shot = await shoot();
     } finally {
-      void toTab(tabId, { type: MSG.pictureTaken, read });
+      hidden = await toTab(tabId, { type: MSG.pictureTaken, read });
     }
+    // Too late: the page showed again what was typed in it. This picture goes nowhere.
+    if (hidden !== true) throw new Error('the picture was taken too late');
     const { width, height, title, parts } = page.screen;
     const picture = await pagePicture(shot, { width, height }, size && tab.width);
-    const problems = await check(
+    const found = await check(
       agent,
       {
         title,
@@ -76,6 +109,7 @@ export async function runAgent(
       },
       { data: await toBase64(picture.sent), mimeType: picture.sent.type, width, height },
     );
+    const problems = found.filter((p) => parts[p.part - 1]); // the backend's word isn't enough
     const places =
       (await toTab<(PageContext | null)[]>(tabId, {
         type: MSG.describeParts,

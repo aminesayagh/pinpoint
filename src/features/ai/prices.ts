@@ -33,6 +33,8 @@ interface Amount {
   currency: string;
   cents: number;
   label: string;
+  /** "€10 – €20": one of two prices, not a line of a bill. */
+  range: boolean;
 }
 
 /** 1,284.00 · 1 284,00 · 1.284 · 84,5 → cents. */
@@ -45,6 +47,23 @@ export function cents(number: string): number {
 const money = (value: number, currency: string) => `${(value / 100).toFixed(2)} ${currency}`;
 const middle = (p: Part) => p.box[1] + p.box[3] / 2;
 const sameLine = (a: Part, b: Part) => Math.abs(middle(a) - middle(b)) < 12;
+const SIGNED_BEFORE = new RegExp(
+  `(?:(?:${SIGN})\\s?(?:${NUMBER})|(?:${NUMBER})\\s?(?:${SIGN}))(\\s*)$`,
+);
+/**
+ * What a dash before an amount is. "€10 – €20" and "€10-€20": a range; "10 – €20": only a dash;
+ * "€50 -€20" and "Discount -€20": less.
+ */
+function dash(before: string, sign: string | undefined): 'less' | 'range' | 'dash' | undefined {
+  if (!sign) return;
+  if (sign.startsWith('−')) return 'less';
+  const even = /\s$/.test(before) === /\s$/.test(sign);
+  if (even && SIGNED_BEFORE.test(before)) return 'range';
+  return even && /\d\s*$/.test(before) ? 'dash' : 'less';
+}
+/** "2 499,00 €" around a part "499,00 €": two of them, not two thousand. */
+const holds = (whole: string, inside: string) =>
+  whole === inside || (whole.endsWith(inside) && /\d\s$/.test(whole.slice(0, -inside.length)));
 const bare = (s: string) => s.replace(/^[-−–\s]+/, '');
 const has = (re: RegExp, s: string) => new RegExp(re.source, re.flags.replace('g', '')).test(s);
 
@@ -59,12 +78,15 @@ function amounts(parts: Part[]): Amount[] {
         )
         .map((o) => o.text)
         .join(' ');
+      const sign = dash(part.text.slice(0, m.index), m[1]);
+      if (sign === 'range') found.at(-1)!.range = true;
       found.push({
         part,
-        text: m[0],
+        range: sign === 'range',
+        text: sign === 'less' ? m[0] : bare(m[0]),
         start: m.index,
         currency: CURRENCY[(m[2] ?? m[5])!]!,
-        cents: cents((m[3] ?? m[4])!) * (m[1] ? -1 : 1),
+        cents: cents((m[3] ?? m[4])!) * (sign === 'less' ? -1 : 1),
         label: (label || part.text).slice(0, 80),
       });
     }
@@ -73,9 +95,11 @@ function amounts(parts: Part[]): Amount[] {
   for (const a of found)
     for (let up = a.part.up; up; up = parts[up - 1]?.up ?? 0) {
       const twin = found.find(
-        (b) => !copies.has(b) && b.part.id === up && bare(b.text) === bare(a.text),
+        (b) => !copies.has(b) && b.part.id === up && holds(bare(b.text), bare(a.text)),
       );
-      if (twin) copies.add(twin);
+      if (!twin) continue;
+      copies.add(twin);
+      a.range ||= twin.range;
     }
   const row = (a: Amount) => Math.round(a.part.box[1] / 12);
   return found
@@ -94,7 +118,13 @@ export function measurePrices(parts: Part[]): string[] {
     plain(a) && TOTAL.test(a.label) && !/sous-total|subtotal/i.test(a.label);
 
   for (const a of seen) {
-    const state = a.part.struck ? 'crossed out, ' : a.part.link ? 'on a button, ' : '';
+    const state = a.part.struck
+      ? 'crossed out, '
+      : a.part.link
+        ? 'on a button, '
+        : a.range
+          ? 'one end of a range, '
+          : '';
     facts.push(`[${a.part.id}] ${a.text} (${state}${a.currency}) for: ${a.label}`);
     const times = /(\d+)\s*[x×]\s*$/.exec(before(a));
     if (times)
@@ -103,24 +133,28 @@ export function measurePrices(parts: Part[]): string[] {
       );
   }
 
+  // Each currency adds up apart: "Total €60 ($66)" closes two sums.
   let lines: Amount[] = [];
   for (const a of seen.filter(plain)) {
     if (/sous-total|subtotal/i.test(a.label) || isTotal(a)) {
-      if (lines.length > 1) {
-        const added = lines.reduce((sum, l) => sum + l.cents, 0);
+      const mine = lines.filter((l) => l.currency === a.currency);
+      if (mine.length > 1) {
+        const added = mine.reduce((sum, l) => sum + l.cents, 0);
         const verdict =
           added === a.cents
             ? 'equal'
             : `a difference of ${money(Math.abs(a.cents - added), a.currency)}`;
         facts.push(
-          `[${a.part.id}] calculation: the ${lines.length} amounts above add up to ${money(added, a.currency)}, ` +
-            `the total shows ${a.text}: ${verdict}. Amounts added: ${lines.map((l) => l.text).join(', ')}`,
+          `[${a.part.id}] calculation: the ${mine.length} amounts above add up to ${money(added, a.currency)}, ` +
+            `the total shows ${a.text}: ${verdict}. Amounts added: ${mine.map((l) => l.text).join(', ')}`,
         );
       }
       // What follows a subtotal is added to it.
-      lines = isTotal(a) ? [] : [a];
-    } else if (!UNIT.test(before(a)) && !(a.cents > 0 && FREE.test(a.label))) lines.push(a);
-    // Not lines of the bill: a unit price, and a condition such as "free delivery over €100".
+      lines = lines.filter((l) => l.currency !== a.currency);
+      if (!isTotal(a)) lines.push(a);
+    } else if (!a.range && !UNIT.test(before(a)) && !(a.cents > 0 && FREE.test(a.label)))
+      lines.push(a);
+    // Not lines of the bill: a range, a unit price, and a condition such as "free delivery over €100".
   }
 
   const last = seen.filter(isTotal).at(-1);

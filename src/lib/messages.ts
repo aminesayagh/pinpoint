@@ -49,7 +49,7 @@ export type ToPage =
    * typed are out of the picture. `read` names this reading for describeParts.
    */
   | { type: typeof MSG.readScreen; read: string; agent: Agent }
-  /** The picture is taken: everything shows again. */
+  /** The picture is taken: everything shows again. Reply: whether all was hidden until now. */
   | { type: typeof MSG.pictureTaken; read: string }
   /** The agent has answered. Reply: a PageContext (or null, gone from the page) for each part. */
   | { type: typeof MSG.describeParts; read: string; parts: number[] };

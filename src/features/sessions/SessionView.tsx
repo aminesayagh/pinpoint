@@ -12,6 +12,7 @@ import {
   listDrafts,
   listSessions,
   setSessionStatus,
+  type CommentView,
 } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
 import { BUSY_ELSEWHERE, BUSY_MESSAGE, panelTabs, useCaptureBusy, useStored } from '@/lib/store';
@@ -24,6 +25,9 @@ import { SiteAccess } from './SiteAccess';
 import { SessionFooter } from './SessionFooter';
 import { SessionTabs } from './SessionTabs';
 import { firstPage, suggestedName } from './SessionList';
+
+/** Until the comments are read: the same list each time, or the pins would be drawn again. */
+const NONE: CommentView[] = [];
 
 export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
   const session = useLive(() => getSession(id), id);
@@ -178,7 +182,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
               onSelect={(k) => void panelTabs.setValue({ ...tabs, [id]: k })}
               onFilterSlot={setFilterSlot}
               onAddSlot={setAddSlot}
-              chat={<Chat sessionId={id} pins={pins} />}
+              chat={<Chat sessionId={id} items={items.value ?? NONE} pins={pins} />}
               comments={
                 <Show when={items.value}>
                   {(items) => (

@@ -44,16 +44,12 @@ function useActivePage() {
 
 /**
  * Show on the page, for comments listed anywhere in the panel: on the page shown, its pin scrolls
- * into view and opens; on another page, that page opens first. `pins`: as for FeedbackList; only
- * the list draws them (`draw`), others only show one.
+ * into view and opens; on another page, that page opens first. `pins`: as for FeedbackList.
+ * One list at a time draws them: the comments or the chat, whichever tab is shown.
  */
-export function useShowOnPage(
-  items: CommentView[],
-  pins: 'toolkit' | 'draw' | 'none',
-  draw = pins === 'draw',
-) {
+export function useShowOnPage(items: CommentView[], pins: 'toolkit' | 'draw' | 'none') {
   const tab = useActivePage();
-  const { gone, recheck } = usePins(items, tab, draw);
+  const { gone, recheck } = usePins(items, tab, pins === 'draw');
   const [pending, setPending] = useState<CommentView>();
   const reveal = (c: CommentView, tabId: number) =>
     void toTab(tabId, { type: MSG.reveal, id: c.id }).then((found) => found === true || recheck());

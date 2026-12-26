@@ -69,7 +69,7 @@ async function seed(state: State) {
 const meta = {
   title: 'Side panel/Chat',
   component: Chat,
-  args: { sessionId: '', pins: 'none' },
+  args: { sessionId: '', items: [], pins: 'none' },
   parameters: { state: 'answered' satisfies State },
   // As wide as the side panel, with its margin (<main> in App.tsx).
   decorators: [(Story) => <div className="flex w-[360px] flex-col p-medium">{Story()}</div>],
@@ -238,6 +238,18 @@ export const NotAnswered: Story = {
         agent: AGENT.prices,
       }),
     );
+  },
+};
+
+/** Prices is checking again: the old failed answer can't start a second check. */
+export const NotAnsweredThenChecking: Story = {
+  parameters: { state: 'failed' },
+  play: async ({ canvas }) => {
+    const again = await canvas.findByRole('button', { name: i18n.t('chat.tryAgain') });
+    await waitFor(() => expect(again).toBeEnabled());
+    const m = await addChatMessage({ session_id: sessionId, page_url: url, screen: SCREEN.laptop });
+    await addAiAnswer({ chat_message_id: m.id, agent: AGENT.prices });
+    await waitFor(() => expect(again).toBeDisabled());
   },
 };
 

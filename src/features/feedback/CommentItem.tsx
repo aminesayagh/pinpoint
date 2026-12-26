@@ -89,11 +89,12 @@ export function CommentMenu({
             if (k === 'edit') return onEdit?.();
             if (k === 'split') return onSplit?.();
             if (k === 'again') return onAgain?.();
-            confirm.press(id, () =>
-              remove().then(onDeleted, (e: Error) =>
+            confirm.press(id, () => {
+              onOpenChange?.(false); // closed from here, the menu doesn't say so itself
+              void remove().then(onDeleted, (e: Error) =>
                 onError(i18n.t('common.deleteFailed', [e.message])),
-              ),
-            );
+              );
+            });
           }}
         >
           {onShow !== undefined ? (

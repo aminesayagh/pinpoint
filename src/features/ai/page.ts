@@ -34,9 +34,10 @@ export function createReader() {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return { page_url: location.href, screen, measured: TOOLS[agent]?.(screen.parts) ?? [] };
     },
+    /** Shows everything again. False: it already was, the picture may show what must be hidden. */
     shown(id: string) {
       showing.get(id)?.();
-      showing.delete(id);
+      return showing.delete(id);
     },
     describe(id: string, ids: number[]): (PageContext | null)[] {
       const nodes = readings.get(id);

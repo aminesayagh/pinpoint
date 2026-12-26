@@ -26,21 +26,20 @@ type ShowIt = { canShow: (c: CommentView) => boolean; open: (c: CommentView) => 
 
 export function Chat({
   sessionId,
+  items,
   pins,
 }: {
   sessionId: string;
-  /** Who draws the pins on the page, as for the comment list: the chat never draws them. */
+  /** The session's comments: their pins stay on the page while the chat is shown. */
+  items: CommentView[];
+  /** Who draws the pins on the page, as for the comment list, which isn't there with the chat. */
   pins: 'toolkit' | 'draw' | 'none';
 }) {
   const chat = useLive(() => listChat(sessionId), sessionId);
   const tab = useActiveTab();
   const [error, setError] = useState('');
   const answers = (chat.value ?? []).flatMap((m) => m.answers);
-  const show = useShowOnPage(
-    answers.flatMap((a) => a.comments).filter((c) => c.validated_at),
-    pins,
-    false,
-  );
+  const show = useShowOnPage(items, pins);
   const run = (agent: Agent) =>
     tab?.id &&
     void toExtension({ type: MSG.runAgent, sessionId, tabId: tab.id, agent }).then((why) =>
@@ -56,7 +55,14 @@ export function Chat({
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-1 flex-col gap-5">
         <For each={answers} by={(a) => a.id}>
-          {(a) => <Answer answer={a} show={show} onRetry={() => a.agent && run(a.agent)} />}
+          {(a) => (
+            <Answer
+              answer={a}
+              show={show}
+              busy={!!a.agent && checking.has(a.agent)}
+              onRetry={() => a.agent && run(a.agent)}
+            />
+          )}
         </For>
       </div>
       <Show when={error} as="p" role="alert" className="text-sm text-danger">
@@ -95,10 +101,13 @@ export function Chat({
 export function Answer({
   answer: a,
   show,
+  busy = false,
   onRetry,
 }: {
   answer: AiAnswerView;
   show: ShowIt;
+  /** The same agent is already checking again. */
+  busy?: boolean;
   onRetry: () => void;
 }) {
   const pending = a.status === AI_ANSWER_STATUS.pending;
@@ -120,7 +129,7 @@ export function Answer({
         ) : failed ? (
           <div className="flex flex-col items-start gap-2">
             <p className="text-sm">{i18n.t('chat.notAnswered')}</p>
-            <Button size="sm" onPress={onRetry}>
+            <Button size="sm" isDisabled={busy} onPress={onRetry}>
               <RotateCw size={14} />
               {i18n.t('chat.tryAgain')}
             </Button>

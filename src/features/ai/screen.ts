@@ -28,7 +28,7 @@ const MOST_TEXT = 300;
 const LONGEST_TITLE = 500;
 /** Pinpoint's own layers on the page. */
 const PINPOINT =
-  'pinpoint-toolkit, pinpoint-pins, pinpoint-composer, pinpoint-rec-box, pinpoint-overlay';
+  'pinpoint-toolkit, pinpoint-pins, pinpoint-composer, pinpoint-rec-box, pinpoint-overlay, pinpoint-viewer';
 const USABLE = 'a, button, input, select, textarea, img, [role=button]';
 const TYPED = 'textarea, input:not([type=button], [type=submit], [type=reset])';
 
@@ -65,13 +65,39 @@ export function readScreen(): { screen: Screen; nodes: HTMLElement[] } {
       text: texts[i]!,
       box: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
       up,
-      struck:
-        !!e.closest('s, del') || getComputedStyle(e).textDecorationLine.includes('line-through'),
-      link: e.matches('a, button, [role=button], input[type=submit], input[type=button]'),
+      struck: struck(e),
+      // Anywhere in a button; a whole line of a bill can be a link, so only the link's own text.
+      link:
+        !!e.closest('button, [role=button]') ||
+        e.matches('a, input[type=submit], input[type=button]'),
     };
   });
   const title = tidy(document.title).slice(0, LONGEST_TITLE);
   return { screen: { title, width: innerWidth, height: innerHeight, parts }, nodes };
+}
+
+/** Crossed out, by itself or by a part around it: the line is drawn over what is inside it. */
+function struck(e: Element): boolean {
+  if (e.closest('s, del')) return true;
+  for (let p: Element | null = e; p; p = p.parentElement) {
+    const { textDecorationLine, display, position, float } = getComputedStyle(p);
+    if (textDecorationLine.includes('line-through')) return true;
+    // The line of the parts around isn't drawn over these.
+    if (display.startsWith('inline-') || float !== 'none' || /absolute|fixed/.test(position))
+      return false;
+  }
+  return false;
+}
+
+/** The page and every shadow root in it, closed ones too: a style reaches only its own. */
+function rootsOf(root: Document | ShadowRoot): (Document | ShadowRoot)[] {
+  const inside = [...root.querySelectorAll<HTMLElement>('*')].flatMap((e) => {
+    if (!(e instanceof HTMLElement) || e.matches(PINPOINT)) return [];
+    // Only the extension has browser.dom, which opens the closed ones.
+    const shadow = browser.dom?.openOrClosedShadowRoot(e) ?? e.shadowRoot;
+    return shadow ? rootsOf(shadow) : [];
+  });
+  return [root, ...inside];
 }
 
 function textOf(e: HTMLElement, words: string): string {
@@ -92,16 +118,21 @@ function textOf(e: HTMLElement, words: string): string {
 
 /**
  * Hides Pinpoint itself and what the visitor typed, while the picture is taken. Nothing is closed:
- * a comment being written stays as it is. Returns what shows everything again.
+ * a comment being written stays as it is. Frames are hidden whole: a card number is often typed in
+ * one, and nothing here can reach inside. Returns what shows everything again.
  */
 export function hideForPicture(): () => void {
-  const sheet = document.createElement('style');
   const editable = '[contenteditable]:not([contenteditable=false])';
-  sheet.textContent = `
-    ${PINPOINT} { opacity: 0 !important; }
+  const css = `
+    :is(${PINPOINT}, iframe, frame, object, embed) { opacity: 0 !important; }
     :is(${TYPED}, ${editable}), ${editable} * {
       -webkit-text-fill-color: transparent !important; text-shadow: none !important; }
     :is(input, textarea)::placeholder { -webkit-text-fill-color: revert !important; }`;
-  document.documentElement.append(sheet);
-  return () => sheet.remove();
+  const sheets = rootsOf(document).map((root) => {
+    const sheet = document.createElement('style');
+    sheet.textContent = css;
+    (root instanceof Document ? root.documentElement : root).append(sheet);
+    return sheet;
+  });
+  return () => sheets.forEach((sheet) => sheet.remove());
 }

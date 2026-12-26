@@ -66,6 +66,7 @@ export function createViewer() {
   });
 
   return {
+    close: () => hide(true),
     dispose() {
       stop();
       hide(false);

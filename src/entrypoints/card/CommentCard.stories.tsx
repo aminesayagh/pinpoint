@@ -186,6 +186,23 @@ export const Delete: Story = {
   },
 };
 
+/** An answer deleted: the room made under the card for its menu goes with it. */
+export const DeleteAnswer: Story = {
+  beforeEach: seed([{ text: 'The footer link is broken', answers: ['Only in French'] }]),
+  play: async ({ canvas }) => {
+    await canvas.findByText('Only in French');
+    const more = canvas.getAllByRole('button', { name: i18n.t('common.more') });
+    await userEvent.click(more.at(-1)!);
+    const menu = within(document.body);
+    await userEvent.click(await menu.findByRole('menuitem', { name: i18n.t('common.delete') }));
+    await expect(document.querySelector('[role=dialog][style*="96px"]')).not.toBeNull();
+    (await menu.findByRole('menuitem', { name: i18n.t('common.sure') })).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(canvas.queryByText('Only in French')).toBeNull());
+    await expect(document.querySelector('[role=dialog][style*="96px"]')).toBeNull();
+  },
+};
+
 /** Requested from Linear, not confirmed yet: no menu, no reply; it says so. */
 export const WaitingToBeSent: Story = {
   beforeEach: async () => {

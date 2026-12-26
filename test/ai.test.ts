@@ -65,6 +65,25 @@ test('an amount repeated by the part around it is counted once', () => {
   assert.deepEqual(measurePrices(bill('About us')), ['no amount found in the text of this screen']);
 });
 
+test('a quantity before a price is not a part of it', () => {
+  const parts = bill('Shoes 2 499,00 €', ['Bag', '10,00 €'], ['Total', '509,00 €']);
+  const price = { ...parts[0]!, id: 6, text: '499,00 €', up: 1 };
+  assert.ok(says([...parts, price], /equal/));
+});
+
+test('a dash between two prices is a range, not a line of the bill', () => {
+  assert.ok(!says(bill('From €10 – €20'), /– €20 \(/));
+  for (const range of ['€10 – €20', '€10-€20', '10 € – 20 €'])
+    assert.ok(says(bill(range, ['Hat', '€5'], ['Bag', '€7'], ['Total', '€12']), /equal/), range);
+  assert.ok(says(bill('Shoes €50 -€20', ['Total', '€30']), /equal/), 'a discount stays one');
+});
+
+test('each currency adds up apart', () => {
+  const both = bill('Shoes €50 ($55)', 'Bag €10 ($11)', 'Total €60 ($66)');
+  assert.equal(measurePrices(both).filter((f) => /: equal/.test(f)).length, 2);
+  assert.ok(!says(both, /difference/));
+});
+
 test('a comment keeps what is around its part, inside the screen', () => {
   const screen = { width: 1000, height: 700 };
   assert.deepEqual(withAround({ x: 960, y: 0, width: 40, height: 20 }, screen), {
