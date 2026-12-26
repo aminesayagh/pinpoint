@@ -297,6 +297,12 @@ const talkClass = tv({
   },
 });
 
+/**
+ * Replies started and not sent, by comment: closing a card never loses one.
+ * ponytail: in memory, so a reload of the page loses them; sessionStorage if that is ever felt.
+ */
+const unfinished = new Map<string, { text: string; images: Blob[] }>();
+
 export function CommentItem({
   comment: c,
   open,
@@ -361,8 +367,13 @@ export function CommentItem({
   // "@" offers the team of this comment's own session (UC-80).
   const members = useTeamMembers(c.session_id);
   const [ownError, setError] = useState('');
-  const [replyText, setReplyText] = useState('');
-  const replyImages = useImageInput();
+  const [replyText, setReplyText] = useState(() => unfinished.get(c.id)?.text ?? '');
+  const replyImages = useImageInput(unfinished.get(c.id)?.images);
+  const { images } = replyImages;
+  useEffect(() => {
+    if (replyText || images.length) unfinished.set(c.id, { text: replyText, images });
+    else unfinished.delete(c.id);
+  }, [c.id, replyText, images]);
   const { cut, ref: lineRef } = useCut();
   const error = ownError || outsideError;
   // Sent or waiting for a check: what is in Linear is no longer changed from here.
@@ -613,7 +624,10 @@ export function CommentItem({
                   undefined,
                   images,
                 ),
-              () => setReplyText(''),
+              () => {
+                unfinished.delete(c.id); // here too: the card may have closed since
+                setReplyText('');
+              },
             )
           }
         />

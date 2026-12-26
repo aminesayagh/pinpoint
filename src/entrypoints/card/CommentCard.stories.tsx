@@ -1,5 +1,6 @@
 // The comment card (#179): a saved comment, opened from its pin on the page. It reads and writes
 // the comment in the local database itself: each story makes one first.
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, mocked, userEvent, waitFor, within } from 'storybook/test';
 import { i18n } from '#i18n';
@@ -117,6 +118,38 @@ export const Reply: Story = {
     await userEvent.type(reply, 'Also on mobile{Enter}');
     await expect(await canvas.findByText('Also on mobile')).toBeVisible();
     await waitFor(() => expect(reply).toHaveValue(''));
+  },
+};
+
+/** A click elsewhere closes the card: a reply she started is there when it opens again. */
+export const UnfinishedReply: Story = {
+  beforeEach: seed([{ text: 'The footer link is broken' }]),
+  render: function Reopened() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(!open)}>
+          Open or close
+        </button>
+        {open && <CommentCard id={id} />}
+      </>
+    );
+  },
+  play: async ({ canvas }) => {
+    const field = () => canvas.findByRole('combobox', { name: i18n.t('field.reply') });
+    const press = () => userEvent.click(canvas.getByRole('button', { name: 'Open or close' }));
+    await userEvent.type(await field(), 'Also on');
+    await press();
+    await expect(canvas.queryByRole('dialog')).toBeNull();
+    await press();
+    await expect(await field()).toHaveValue('Also on');
+    // Sent, it doesn't come back.
+    await userEvent.type(await field(), ' mobile{Enter}');
+    await expect(await canvas.findByText('Also on mobile')).toBeVisible();
+    await waitFor(async () => expect(await field()).toHaveValue(''));
+    await press();
+    await press();
+    await expect(await field()).toHaveValue('');
   },
 };
 

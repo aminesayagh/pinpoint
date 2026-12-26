@@ -32,8 +32,8 @@ export function acceptImages(files: File[]) {
  * The images of a comment being written, and the handlers that add them: `onPaste` for the text
  * box (text still pastes as before), and the drop handlers for the area around it.
  */
-export function useImageInput() {
-  const [images, setImages] = useState<Blob[]>([]);
+export function useImageInput(initial: Blob[] = []) {
+  const [images, setImages] = useState(initial);
   const [error, setError] = useState<string>();
   const [dragging, setDragging] = useState(false);
   const add = (files: File[]) => {
