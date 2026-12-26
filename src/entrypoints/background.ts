@@ -266,7 +266,7 @@ export default defineBackground(() => {
         await injectContentScript(p.tabId).catch(() => {});
         if (!(await inProgress())) await createSession({ metadata: environment() });
       })
-      .catch(() => {}));
+      .catch((e) => console.error('Start session failed', e)));
   inBackground('startPending', () => void startPending());
   browser.permissions.onAdded.addListener(() => void startPending());
   browser.permissions.onRemoved.addListener(() => {

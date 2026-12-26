@@ -353,7 +353,8 @@ const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 export function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 7, {
+  if (dbPromise) return dbPromise;
+  const opening = openDB<PinpointDB>('pinpoint', 7, {
     upgrade(d, old) {
       // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
       // moved. Write a migration once Pinpoint has other users.
@@ -365,8 +366,17 @@ export function db() {
       void dbPromise?.then((d) => d.close());
       dbPromise = undefined;
     },
+    // The browser closed it on its own (its storage failed): reopen on next use.
+    terminated: forget,
   }).then(async (d) => (await ensureDefaults(d), d));
-  return dbPromise;
+  dbPromise = opening;
+  // A failure isn't kept: the next use tries again, instead of failing until the page reloads.
+  opening.catch(forget);
+  return opening;
+
+  function forget() {
+    if (dbPromise === opening) dbPromise = undefined;
+  }
 }
 
 function createStores(d: IDBPDatabase<PinpointDB>) {
