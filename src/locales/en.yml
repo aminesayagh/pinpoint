@@ -397,11 +397,6 @@ pins:
   comment: Comment $1
   frame: Pinpoint comment $1
   composer: Pinpoint comment
-picker:
-  pick: Click the element that needs a change, or drag around several
-  record: Drag over what to record
-  area: Drag over what needs a change
-  esc: Esc cancels
 media:
   previous: Previous image
   next: Next image

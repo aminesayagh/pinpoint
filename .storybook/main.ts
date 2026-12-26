@@ -60,6 +60,7 @@ const config: StorybookConfig = {
       ...vite.optimizeDeps,
       include: [
         ...(vite.optimizeDeps?.include ?? []),
+        'react-aria',
         'frimousse',
         'yet-another-react-lightbox',
         '@react-aria/utils',

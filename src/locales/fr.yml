@@ -397,11 +397,6 @@ pins:
   comment: Commentaire $1
   frame: Commentaire Pinpoint $1
   composer: Commentaire Pinpoint
-picker:
-  pick: Cliquez sur l'élément qui doit changer, ou entourez-en plusieurs
-  record: Entourez ce qu'il faut enregistrer
-  area: Entourez ce qui doit changer
-  esc: Échap pour annuler
 media:
   previous: Image précédente
   next: Image suivante

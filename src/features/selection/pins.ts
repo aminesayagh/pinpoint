@@ -96,7 +96,7 @@ export function createPins() {
       .who span { flex: none; color: var(--pp-color-text-muted); }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* The open comment's rectangle; the rest of the page dims, as when writing. */
-      .area { position: fixed; border: 2px solid color-mix(in srgb, var(--pp-color-action) 80%, transparent);
+      .area { position: fixed; border: 2px solid var(--pp-color-action);
               border-radius: var(--pp-radius-mark); box-sizing: border-box; pointer-events: none;
               box-shadow: 0 0 0 100vmax var(--pp-color-veil); }
       ${handleCss('.area')}

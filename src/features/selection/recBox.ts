@@ -24,7 +24,7 @@ export function createRecBox(discard: () => void) {
       const style = document.createElement('style');
       style.textContent = `${pageVariables}
         div { position: absolute; inset: 0; box-sizing: border-box;
-              border: 2px dashed var(--pp-color-danger); border-radius: var(--pp-radius-mark); }`;
+              border: 2px solid var(--pp-color-danger); border-radius: var(--pp-radius-mark); }`;
       root.append(style, document.createElement('div'));
       const modal = [...document.querySelectorAll(':modal')].at(-1);
       (modal ?? document.documentElement).append(layer);
