@@ -82,6 +82,7 @@ export function createPins() {
                background: var(--pp-color-action); color: var(--pp-color-action-on);
                font: 600 var(--pp-text-body)/${SIZE - 4}px var(--pp-font-page);
                font-variant-numeric: tabular-nums; box-shadow: var(--pp-shadow-page); cursor: pointer; }
+      button[hidden] { display: none; }
       /* The hover pill (design: Pins on the page): it opens over the pin, the picture in its place. */
       .pill { position: fixed; display: flex; align-items: center; gap: 8px; width: max-content;
               max-width: 340px; padding: 8px 16px 8px 8px; box-sizing: border-box;
@@ -293,15 +294,15 @@ export function createPins() {
       const k = same.get(key) ?? 0;
       same.set(key, k + 1);
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
-      button.hidden = hidden || off;
-      // At the center of the rectangle; on its top-right corner once its card is open. Inside
-      // the window, EDGE from its sides: its width without the scrollbar (innerWidth counts it).
-      const isOpen = open?.id === pin.id && !button.hidden;
-      // Open: just past the corner, so the corner's handle stays free to drag.
-      const step = isOpen ? 0 : k * (SIZE + 2);
-      const row = isOpen ? SIZE : all.get(key)!.length * (SIZE + 2) - 2;
-      const x = isOpen ? r.right + SIZE / 2 + 8 : r.left + r.width / 2;
-      const y = isOpen ? r.top - SIZE / 2 - 8 : r.top + r.height / 2;
+      const isOpen = open?.id === pin.id && !hidden && !off;
+      // Its card open, the pin is gone: the frame around the rectangle says it all.
+      button.hidden = hidden || off || isOpen;
+      // At the center of the rectangle. Inside the window, EDGE from its sides: its width without
+      // the scrollbar (innerWidth counts it).
+      const step = k * (SIZE + 2);
+      const row = all.get(key)!.length * (SIZE + 2) - 2;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
       p.left = Math.max(EDGE, Math.min(x - row / 2, width - row - EDGE)) + step;
       p.top = Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE));
       button.style.left = `${p.left}px`;
@@ -320,23 +321,10 @@ export function createPins() {
     if (over) placePill();
     if (open) {
       const i = pins.findIndex((x) => x.pin.id === open!.id);
-      const p = pins[i];
-      if (!p || p.button.hidden) close();
+      if (frameEl.hidden)
+        close(); // its rectangle isn't on the page
       else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
-      else {
-        // Beside the rectangle and its pin. The pin's place as just written: reading it back would
-        // lay the page out again.
-        const box = boxes[i]!;
-        const left = Math.min(p.left, box.left);
-        const top = Math.min(p.top, box.top);
-        const around = new DOMRect(
-          left,
-          top,
-          Math.max(p.left + SIZE, box.right) - left,
-          Math.max(p.top + SIZE, box.bottom) - top,
-        );
-        void placeBeside(around, open.frame, { gap: GAP, pad: PAD, height: open.card });
-      }
+      else void placeBeside(boxes[i]!, open.frame, { gap: GAP, pad: PAD, height: open.card });
     }
   };
   function close() {
@@ -344,7 +332,6 @@ export function createPins() {
       warm?.hide();
       Object.assign(open.frame.style, { height: '', width: '' });
       open.frame.hidden = true;
-      pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'false');
     }
     open = undefined;
     poke();
@@ -383,7 +370,6 @@ export function createPins() {
     w.frame.title = i18n.t('pins.frame', [p.pin.n]);
     w.show({ id, edit });
     w.frame.hidden = false;
-    p.button.setAttribute('aria-expanded', 'true');
     open = { id, frame: w.frame };
     poke();
     w.frame.focus(); // its card takes the focus once drawn (CommentCard)
@@ -434,11 +420,9 @@ export function createPins() {
       button.type = 'button';
       button.textContent = String(pin.n);
       button.setAttribute('aria-label', i18n.t('pins.comment', [pin.n]));
-      button.setAttribute('aria-expanded', 'false');
       button.addEventListener('click', () => {
         hidePill(true);
-        if (open?.id === pin.id) close();
-        else openCard(pin.id);
+        openCard(pin.id);
       });
       button.addEventListener('pointerenter', () => showPill({ pin, button }));
       button.addEventListener('pointerleave', () => hidePill());
@@ -457,7 +441,6 @@ export function createPins() {
       warm = undefined;
     }
     if (open && !pins.some((p) => p.pin.id === open!.id)) close();
-    if (open) pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'true');
     // The card's frame loads in a quiet moment, so the first card opens at once too.
     if (pins.length) requestIdleCallback(() => pins.length && cardFrame(), { timeout: 3000 });
     if (pins.length) watch ??= follow(place);

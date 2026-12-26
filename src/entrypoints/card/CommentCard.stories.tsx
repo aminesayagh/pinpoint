@@ -1,7 +1,6 @@
 // The comment card (#179): a saved comment, opened from its pin on the page. It reads and writes
 // the comment in the local database itself: each story makes one first.
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
 import { expect, fn, mocked, userEvent, waitFor, within } from 'storybook/test';
 import { i18n } from '#i18n';
 import { useTeamMembers } from '@/features/board/useMentions';
@@ -221,13 +220,12 @@ const ai = {
 } satisfies AiReply;
 /** The comments of the board, by code. */
 const ids: Record<string, string> = {};
-/** The card beside its pin; the pin closes it, and opens it again. */
+/** The card beside the part she chose. */
 function OnPage({ code, state, gone }: { code: string; state?: AiReply['state']; gone?: boolean }) {
-  const [open, setOpen] = useState(true);
   return (
     <ChosenPage
       height={code === 'G02' ? 'tall' : 'card'}
-      onPin={() => setOpen(!open)}
+      pin={false}
       gone={
         gone && (
           <ToolkitBar
@@ -242,7 +240,7 @@ function OnPage({ code, state, gone }: { code: string; state?: AiReply['state'];
         )
       }
     >
-      {open && <CommentCard id={ids[code]!} gone={gone} ai={{ ...ai, state }} />}
+      <CommentCard id={ids[code]!} gone={gone} ai={{ ...ai, state }} />
     </ChosenPage>
   );
 }
@@ -390,13 +388,6 @@ export const AllVariations: Story = {
       (await at(canvas, 'G08')).getByRole('button', { name: i18n.t('comment.askInChat') }),
     );
     await expect(ai.onAskInChat).toHaveBeenCalledOnce();
-
-    // The pin closes its card, and opens it again.
-    const first = within(canvas.getByTestId('G01'));
-    await userEvent.click(first.getByRole('button', { name: 'Comment 4' }));
-    await expect(first.queryByRole('dialog')).toBeNull();
-    await userEvent.click(first.getByRole('button', { name: 'Comment 4' }));
-    await first.findByRole('dialog');
 
     const reply = (await at(canvas, 'G09')).getByRole('combobox');
     await userEvent.type(reply, 'Where should I write them?');

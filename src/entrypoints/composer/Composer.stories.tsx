@@ -227,7 +227,7 @@ export const AllVariations: Story = {
       userEvent.click(at(code).getByRole('button', { name }));
 
     // Nothing but the field: no tool, no send button.
-    await expect(at('E01').getAllByRole('button')).toHaveLength(1); // the pin
+    await expect(at('E01').queryByRole('button')).toBeNull();
     await expect(
       await at('E02').findByRole('list', { name: i18n.t('images.pasted') }),
     ).toBeVisible();

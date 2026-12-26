@@ -181,6 +181,18 @@ export const Y06FoundByTheAI: Story = {
   },
 };
 
+/** Its card open, the pin is gone; a click elsewhere closes the card, and the pin is back. */
+export const OpenAndClose: Story = {
+  play: async () => {
+    const one = await pin(1);
+    one.click();
+    await waitFor(() => expect(one.checkVisibility()).toBe(false));
+    await expect((await pin(2)).checkVisibility()).toBe(true);
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await waitFor(() => expect(one.checkVisibility()).toBe(true));
+  },
+};
+
 /** Not a state: the card's frame, which a click on a pin of the stories above opens. */
 export const CardFrame: Story = {
   tags: ['!dev', '!test', '!autodocs'],
