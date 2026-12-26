@@ -5,7 +5,7 @@ import { useTeamMembers } from '@/features/board/useMentions';
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
 import { fromPage, toPage } from '@/lib/framePort';
-import { Button, tv } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toExtension, type FromPage, MAX_IMAGES_BYTES } from '@/lib/messages';
 import {
@@ -22,10 +22,7 @@ const BODY = { current: document.body };
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
 /** The question that takes the box's place. */
-const askClass = tv({
-  base: 'flex flex-1 flex-col gap-medium rounded-field bg-surface p-small text-sm shadow-page',
-  variants: { drop: { true: 'ml-8' } },
-});
+const askClass = 'flex flex-col gap-medium rounded-field bg-surface p-small text-sm shadow-page';
 const send = async (m: FromPage) => {
   await toExtension(m);
   toPage('close');
@@ -33,19 +30,16 @@ const send = async (m: FromPage) => {
 
 /**
  * `recorded`: a recorded box (opened without handles: composer.ts). `video` and `ai` wait for the
- * page script and the backend: only the stories give them. `drop`: the mark beside the box, until
- * the page draws the numbered pin.
+ * page script and the backend: only the stories give them.
  */
 export function Composer({
   recorded,
   video,
   ai,
-  drop = true,
 }: {
   recorded: boolean;
   video?: { file: Blob; poster?: Blob };
   ai?: boolean;
-  drop?: boolean;
 }) {
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -141,7 +135,7 @@ export function Composer({
       <div
         role="alertdialog"
         aria-labelledby="discard-title"
-        className={askClass({ drop })}
+        className={askClass}
         onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}
       >
         <p className="px-tiny pt-tiny text-muted">
@@ -162,23 +156,18 @@ export function Composer({
     );
 
   return (
-    <div className="flex items-start gap-2">
-      {drop && (
-        <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-accent shadow-page" />
-      )}
-      <CommentField
-        variant="new"
-        text={text}
-        setText={setText}
-        images={imgs}
-        members={members}
-        ai={ai}
-        video={video}
-        error={error}
-        onSubmit={submit}
-        onEscape={cancel}
-        onViewer={viewerFrame}
-      />
-    </div>
+    <CommentField
+      variant="new"
+      text={text}
+      setText={setText}
+      images={imgs}
+      members={members}
+      ai={ai}
+      video={video}
+      error={error}
+      onSubmit={submit}
+      onEscape={cancel}
+      onViewer={viewerFrame}
+    />
   );
 }

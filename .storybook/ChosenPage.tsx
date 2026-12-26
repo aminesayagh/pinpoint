@@ -10,18 +10,15 @@ const page = tv({
 
 /**
  * The invented shop, dim around the part she chose (pins.ts and composer.ts draw it on a real
- * page), its pin while she writes, and what opened beside it. `gone`: that part left the page, and what opened
+ * page), and what opened beside it. `gone`: that part left the page, and what opened
  * sits above the toolkit's place.
  */
 export function ChosenPage({
   height,
-  pin = true,
   gone,
   children,
 }: {
   height: 'box' | 'card' | 'tall';
-  /** Hers while she writes; none once saved, beside its open card. */
-  pin?: boolean;
   /** The toolkit, when the part is gone. */
   gone?: ReactNode;
   children: ReactNode;
@@ -56,11 +53,6 @@ export function ChosenPage({
             className="absolute top-[90px] left-4 h-[158px] w-32 rounded-(--pp-radius-mark) border-2 border-accent"
             style={{ boxShadow: '0 0 0 100vmax var(--pp-color-veil)' }}
           />
-          {pin && (
-            <span className="absolute top-[74px] left-32 grid size-8 place-items-center rounded-full border-2 border-white bg-accent font-semibold text-accent-foreground">
-              4
-            </span>
-          )}
           <div className="absolute top-[90px] left-43 w-82">{children}</div>
         </>
       )}

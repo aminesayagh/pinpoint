@@ -258,7 +258,6 @@ function OnPage({ code, state, gone }: { code: string; state?: AiReply['state'];
   return (
     <ChosenPage
       height={code === 'G02' ? 'tall' : 'card'}
-      pin={false}
       gone={
         gone && (
           <ToolkitBar

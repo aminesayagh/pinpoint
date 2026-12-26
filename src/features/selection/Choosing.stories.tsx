@@ -20,7 +20,9 @@ import { addHandles, handleCss } from './resize';
 /** The box closes once saved or cancelled, as its frame does on a real page. */
 let closeBox = () => {};
 
-/** The part she chose, lit, its four corners to drag; its pin, and the comment box beside it. */
+/**
+ * The part she chose, lit, its four corners to drag, and the comment box beside it; on
+ * the very spot, for a pin. */
 function Chosen({ rect, onRect }: { rect: DOMRect; onRect: (r: DOMRect) => void }) {
   const point = !rect.width;
   const outline = useRef<HTMLDivElement>(null);
@@ -32,12 +34,9 @@ function Chosen({ rect, onRect }: { rect: DOMRect; onRect: (r: DOMRect) => void 
   }, [onRect]);
   // Placed once, as on a real page: resizing the part doesn't move the box she writes in.
   useEffect(
-    () => void placeBeside(now.current, box.current!, { gap: point ? 24 : 8, pad: 0 }),
+    () => void placeBeside(now.current, box.current!, { gap: point ? 0 : 8, pad: 0 }),
     [point],
   );
-  const pin = point
-    ? { left: rect.x - 16, top: rect.y - 16 }
-    : { left: rect.right + 8, top: Math.max(rect.top - 40, 8) };
   return (
     <>
       <style>{handleCss('.chosen')}</style>
@@ -55,14 +54,8 @@ function Chosen({ rect, onRect }: { rect: DOMRect; onRect: (r: DOMRect) => void 
           }}
         />
       )}
-      <span
-        className="fixed grid size-8 place-items-center rounded-full border-2 border-white bg-accent font-semibold text-accent-foreground"
-        style={pin}
-      >
-        4
-      </span>
       <div ref={box} className="fixed w-80">
-        <Composer recorded={false} ai drop={false} />
+        <Composer recorded={false} ai />
       </div>
     </>
   );
@@ -274,6 +267,19 @@ export const J08Recording: Story = {
     await draw(canvas, true);
     await waitFor(() => expect(document.querySelector('pinpoint-rec-box')).not.toBeNull());
     await expect(overlay()).toBeNull();
+  },
+};
+
+/** A pin placed: the box opens on the very spot, with no pin beside it. */
+export const PinPlaced: Story = {
+  args: { start: 'pin' },
+  play: async ({ canvas }) => {
+    await mouse(['move', 300, 300], ['down', 300, 300], ['up', 300, 300]);
+    const field = await canvas.findByRole('combobox');
+    await waitFor(() => {
+      const r = field.closest('.fixed')!.getBoundingClientRect();
+      expect([Math.round(r.x), Math.round(r.y)]).toEqual([300, 300]);
+    });
   },
 };
 

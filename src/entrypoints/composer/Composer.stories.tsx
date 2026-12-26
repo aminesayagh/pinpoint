@@ -131,7 +131,7 @@ export const DiscardQuestion: Story = {
   },
 };
 
-/** The invented shop, dim around the part she chose, its pin, and the box beside it. */
+/** The invented shop, dim around the part she chose, and the box beside it. */
 function OnPage(
   props: Partial<ComponentProps<typeof Composer>> & { filmed?: boolean; tall?: boolean },
 ) {
@@ -146,7 +146,6 @@ function OnPage(
           recorded={!!filmed}
           video={poster && { file: new Blob([], { type: 'video/webm' }), poster }}
           ai
-          drop={false}
           {...box}
         />
       </div>

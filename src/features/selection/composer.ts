@@ -71,7 +71,7 @@ export function createComposer(onClose: () => void = () => {}) {
         iframe { position: fixed; width: ${WIDTH + 2 * PAD}px; height: ${START}px;
                  border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light dark; }
         /* Entrance, each time the layer shows: the box rises toward the element, the ring fades
-           in (the pin pops, in the frame). */
+           in. */
         iframe { animation: pp-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
                  transform-origin: top left; --from: 6px; }
         iframe.above { transform-origin: bottom left; --from: -6px; }
