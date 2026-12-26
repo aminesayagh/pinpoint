@@ -5,6 +5,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { i18n } from '#i18n';
 import { Button, tv } from '@/components/ui';
 import { Board, type Section } from '../../../.storybook/Board';
+import { cursorArt, cursorOf } from '@/features/selection/cursors';
 import { ToolkitBar } from './ToolkitBar';
 
 type Props = ComponentProps<typeof ToolkitBar>;
@@ -14,19 +15,12 @@ const ground = tv({
   variants: {
     up: { true: 'items-end', false: 'items-start' },
     page: { light: 'bg-white text-neutral-900', dark: 'bg-neutral-950 text-white' },
-    /** The cursor over the page, as picker.ts sets it. */
-    tool: {
-      pin: 'cursor-crosshair',
-      element: 'cursor-pointer',
-      area: 'cursor-crosshair',
-      record: 'cursor-crosshair',
-    },
   },
 });
 /** An invented shop, so that the glass has something behind it: white, or dark. */
 function Page({ page = 'light', up = true, ...props }: Partial<Props>) {
   return (
-    <div className={ground({ page, up, tool: props.tool })}>
+    <div className={ground({ page, up })} style={{ cursor: props.tool && cursorOf(props.tool) }}>
       <div aria-hidden className="absolute inset-0 -z-10 flex flex-col px-6 pt-5 text-sm">
         <span className="text-3xl font-bold">Autumn collection</span>
         <span className="mt-1">New arrivals, in stores and online from Monday.</span>
@@ -324,5 +318,56 @@ export const TryIt: Story = {
       },
       { interval: 100 },
     );
+  },
+};
+
+const CURSORS = [
+  ['Q01', 'pin', 'a pin on a place'],
+  ['Q02', 'element', 'an element'],
+  ['Q03', 'area', 'an area'],
+  ['Q04', 'record', 'a video'],
+] as const;
+/** The cursors (design: Comment cursors), drawn still; move over a page to hold the real one. */
+export const Cursors: Story = {
+  args: { sections: [] },
+  render: () => (
+    <Board
+      width={546}
+      sections={(['light', 'dark'] as const).map((page) => ({
+        title: page === 'light' ? 'On the page' : 'On a dark page',
+        rows: [
+          CURSORS.map(([code, tool, label]) => {
+            const { src, x, y } = cursorArt(tool);
+            return {
+              code: page === 'light' ? code : `${code} dark`,
+              label,
+              view: (
+                <div className="relative">
+                  <Page tool={tool} page={page} />
+                  <img
+                    src={src}
+                    alt=""
+                    className="pointer-events-none absolute"
+                    style={{ left: 330 - x, top: 120 - y }}
+                  />
+                </div>
+              ),
+            };
+          }),
+        ],
+      }))}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    // The pictures show, and their blue is the design's.
+    const blue = getComputedStyle(canvasElement).getPropertyValue('--pp-color-action').trim();
+    for (const img of canvasElement.querySelectorAll('img')) {
+      await waitFor(() => expect(img.naturalWidth).toBeGreaterThan(0));
+      // All but the area's, a plain cross.
+      if (!img.src.includes(cursorArt('area').src))
+        await expect(decodeURIComponent(img.src)).toContain(blue);
+      const over = getComputedStyle(img.previousElementSibling!).cursor;
+      await expect(over).toMatch(/^url\(.+\) \d+ \d+, (crosshair|pointer)$/);
+    }
   },
 };
