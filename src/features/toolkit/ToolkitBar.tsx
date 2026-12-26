@@ -18,7 +18,15 @@ import {
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { Hint } from '@/components/IconButton';
 import { Resize, Show } from '@/components/Show';
-import { Button, Separator, ToggleButton, ToggleButtonGroup, Toolbar, tv } from '@/components/ui';
+import {
+  Button,
+  SelectionIndicator,
+  Separator,
+  ToggleButton,
+  ToggleButtonGroup,
+  Toolbar,
+  tv,
+} from '@/components/ui';
 import { clock } from '@/lib/clock';
 import { cssVar } from '@/lib/cssVar';
 import { SCREENS, type CaptureMode, type Screen } from '@/lib/messages';
@@ -56,14 +64,34 @@ const pixels = (size: Size) =>
 /** From the button to its tooltip: past the bar's own padding and border. */
 const TIP_OFFSET = 9;
 
+/**
+ * Each button answers the mouse: its icon grows a little on hover, and it springs back from a press.
+ * Its own size never changes, so nothing moves around it.
+ */
+const lively = [
+  'rounded-lg transition-[scale,background-color,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
+  'data-pressed:scale-92 motion-reduce:data-pressed:scale-100',
+  '[&_svg]:transition-[scale] [&_svg]:duration-200 [&_svg]:ease-[inherit]',
+  'motion-safe:data-hovered:[&_svg]:scale-110',
+];
+const press = tv({ base: lively });
 /** Chosen: black, as every chosen toggle. */
 const toggle = tv({
-  base: 'rounded-lg data-selected:bg-foreground data-selected:text-background data-selected:data-hovered:bg-foreground/85 data-selected:data-pressed:bg-foreground/85',
+  base: [lively, 'data-selected:text-background'],
   variants: {
+    /** The sizes: the black is one shape, which glides from a size to the next. */
+    glides: {
+      true: 'data-selected:bg-transparent data-selected:data-hovered:bg-transparent data-selected:data-pressed:bg-transparent',
+      false:
+        'data-selected:bg-foreground data-selected:data-hovered:bg-foreground/85 data-selected:data-pressed:bg-foreground/85',
+    },
     count: { true: 'gap-1 px-2 [&_svg]:mx-0' },
     row: { true: 'w-full justify-start gap-2 px-2 [&_svg]:mx-0' },
   },
+  defaultVariants: { glides: false },
 });
+const glide =
+  'absolute inset-0 -z-10 rounded-lg bg-foreground transition-[translate,width,height] duration-300 ease-out-quint motion-reduce:transition-none in-data-hovered:bg-foreground/85';
 /** The bar, what opens from it and its messages; on the other side when the bar is at the top. */
 const box = tv({
   base: 'flex w-max items-center gap-2 text-sm text-foreground',
@@ -150,9 +178,10 @@ export function ToolkitBar({
             variant="ghost"
             isIconOnly={!row && !n}
             aria-label={n ? `${label}, ${i18n.t('toolkit.commentCount', n)}` : label}
-            className={toggle({ row, count: !row && n > 0 })}
+            className={toggle({ glides: true, row, count: !row && n > 0 })}
             onPress={() => setOpen(false)}
           >
+            <SelectionIndicator className={glide} />
             <Icon />
             {content}
           </ToggleButton>
@@ -227,7 +256,7 @@ export function ToolkitBar({
                     isIconOnly
                     size="sm"
                     variant="ghost"
-                    className="rounded-lg"
+                    className={press()}
                     aria-label={i18n.t(video.paused ? 'toolkit.recResume' : 'toolkit.recPause')}
                     onPress={() => onVideo(video.paused ? 'resume' : 'pause')}
                   >
@@ -236,7 +265,7 @@ export function ToolkitBar({
                 )}
                 {tip(
                   i18n.t('toolkit.recSave'),
-                  <Button size="sm" className="rounded-lg" onPress={() => onVideo('save')}>
+                  <Button size="sm" className={press()} onPress={() => onVideo('save')}>
                     {i18n.t('common.save')}
                   </Button>,
                 )}
@@ -278,7 +307,7 @@ export function ToolkitBar({
                   isIconOnly
                   size="sm"
                   variant="ghost"
-                  className="rounded-lg"
+                  className={press()}
                   aria-label={i18n.t(CHAT[chat])}
                   onPress={onChat}
                 >
@@ -306,7 +335,7 @@ export function ToolkitBar({
               i18n.t('toolkit.done'),
               <Button
                 size="sm"
-                className="rounded-lg"
+                className={press()}
                 onPress={() => (writing ? setAsked(true) : onDone())}
               >
                 {i18n.t('toolkit.doneLabel')}
