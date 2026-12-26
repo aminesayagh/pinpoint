@@ -17,7 +17,7 @@ export function Hint({
   children,
 }: {
   label: string;
-  /** A keyboard shortcut shown after the label, lighter: the name reads first. */
+  /** A keyboard shortcut, or a screen's size, after the label, lighter: the name reads first. */
   shortcut?: string;
   plain?: boolean;
   placement?: Placement;

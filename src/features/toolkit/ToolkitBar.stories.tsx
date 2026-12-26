@@ -1,4 +1,4 @@
-// "Toolkit" (#184): the twelve variations of the design, then one to try.
+// "Toolkit" (#184): the thirteen variations of the design, then one to try.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
@@ -34,6 +34,7 @@ const sections: Section[] = [
         v('K01', 'in progress'),
         v('K02', 'no comment yet', { counts: none }),
         v('K03', 'tablet size', { size: 'tablet' }),
+        v('K13', 'the mouse is on a tool'),
       ],
     ],
   },
@@ -128,6 +129,20 @@ export const AllVariations: Story = {
     await expect(more).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(more);
     await expect(await inside('K10').findAllByRole('radio')).toHaveLength(3);
+    // The tooltips: the name, then a size's pixels or a tool's keys, lighter.
+    document.querySelector('[data-testid="K13"]')!.scrollIntoView({ block: 'center' });
+    await userEvent.hover(size('K13', 'phoneSizeFull'));
+    await waitFor(() =>
+      expect(document.querySelector('[role=tooltip]')).toHaveTextContent(
+        `${i18n.t('toolkit.phone')} · 390 × 844`,
+      ),
+    );
+    await userEvent.hover(inside('K13').getByRole('button', { name: i18n.t('toolkit.dropPin') }));
+    await waitFor(() =>
+      expect(document.querySelector('[role=tooltip]')).toHaveTextContent(
+        `${i18n.t('toolkit.dropPin')} · Alt+Shift+P`,
+      ),
+    );
   },
 };
 

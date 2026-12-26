@@ -21,20 +21,23 @@ import { Resize, Show } from '@/components/Show';
 import { Button, Separator, ToggleButton, ToggleButtonGroup, Toolbar, tv } from '@/components/ui';
 import { clock } from '@/lib/clock';
 import { cssVar } from '@/lib/cssVar';
-import type { CaptureMode, Screen } from '@/lib/messages';
+import { SCREENS, type CaptureMode, type Screen } from '@/lib/messages';
 
 /** The page at its real size, or shown as on a smaller screen. */
 export type Size = Screen | 'laptop';
 
-/** The ways to comment: a pin is a point of the page, with nothing selected. */
+/**
+ * The ways to comment, each with its key (Alt+Shift+key, as SHORTCUTS): a pin is a point of the
+ * page, with nothing selected.
+ */
 export type Tool = CaptureMode | 'pin';
 
 const TOOLS = [
-  ['pin', 'toolkit.dropPin', MapPin],
-  ['element', 'toolkit.selectElement', SquareDashedMousePointer],
-  ['area', 'toolkit.drawArea', Crop],
-  ['record', 'toolkit.recordBox', Video],
-] as const satisfies readonly (readonly [Tool, string, unknown])[];
+  ['pin', 'toolkit.dropPin', MapPin, 'P'],
+  ['element', 'toolkit.selectElement', SquareDashedMousePointer, 'S'],
+  ['area', 'toolkit.drawArea', Crop, 'D'],
+  ['record', 'toolkit.recordBox', Video, 'R'],
+] as const satisfies readonly (readonly [Tool, string, unknown, string])[];
 const SIZES = [
   ['laptop', 'toolkit.laptop', 'toolkit.laptopSize', Laptop],
   ['tablet', 'toolkit.tablet', 'toolkit.tabletSizeFull', Tablet],
@@ -45,6 +48,10 @@ const CHAT = {
   working: 'toolkit.chatWorking',
   answer: 'toolkit.chatAnswer',
 } as const;
+
+/** 390 × 844, lighter in the tooltip; the laptop is the window as it is. */
+const pixels = (size: Size) =>
+  size === 'laptop' ? undefined : `${SCREENS[size].width} × ${SCREENS[size].height}`;
 
 /** From the button to its tooltip: past the bar's own padding and border. */
 const TIP_OFFSET = 9;
@@ -159,7 +166,13 @@ export function ToolkitBar({
             </span>,
           )
         ) : (
-          <Hint key={id} label={label} placement={up ? 'top' : 'bottom'} offset={TIP_OFFSET}>
+          <Hint
+            key={id}
+            label={i18n.t(name)}
+            shortcut={pixels(id)}
+            placement={up ? 'top' : 'bottom'}
+            offset={TIP_OFFSET}
+          >
             {button(number)}
           </Hint>
         );
@@ -231,10 +244,11 @@ export function ToolkitBar({
             )}
           </Show>
           <Show when={!video} layout="position" pop className={group}>
-            {TOOLS.map(([id, label, Icon]) => (
+            {TOOLS.map(([id, label, Icon, key]) => (
               <Hint
                 key={id}
                 label={i18n.t(label)}
+                shortcut={`Alt+Shift+${key}`}
                 placement={up ? 'top' : 'bottom'}
                 offset={TIP_OFFSET}
               >
@@ -243,6 +257,7 @@ export function ToolkitBar({
                   size="sm"
                   variant="ghost"
                   aria-label={i18n.t(label)}
+                  aria-keyshortcuts={`Alt+Shift+${key}`}
                   isSelected={tool === id}
                   onChange={(on) => onTool(on ? id : undefined)}
                   className={toggle()}
