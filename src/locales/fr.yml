@@ -281,6 +281,12 @@ sessions:
   playFor: Reprendre $1
   continue: Reprendre la revue
 comment:
+  aiLooking: 'Je regarde cette partie de la page…'
+  aiNothing: 'Rien à signaler ici.'
+  aiFailed: "Je n'ai pas pu répondre. Votre commentaire est enregistré."
+  aiElsewhere: 'Cela concerne une autre partie de la page. Poser la question dans le chat ?'
+  askAgain: 'Redemander'
+  askInChat: 'Demander dans le chat'
   sentAs: Envoyé · $1
   show: Afficher sur la page
   edit: Modifier
@@ -339,6 +345,7 @@ images:
   removeN: Retirer l'image $1
   pasted: Images collées
 card:
+  gone: "Ce que vous aviez sélectionné n'est plus sur cette page."
   you: Vous
   comment: Commentaire
   close: Fermer

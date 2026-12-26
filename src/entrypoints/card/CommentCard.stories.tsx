@@ -1,7 +1,8 @@
 // The comment card (#179): a saved comment, opened from its pin on the page. It reads and writes
 // the comment in the local database itself: each story makes one first.
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, mocked, userEvent, waitFor, within } from 'storybook/test';
+import { useState } from 'react';
+import { expect, fn, mocked, userEvent, waitFor, within } from 'storybook/test';
 import { i18n } from '#i18n';
 import { useTeamMembers } from '@/features/board/useMentions';
 import {
@@ -15,6 +16,10 @@ import {
   getComment,
   validateComment,
 } from '@/lib/db';
+import { ToolkitBar } from '@/features/toolkit/ToolkitBar';
+import type { AiReply } from '@/features/feedback/CommentItem';
+import { Board, type Section } from '../../../.storybook/Board';
+import { ChosenPage } from '../../../.storybook/ChosenPage';
 import { connect, members, picture, seedSession } from '../../../.storybook/fakes';
 import { CommentCard } from './CommentCard';
 
@@ -32,7 +37,10 @@ const meta = {
   component: CommentCard,
   args: { id: '' },
   // As in its frame on the page.
-  decorators: [(Story) => <div className="w-[360px]">{Story()}</div>],
+  decorators: [
+    (Story, { parameters }) =>
+      parameters.board ? Story() : <div className="w-[328px]">{Story()}</div>,
+  ],
   render: (args) => <CommentCard {...args} id={id} />,
   beforeEach: () => {
     mocked(useTeamMembers).mockReturnValue(members);
@@ -204,4 +212,227 @@ export const WrittenByAnAgent: Story = {
     await body.findByRole('menuitem', { name: i18n.t('common.delete') });
     await expect(body.queryByRole('menuitem', { name: i18n.t('comment.edit') })).toBeNull();
   },
+};
+
+const ai = {
+  onAskAgain: fn(),
+  onAskInChat: fn(),
+  onDelete: fn(() => Promise.resolve()),
+} satisfies AiReply;
+/** The comments of the board, by code. */
+const ids: Record<string, string> = {};
+/** The card beside its pin; the pin closes it, and opens it again. */
+function OnPage({ code, state, gone }: { code: string; state?: AiReply['state']; gone?: boolean }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <ChosenPage
+      height={code === 'G02' ? 'tall' : 'card'}
+      pin={open ? 'close' : 4}
+      onPin={() => setOpen(!open)}
+      gone={
+        gone && (
+          <ToolkitBar
+            counts={{ laptop: 2, tablet: 1, phone: 1 }}
+            size="laptop"
+            onTool={fn()}
+            onSize={fn()}
+            onChat={fn()}
+            onDone={fn()}
+            onVideo={fn()}
+          />
+        )
+      }
+    >
+      {open && <CommentCard id={ids[code]!} gone={gone} ai={{ ...ai, state }} />}
+    </ChosenPage>
+  );
+}
+
+type Said = { text: string; by?: 'ai' };
+const MINE = 'The boots are too small on my phone.';
+const ASK = 'Is the size clear here? @AI';
+const ANSWER: Said = { text: 'No. It says “45 €” but not which sizes are left.', by: 'ai' };
+const LOOKING = { text: ASK, minutes: 0 };
+/** Each code: her comment, how long ago, and what follows it. */
+const talks: Record<string, { text: string; minutes: number; images?: number; then?: Said[] }> = {
+  G01: { text: MINE, minutes: 29, images: 2 },
+  G02: {
+    text: MINE,
+    minutes: 29,
+    then: [
+      { text: 'Also on the coat.' },
+      { text: 'Which pictures are too small? @AI' },
+      { text: 'The boots and the coat: under half the width of the others.', by: 'ai' },
+      { text: 'And on a tablet? @AI' },
+      { text: 'On a tablet, only the boots.', by: 'ai' },
+    ],
+  },
+  G03: { text: MINE, minutes: 24 * 60 },
+  G04: LOOKING,
+  G05: { text: ASK, minutes: 1, then: [ANSWER] },
+  G06: { text: ASK, minutes: 1 },
+  G07: { text: ASK, minutes: 1 },
+  G08: { text: 'Is the menu clear? @AI', minutes: 1 },
+  G09: { text: ASK, minutes: 3, then: [ANSWER] },
+  G10: { text: ASK, minutes: 1, then: [ANSWER] },
+  G11: { text: MINE, minutes: 29 },
+  G12: { text: MINE, minutes: 29, then: [{ text: 'Also on the coat.' }] },
+};
+async function seedBoard() {
+  await connect();
+  const { session } = await seedSession();
+  const d = await db();
+  const page = {
+    session_id: session.id,
+    page_url: 'https://shop.example/autumn',
+    metadata: { viewport_width: 1280, viewport_height: 800 },
+  };
+  for (const [code, { text, minutes, images = 0, then = [] }] of Object.entries(talks)) {
+    const at = Date.now() - minutes * 60_000;
+    const shots = await Promise.all(
+      Array.from({ length: images }, (_, n) => picture(`oklch(0.6 0.15 ${n * 90})`)),
+    );
+    const c = await addComment({ ...page, content: { text } }, undefined, undefined, shots);
+    await d.put('comments', { ...c, created_at: new Date(at).toISOString() });
+    ids[code] = c.id;
+    for (const [n, a] of then.entries()) {
+      const answer = a.by && (await addAiAnswer({ comment_id: c.id, agent: AGENT.reading }));
+      const reply = await addComment({
+        ...page,
+        parent_comment_id: c.id,
+        content: { text: a.text },
+        ai_answer_id: answer?.id,
+      });
+      const step = ((n + 1) * minutes * 60_000) / (then.length + 1);
+      await d.put('comments', { ...reply, created_at: new Date(at + step).toISOString() });
+    }
+  }
+}
+
+const g = (code: string, label: string, more?: { state?: AiReply['state']; gone?: boolean }) => ({
+  code,
+  label,
+  view: <OnPage code={code} {...more} />,
+});
+/** The design's board, "Comment card on the page", in its order. */
+const sections: Section[] = [
+  {
+    title: 'She opens it',
+    rows: [
+      [
+        g('G01', 'her comment'),
+        g('G02', 'with replies, a long one'),
+        g('G03', 'the part is gone', { gone: true }),
+      ],
+    ],
+  },
+  {
+    title: 'The AI answers',
+    rows: [
+      [
+        g('G04', 'the AI is looking', { state: 'looking' }),
+        g('G05', 'the AI answered'),
+        g('G06', 'nothing to say', { state: 'nothing' }),
+      ],
+      [
+        g('G07', "it couldn't answer", { state: 'failed' }),
+        g('G08', 'about somewhere else', { state: 'elsewhere' }),
+      ],
+    ],
+  },
+  {
+    title: 'She goes on',
+    rows: [
+      [
+        g('G09', 'she replies to the AI'),
+        g('G10', 'the menu of an answer'),
+        g('G11', 'she corrects it'),
+      ],
+    ],
+  },
+];
+const at = async (canvas: ReturnType<typeof within>, code: string) => {
+  const c = within(canvas.getByTestId(code));
+  await c.findByRole('dialog', { name: i18n.t('card.comment') });
+  return c;
+};
+const more = () => ({ name: i18n.t('common.more') });
+/** A menu's item, once the menu has opened. */
+const shown = async (name: string) => {
+  const el = await item(name);
+  await waitFor(() => expect(el).toBeVisible());
+};
+const item = (name: string) => within(document.body).findByRole('menuitem', { name });
+
+/** Every state of the confirmed list; a menu opens one at a time, so G12 is a story of its own. */
+export const AllVariations: Story = {
+  parameters: { board: true, layout: 'fullscreen' },
+  render: () => <Board sections={sections} width={540} />,
+  beforeEach: seedBoard,
+  play: async ({ canvas }) => {
+    // Every agent answers as "AI".
+    await expect(await (await at(canvas, 'G05')).findByText(i18n.t('chat.ai'))).toBeVisible();
+    await expect((await at(canvas, 'G03')).getByText(i18n.t('card.gone'))).toBeVisible();
+    // The long one scrolls, and its reply stays in the card.
+    const long = await at(canvas, 'G02');
+    const talk = long.getByText('Also on the coat.').closest('.overflow-y-auto')!;
+    await expect(talk.scrollHeight).toBeGreaterThan(talk.clientHeight);
+    await expect(talk.contains(long.getByRole('combobox'))).toBe(false);
+    const fromEdge = (c: typeof long) =>
+      c.getByRole('dialog').getBoundingClientRect().right -
+      c.getAllByRole('button', more())[0]!.getBoundingClientRect().right;
+    await expect(fromEdge(long)).toBe(fromEdge(await at(canvas, 'G05')));
+
+    await userEvent.click(
+      (await at(canvas, 'G07')).getByRole('button', { name: i18n.t('comment.askAgain') }),
+    );
+    await expect(ai.onAskAgain).toHaveBeenCalledOnce();
+    await userEvent.click(
+      (await at(canvas, 'G08')).getByRole('button', { name: i18n.t('comment.askInChat') }),
+    );
+    await expect(ai.onAskInChat).toHaveBeenCalledOnce();
+
+    // The pin closes its card, and opens it again.
+    const first = within(canvas.getByTestId('G01'));
+    await userEvent.click(first.getByRole('button', { name: 'Comment 4' }));
+    await expect(first.queryByRole('dialog')).toBeNull();
+    await userEvent.click(first.getByRole('button', { name: 'Comment 4' }));
+    await first.findByRole('dialog');
+
+    const reply = (await at(canvas, 'G09')).getByRole('combobox');
+    await userEvent.type(reply, 'Where should I write them?');
+    await userEvent.click((await at(canvas, 'G11')).getByRole('button', more()));
+    await userEvent.click(await item(i18n.t('comment.edit')));
+    await (await at(canvas, 'G11')).findByRole('combobox', { name: i18n.t('field.edit') });
+    const menus = (await at(canvas, 'G10')).getAllByRole('button', more());
+    await userEvent.click(menus.at(-1)!);
+    await shown(i18n.t('comment.askAgain'));
+    await shown(i18n.t('common.delete'));
+  },
+};
+
+export const G12AreYouSure: Story = {
+  name: 'G12 are you sure?',
+  parameters: { board: true, layout: 'fullscreen' },
+  render: () => (
+    <Board sections={[{ title: 'She goes on', rows: [[g('G12', 'are you sure?')]] }]} width={540} />
+  ),
+  beforeEach: seedBoard,
+  play: async ({ canvas }) => {
+    const [mine] = (await at(canvas, 'G12')).getAllByRole('button', more());
+    await userEvent.click(mine!);
+    await userEvent.click(await item(i18n.t('common.delete')));
+    await shown(i18n.t('common.sure'));
+  },
+};
+
+/** To try by hand: reply, tag, correct, delete, close with the pin. */
+export const TryIt: Story = {
+  parameters: { board: true },
+  render: () => (
+    <div className="w-[540px]">
+      <OnPage code="G05" />
+    </div>
+  ),
+  beforeEach: seedBoard,
 };

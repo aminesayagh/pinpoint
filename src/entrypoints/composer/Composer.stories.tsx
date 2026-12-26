@@ -4,9 +4,9 @@ import { useEffect, useState, type ComponentProps } from 'react';
 import { expect, mocked, userEvent, waitFor, within } from 'storybook/test';
 import { i18n } from '#i18n';
 import { useTeamMembers } from '@/features/board/useMentions';
-import { tv } from '@/components/ui';
 import { MSG } from '@/lib/messageNames';
 import { Board, type Section } from '../../../.storybook/Board';
+import { ChosenPage } from '../../../.storybook/ChosenPage';
 import { fakeBackground, members, picture } from '../../../.storybook/fakes';
 import { Composer } from './Composer';
 
@@ -131,11 +131,6 @@ export const DiscardQuestion: Story = {
   },
 };
 
-const pageClass = tv({
-  base: 'relative overflow-hidden rounded-field bg-white px-6 pt-5 text-sm text-neutral-900',
-  variants: { tall: { true: 'h-125', false: 'h-93' } },
-  defaultVariants: { tall: false },
-});
 /** The invented shop, dim around the part she chose, its pin, and the box beside it. */
 function OnPage(
   props: Partial<ComponentProps<typeof Composer>> & { filmed?: boolean; tall?: boolean },
@@ -145,28 +140,8 @@ function OnPage(
   useEffect(() => void (filmed && picture().then(setPoster)), [filmed]);
   if (filmed && !poster) return null;
   return (
-    <div className={pageClass({ tall })}>
-      <span className="block text-3xl font-bold">Autumn collection</span>
-      <span className="mt-1 block">New arrivals, in stores and online from Monday.</span>
-      <div className="mt-4 flex gap-2 font-semibold">
-        {['Boots', 'Coat', 'Bag', 'Scarf'].map((name, n) => (
-          <span key={name} className="flex w-28 flex-none flex-col gap-2">
-            <span
-              className="h-28 rounded-lg"
-              style={{ background: `oklch(0.7 0.17 ${70 + n * 90})` }}
-            />
-            {name} · 45 €
-          </span>
-        ))}
-      </div>
-      <div
-        className="absolute top-[90px] left-4 h-[158px] w-32 rounded-(--pp-radius-mark) border-2 border-accent"
-        style={{ boxShadow: '0 0 0 100vmax var(--pp-color-veil)' }}
-      />
-      <span className="absolute top-[74px] left-32 grid size-8 place-items-center rounded-full border-2 border-white bg-accent font-semibold text-accent-foreground">
-        4
-      </span>
-      <div className="absolute top-[90px] left-43 w-80">
+    <ChosenPage height={tall ? 'tall' : 'box'}>
+      <div className="w-80">
         <Composer
           recorded={!!filmed}
           video={poster && { file: new Blob([], { type: 'video/webm' }), poster }}
@@ -175,7 +150,7 @@ function OnPage(
           {...box}
         />
       </div>
-    </div>
+    </ChosenPage>
   );
 }
 const v = (code: string, label: string, view = <OnPage />) => ({ code, label, view });
@@ -252,7 +227,7 @@ export const AllVariations: Story = {
       userEvent.click(at(code).getByRole('button', { name }));
 
     // Nothing but the field: no tool, no send button.
-    await expect(at('E01').queryByRole('button')).toBeNull();
+    await expect(at('E01').getAllByRole('button')).toHaveLength(1); // the pin
     await expect(
       await at('E02').findByRole('list', { name: i18n.t('images.pasted') }),
     ).toBeVisible();

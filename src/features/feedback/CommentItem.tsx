@@ -1,5 +1,6 @@
 import { i18n } from '#i18n';
-import { useTeamMembers } from '@/features/board/useMentions';
+import { highlightMentions, useTeamMembers } from '@/features/board/useMentions';
+import { AI } from '@/features/board/mentions';
 // The comment card (design: Comment card, #184), the same wherever a comment shows: the Comments
 // tab, its Drafts, the ended session, the chat, and the card on the page. Column 1 is the author's
 // picture; column 2 the name, the time, the text, the media, the messages and, open, the answers.
@@ -9,8 +10,15 @@ import { useTeamMembers } from '@/features/board/useMentions';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Ellipsis, ExternalLink } from 'lucide-react';
-import { Dropdown, Label, tv } from '@/components/ui';
-import { useCallback, useState, type MouseEvent, type ReactNode } from 'react';
+import { Button, Dropdown, Label, tv } from '@/components/ui';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import {
   addComment,
   deleteComment,
@@ -21,7 +29,7 @@ import {
   type Comment,
   type CommentView,
 } from '@/lib/db';
-import { AuthorPicture, authorName } from '@/features/chat/agents';
+import { AgentIcon, AuthorPicture, authorName } from '@/features/chat/agents';
 import { ago } from '@/lib/time';
 import { useLive } from '@/lib/useLive';
 import { For, Keep, Show, Variant } from '@/components/Show';
@@ -37,6 +45,8 @@ export function CommentMenu({
   onShow,
   onEdit,
   onSplit,
+  onAgain,
+  remove = () => deleteComment(id),
   onError,
   onDeleted,
   onOpenChange,
@@ -51,6 +61,9 @@ export function CommentMenu({
   onEdit?: () => void;
   /** Unset: no "Make it its own issue" (a comment, or an agent's answer). */
   onSplit?: () => void;
+  /** The AI's last answer: Ask again, in its place. */
+  onAgain?: () => void;
+  remove?: () => Promise<unknown>;
   onDeleted?: () => void;
   /** The menu opened or closed (the card on the page makes room under it). */
   onOpenChange?: (open: boolean) => void;
@@ -70,8 +83,9 @@ export function CommentMenu({
             if (k === 'show') return onShow && onShow();
             if (k === 'edit') return onEdit?.();
             if (k === 'split') return onSplit?.();
+            if (k === 'again') return onAgain?.();
             confirm.press(id, () =>
-              deleteComment(id).then(onDeleted, (e: Error) =>
+              remove().then(onDeleted, (e: Error) =>
                 onError(i18n.t('common.deleteFailed', [e.message])),
               ),
             );
@@ -90,6 +104,11 @@ export function CommentMenu({
           {onSplit ? (
             <Dropdown.Item id="split" textValue={i18n.t('comment.split')}>
               <Label>{i18n.t('comment.split')}</Label>
+            </Dropdown.Item>
+          ) : null}
+          {onAgain ? (
+            <Dropdown.Item id="again" textValue={i18n.t('comment.askAgain')}>
+              <Label>{i18n.t('comment.askAgain')}</Label>
             </Dropdown.Item>
           ) : null}
           <Dropdown.Item
@@ -179,7 +198,7 @@ export function Head({
   onPress,
 }: {
   name: string;
-  time: string;
+  time?: string;
   actions?: ReactNode;
   /** A click on the row, its actions left out. */
   onPress?: () => void;
@@ -210,6 +229,74 @@ export const onCard = (e: MouseEvent) =>
   e.currentTarget.contains(e.target as Node) &&
   !(e.target as Element).closest('button, a, input, label, textarea');
 
+/** What the AI says that isn't an answer to keep: the last row under the comment. */
+export interface AiReply {
+  /** Unset: nothing asked, or its answers are already rows of their own. */
+  state?: 'looking' | 'nothing' | 'failed' | 'elsewhere';
+  onAskAgain: () => void;
+  onAskInChat: () => void;
+  onDelete: () => Promise<unknown>;
+}
+const AI_SAYS = {
+  looking: 'comment.aiLooking',
+  nothing: 'comment.aiNothing',
+  failed: 'comment.aiFailed',
+  elsewhere: 'comment.aiElsewhere',
+} as const;
+
+function AiRow({
+  id,
+  ai,
+  state,
+  ...menu
+}: { ai: AiReply; state: NonNullable<AiReply['state']> } & Pick<
+  Parameters<typeof CommentMenu>[0],
+  'id' | 'onError' | 'onOpenChange' | 'flip'
+>) {
+  const act = {
+    failed: { label: i18n.t('comment.askAgain'), do: ai.onAskAgain },
+    elsewhere: { label: i18n.t('comment.askInChat'), do: ai.onAskInChat },
+    looking: undefined,
+    nothing: undefined,
+  }[state];
+  return (
+    <Entry
+      picture={<AgentIcon />}
+      head={
+        <Head
+          name={i18n.t('chat.ai')}
+          actions={
+            (state === 'nothing' || state === 'elsewhere') && (
+              <CommentMenu id={`${id}-ai`} onAgain={ai.onAskAgain} remove={ai.onDelete} {...menu} />
+            )
+          }
+        />
+      }
+    >
+      <p role="status" className={textClass({ muted: state === 'looking' })}>
+        {i18n.t(AI_SAYS[state])}
+      </p>
+      {act && (
+        <Button size="sm" className="mt-tiny self-start" onPress={act.do}>
+          {act.label}
+        </Button>
+      )}
+    </Entry>
+  );
+}
+
+/** On the page, the conversation scrolls and the reply stays in view under it. */
+const talkClass = tv({
+  base: 'flex flex-col gap-medium',
+  variants: {
+    scrolls: {
+      // Up to the card's edge, its bar in the card's padding, so nothing moves when it comes. Not while a comment is being
+      // edited: the emoji list would be cut.
+      true: '-mr-small max-h-80 overflow-y-auto [scrollbar-gutter:stable]',
+    },
+  },
+});
+
 export function CommentItem({
   comment: c,
   open,
@@ -227,6 +314,8 @@ export function CommentItem({
   onMenuOpen,
   onEscape,
   onDeleted,
+  ai,
+  scrolls = false,
 }: {
   comment: CommentView;
   /**
@@ -263,6 +352,10 @@ export function CommentItem({
   onEscape?: () => void;
   /** The comment itself was deleted. */
   onDeleted?: () => void;
+  /** She can ask the AI here, and it answers under her comment. */
+  ai?: AiReply;
+  /** The card on the page: a long conversation scrolls above the reply. */
+  scrolls?: boolean;
 }) {
   const user = useLive(getUser).value;
   // "@" offers the team of this comment's own session (UC-80).
@@ -277,6 +370,16 @@ export function CommentItem({
   // An AI draft is read, then validated: nothing else is done to it here.
   const editable = draft && !validate;
   const flip = !onMenuOpen;
+  /** A text as it is read, with "@AI" in blue where she can ask it. */
+  const said = (text: string) => (ai ? highlightMentions(text, [AI, ...members]) : text);
+  // A new answer comes into view; opened, the conversation starts at her comment.
+  const talk = useRef<HTMLDivElement>(null);
+  const count = c.answers.length + (ai?.state ? 1 : 0);
+  const seen = useRef(count);
+  useLayoutEffect(() => {
+    if (count > seen.current) talk.current?.scrollTo({ top: talk.current.scrollHeight });
+    seen.current = count;
+  }, [count]);
 
   /** Runs a change; resolves true once saved, false after showing why it wasn't. */
   const run = (action: () => Promise<unknown>, then: () => void = () => onEdit(undefined)) =>
@@ -412,65 +515,85 @@ export function CommentItem({
 
   return (
     <Keep className="flex flex-col gap-medium" data-ends={endsWithField ? 'field' : undefined}>
-      <Entry
-        picture={picture}
-        head={
-          <Head name={authorName(c.agent, user)} time={time} actions={actions} onPress={close} />
-        }
-      >
-        {/* Reading and editing fade into each other. */}
-        <Variant
-          value={editing === c.id ? 'edit' : 'read'}
-          layout="position"
-          pop
-          views={{
-            edit: () => editor(c),
-            read: () => (
-              // 2 px under the text, as between the header and the text (design: Words).
-              <div className="flex flex-col gap-0.5">
-                <p className={textClass()}>{c.content.text}</p>
-                <Show when={c.content.why_it_matters} as="p" className={textClass({ muted: true })}>
-                  {(why) => why}
-                </Show>
-                {/* After the text (MAS-240): the screenshot first; a recording last, its screenshot as its picture. */}
-                <SavedImages commentId={c.id} screenshot onViewer={onViewer} />
-              </div>
-            ),
-          }}
-        />
-        {messages}
-      </Entry>
-      {/* Its answers: each comes and goes on its own; reading and editing fade into each other. */}
-      <For each={c.answers} by={(a) => a.id} layout="position">
-        {(a) => (
+      <div ref={talk} className={talkClass({ scrolls: scrolls && !editing })}>
+        <Entry
+          picture={picture}
+          head={
+            <Head name={authorName(c.agent, user)} time={time} actions={actions} onPress={close} />
+          }
+        >
+          {/* Reading and editing fade into each other. */}
           <Variant
-            value={editing === a.id ? 'edit' : 'read'}
+            value={editing === c.id ? 'edit' : 'read'}
+            layout="position"
+            pop
             views={{
-              edit: () => <BesideField user={user}>{editor(a)}</BesideField>,
+              edit: () => editor(c),
               read: () => (
-                <Entry
-                  picture={<AuthorPicture agent={a.agent} user={user} />}
-                  head={
-                    <Head
-                      name={authorName(a.agent, user)}
-                      time={ago(a.created_at)}
-                      actions={c.status === 'unconfirmed' ? <Sending /> : draft && answerMenu(a)}
-                    />
-                  }
-                >
-                  <p className={textClass()}>{a.content.text}</p>
-                  <SavedImages commentId={a.id} onViewer={onViewer} />
-                </Entry>
+                // 2 px under the text, as between the header and the text (design: Words).
+                <div className="flex flex-col gap-0.5">
+                  <p className={textClass()}>{said(c.content.text)}</p>
+                  <Show
+                    when={c.content.why_it_matters}
+                    as="p"
+                    className={textClass({ muted: true })}
+                  >
+                    {(why) => why}
+                  </Show>
+                  {/* After the text (MAS-240): the screenshot first; a recording last, its screenshot as its picture. */}
+                  <SavedImages commentId={c.id} screenshot onViewer={onViewer} />
+                </div>
               ),
             }}
           />
-        )}
-      </For>
+          {messages}
+        </Entry>
+        {/* Its answers: each comes and goes on its own; reading and editing fade into each other. */}
+        <For each={c.answers} by={(a) => a.id} layout="position">
+          {(a) => (
+            <Variant
+              value={editing === a.id ? 'edit' : 'read'}
+              views={{
+                edit: () => <BesideField user={user}>{editor(a)}</BesideField>,
+                read: () => (
+                  <Entry
+                    picture={a.ai_answer_id ? <AgentIcon /> : <AuthorPicture user={user} />}
+                    head={
+                      <Head
+                        // Whichever agent answered: she asked "AI".
+                        name={a.ai_answer_id ? i18n.t('chat.ai') : authorName(undefined, user)}
+                        time={ago(a.created_at)}
+                        actions={c.status === 'unconfirmed' ? <Sending /> : draft && answerMenu(a)}
+                      />
+                    }
+                  >
+                    <p className={textClass()}>{said(a.content.text)}</p>
+                    <SavedImages commentId={a.id} onViewer={onViewer} />
+                  </Entry>
+                ),
+              }}
+            />
+          )}
+        </For>
+        <Show when={ai?.state}>
+          {(state) => (
+            <AiRow
+              id={c.id}
+              ai={ai!}
+              state={state}
+              onError={setError}
+              onOpenChange={onMenuOpen}
+              flip={flip}
+            />
+          )}
+        </Show>
+      </div>
       {/* UC-15: an answer completes the comment, in the same issue. */}
       <Show when={editable && !editing}>
         <Reply
           user={user}
           members={members}
+          ai={!!ai}
           text={replyText}
           onChange={setReplyText}
           images={replyImages}
@@ -498,14 +621,17 @@ export function CommentItem({
     </Keep>
   );
 
-  /** An answer's ⋯: mine, Edit, Make it its own issue, Delete; an agent's, Delete only. */
+  /** An answer's ⋯: mine, Edit, Make it its own issue, Delete; the AI's, Ask again and Delete. */
   function answerMenu(a: AuthoredComment) {
     const mine = !a.agent && !a.ai_answer_id;
+    // Ask again: only while nobody replied to it.
+    const last = a === c.answers.at(-1) && !ai?.state;
     return (
       <CommentMenu
         id={a.id}
         onEdit={mine ? () => onEdit(a.id) : undefined}
         onSplit={mine ? () => void run(() => splitAnswer(a.id)) : undefined}
+        onAgain={!mine && last ? ai?.onAskAgain : undefined}
         onError={setError}
         onOpenChange={onMenuOpen}
         flip={flip}

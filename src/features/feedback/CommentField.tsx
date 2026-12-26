@@ -26,6 +26,11 @@ const fieldClass = tv({
     inCard: { true: 'bg-default', false: 'bg-surface shadow-page' },
   },
 });
+/** The emoji list: from the field's left; in a card, narrower, from its right, to stay inside. */
+const emojiClass = tv({
+  base: 'absolute top-full z-20 mt-small',
+  variants: { inCard: { true: 'right-0 origin-top-right', false: 'left-0 origin-top-left' } },
+});
 /** The open card's text: its media follow inside the same padding. */
 const textRowClass = tv({
   base: 'flex px-medium pt-medium',
@@ -396,7 +401,7 @@ export function CommentField({
             <Show
               when={emoji}
               data-slot={FLOATING}
-              className="absolute top-full left-0 z-20 mt-small origin-top-left"
+              className={emojiClass({ inCard })}
               // Esc in the picker (its search) closes the picker only, back to the text.
               onKeyDown={(e) => {
                 if (e.key !== 'Escape') return;

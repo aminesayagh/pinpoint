@@ -281,6 +281,12 @@ sessions:
   playFor: Continue $1
   continue: Continue review
 comment:
+  aiLooking: 'Looking at this part of the page…'
+  aiNothing: 'Nothing to report here.'
+  aiFailed: "I couldn't answer. Your comment is saved."
+  aiElsewhere: 'That is another part of the page. Ask it in the chat?'
+  askAgain: 'Ask again'
+  askInChat: 'Ask in the chat'
   sentAs: Sent · $1
   show: Show on the page
   edit: Edit
@@ -339,6 +345,7 @@ images:
   removeN: Remove image $1
   pasted: Pasted images
 card:
+  gone: 'What you selected is no longer on this page.'
   you: You
   comment: Comment
   close: Close

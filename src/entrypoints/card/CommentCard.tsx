@@ -11,11 +11,17 @@ import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
 import { Keep, Resize } from '@/components/Show';
-import { CommentItem } from '@/features/feedback/CommentItem';
+import { tv } from '@/components/ui';
+import { CommentItem, type AiReply } from '@/features/feedback/CommentItem';
 import { getComment } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
 import { useResizeObserver } from '@react-aria/utils';
 
+const cardClass = tv({
+  base: 'flex flex-col gap-medium rounded-card bg-surface p-small text-sm shadow-page',
+  // Its page isn't dimmed: a white card on a white page needs an edge.
+  variants: { gone: { true: 'border border-border' } },
+});
 const BODY = { current: document.body };
 const PAD = 28; // the body's bottom padding, kept under a menu that floats past the card
 const onViewer = viewerFrame;
@@ -34,8 +40,23 @@ function focusFirst() {
     (document.querySelector<HTMLElement>('textarea') ?? document.querySelector('button'))?.focus();
 }
 
-/** `edit`: opened by the side panel's Edit, the comment is being edited from the start. */
-export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }) {
+/**
+ * `edit`: opened by the side panel's Edit, the comment is being edited from the start. Its pin
+ * closes it (pins.ts), so the card has no ×; `gone`: what she selected left the page, there is no
+ * pin, and the card says so with its own ×. `gone` and `ai` wait for the page script and the
+ * backend: only the stories give them.
+ */
+export function CommentCard({
+  id,
+  edit = false,
+  gone = false,
+  ai,
+}: {
+  id: string;
+  edit?: boolean;
+  gone?: boolean;
+  ai?: AiReply;
+}) {
   const comment = useLive(() => getComment(id), id);
   // The comment or the answer being edited.
   const [editing, setEditing] = useState<string | undefined>(edit ? id : undefined);
@@ -80,15 +101,17 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
     <Resize
       role="dialog"
       aria-label={i18n.t('card.comment')}
-      className="flex flex-col gap-2.5 rounded-card border border-default bg-surface px-3.5 pt-2.5 pb-3.5 text-sm shadow-page"
+      className={cardClass({ gone })}
       style={{ marginBottom: menuOpen ? 96 : 0 }}
     >
-      <Keep className="flex items-center justify-between">
-        <h1 className="font-medium">{i18n.t('card.comment')}</h1>
-        <IconButton label={i18n.t('card.close')} onPress={() => toPage('close')}>
-          <X size={16} />
-        </IconButton>
-      </Keep>
+      {gone && (
+        <Keep className="flex items-center justify-between gap-small text-xs text-muted">
+          {i18n.t('card.gone')}
+          <IconButton label={i18n.t('card.close')} onPress={() => toPage('close')}>
+            <X size={16} />
+          </IconButton>
+        </Keep>
+      )}
       <Keep className="flex flex-col">{children}</Keep>
     </Resize>
   );
@@ -103,6 +126,8 @@ export function CommentCard({ id, edit = false }: { id: string; edit?: boolean }
     <CommentItem
       comment={c}
       open
+      scrolls
+      ai={ai}
       editing={editing}
       onEdit={setEditing}
       onViewer={onViewer}

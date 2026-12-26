@@ -119,9 +119,12 @@ export function Reply({
   onEscape,
   onViewer,
   members,
+  ai,
 }: {
   user?: User;
   members?: Member[];
+  /** She can ask the AI in it. */
+  ai?: boolean;
   text: string;
   onChange: (text: string) => void;
   images: ReturnType<typeof useImageInput>;
@@ -150,6 +153,7 @@ export function Reply({
         images={imgs}
         onViewer={onViewer}
         members={members}
+        ai={ai}
         onSubmit={save}
         // Esc empties the reply first; on an empty one, what holds it decides.
         onEscape={() => (text ? onChange('') : onEscape?.())}

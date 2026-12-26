@@ -13,7 +13,7 @@ import { addHandles, handleCss } from './resize';
 import { MSG } from '@/lib/messageNames';
 
 const SIZE = 32;
-const CARD = 360; // wide enough for a name and a time on one row
+const CARD = 328; // as in the side panel
 const GAP = 8;
 const PAD = 12; // room for the card's shadow inside the frame
 const EDGE = 8; // a pin never touches the window's edges
@@ -56,9 +56,14 @@ export function createPins() {
                background: var(--pp-color-action); color: var(--pp-color-action-on);
                font: 600 var(--pp-text-body)/${SIZE - 4}px var(--pp-font-page);
                font-variant-numeric: tabular-nums; box-shadow: var(--pp-shadow-page); cursor: pointer; }
-      /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
-      button[aria-expanded='true'] { background: var(--pp-color-action-hover);
-               outline: 3px solid color-mix(in srgb, var(--pp-color-action) 35%, transparent); }
+      /* The open one closes its card: a × in place of its number (Lucide's, 16 px). */
+      button[aria-expanded='true'] { font-size: 0; }
+      button[aria-expanded='true']:hover { background: var(--pp-color-action-hover); }
+      button[aria-expanded='true']::before, button[aria-expanded='true']::after {
+               content: ''; position: absolute; top: 50%; left: 50%; width: 12px; height: 1.5px;
+               border-radius: 1px; background: currentColor;
+               transform: translate(-50%, -50%) rotate(45deg); }
+      button[aria-expanded='true']::after { transform: translate(-50%, -50%) rotate(-45deg); }
       /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
       .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
               max-width: 340px; padding: 6px 17px 6px 6px; box-sizing: border-box;
