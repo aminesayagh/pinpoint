@@ -2,6 +2,7 @@ import { i18n } from '#i18n';
 import { Button, ButtonGroup } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
+import { PanelScroll } from '@/components/PanelScroll';
 import { Show, Variant } from '@/components/Show';
 import { SettingsMenu, type SettingsKey } from '@/components/SettingsMenu';
 import { LinearSettings, type FileRequest } from '@/features/board/LinearSettings';
@@ -175,7 +176,7 @@ export default function App() {
 
   // The same footer on the list and on the settings screens: Start session, and the settings.
   const footer = (
-    <footer className="sticky bottom-0 -mx-medium -mb-medium mt-auto flex flex-col gap-1 bg-surface p-medium">
+    <footer className="-mx-medium mt-auto flex flex-none flex-col gap-1 bg-surface p-medium">
       <Show when={error} as="p" role="alert" className="text-sm text-danger">
         {error}
       </Show>
@@ -192,41 +193,48 @@ export default function App() {
   const screen = !view ? 'none' : view.name === 'session' ? `session:${view.id}` : view.name;
 
   return (
+    // As high as the panel: only the middle of a screen scrolls (PanelScroll).
     // Chrome already titles the panel "Pinpoint": the list has no header of its own (MAS-215).
-    <main className="flex min-h-dvh flex-col gap-4 p-medium">
+    <main className="flex h-dvh flex-col px-medium">
       {/* One screen at a time: each fades into the next. A session is keyed by its id, so
           another session fades in too. */}
       <Variant
         value={screen}
-        className="flex flex-1 flex-col gap-4"
+        className="flex min-h-0 flex-1 flex-col"
         views={{
           settings: () =>
             view?.name === 'settings' && (
               <>
-                <Header
-                  title={SETTINGS_TITLE[view.tab]}
-                  onBack={() => setView({ name: 'sessions' })}
-                />
-                <LinearSettings key={refreshes} tab={view.tab} file={view.file} />
+                <div className="pt-medium">
+                  <Header
+                    title={SETTINGS_TITLE[view.tab]}
+                    onBack={() => setView({ name: 'sessions' })}
+                  />
+                </div>
+                <PanelScroll>
+                  <LinearSettings key={refreshes} tab={view.tab} file={view.file} />
+                </PanelScroll>
                 {footer}
               </>
             ),
           sessions: () => (
             <>
-              <SessionList onOpen={open} onPlay={(id) => void play(id)} />
+              <PanelScroll>
+                <SessionList onOpen={open} onPlay={(id) => void play(id)} />
+              </PanelScroll>
               {footer}
             </>
           ),
           // Added only for a session: it would replace the screen above otherwise.
           ...(view?.name === 'session' && {
             [screen]: () => (
-              <>
+              <div className="flex min-h-0 flex-1 flex-col pt-medium">
                 {/* A request from the popup refused here (a comment is open). */}
-                <Show when={error} as="p" role="alert" className="text-sm text-danger">
+                <Show when={error} as="p" role="alert" className="pb-large text-sm text-danger">
                   {error}
                 </Show>
                 <SessionView id={view.id} onBack={backFrom} />
-              </>
+              </div>
             ),
           }),
         }}

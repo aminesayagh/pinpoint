@@ -137,8 +137,13 @@ export function ClientList({
         </p>
       )}
       {clients.length > 0 && (
-        <div role="presentation" className="flex max-h-63 flex-col gap-tiny overflow-y-auto">
-          {clients.map((c, i) => option(i, c))}
+        <div role="presentation" className="scroll-box -mx-tiny">
+          <div
+            role="presentation"
+            className="scroller flex max-h-63 flex-col gap-tiny overflow-y-auto px-tiny"
+          >
+            {clients.map((c, i) => option(i, c))}
+          </div>
         </div>
       )}
       {(clients.length > 0 || noMatch) && <Separator />}

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Tab, TabList, TabPanel, Tabs } from 'react-aria-components';
 import { i18n } from '#i18n';
+import { PanelScroll } from '@/components/PanelScroll';
 import type { PanelTab } from '@/lib/store';
 
 // The chosen tab is underlined, the other muted. As much border above as below: the words stay
@@ -10,7 +11,8 @@ const tab =
 
 /**
  * A session's tabs, Comments and Chat (the design's Tab bar). On the right of their line, the
- * Comments tab's own buttons, which place themselves there: its filter, then +.
+ * Comments tab's own buttons, which place themselves there: its filter, then +. The tabs stay in
+ * place: what is in them scrolls.
  */
 export function SessionTabs({
   selected,
@@ -19,6 +21,7 @@ export function SessionTabs({
   onAddSlot,
   chatActions,
   comments,
+  commentsFooter,
   chat,
 }: {
   selected: PanelTab;
@@ -28,15 +31,17 @@ export function SessionTabs({
   /** The Chat tab's own button, in the same place: its filter by page. */
   chatActions?: ReactNode;
   comments: ReactNode;
+  /** Under the comments, always in view. */
+  commentsFooter?: ReactNode;
   chat: ReactNode;
 }) {
   return (
     <Tabs
       selectedKey={selected}
       onSelectionChange={(k) => onSelect(k as PanelTab)}
-      className="flex flex-1 flex-col gap-large"
+      className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex h-10 items-center justify-between border-b border-border">
+      <div className="flex h-10 flex-none items-center justify-between border-b border-border">
         {/* 1 px over the line's border, which the chosen tab's underline covers. */}
         <TabList aria-label={i18n.t('panel.tabs')} className="flex h-10 gap-large self-start">
           <Tab id="comments" className={tab}>
@@ -54,11 +59,12 @@ export function SessionTabs({
         )}
         {selected === 'chat' && chatActions}
       </div>
-      <TabPanel id="chat" className="flex flex-1 flex-col outline-none">
-        {chat}
+      <TabPanel id="chat" className="flex min-h-0 flex-1 flex-col outline-none">
+        <PanelScroll>{chat}</PanelScroll>
       </TabPanel>
-      <TabPanel id="comments" className="flex flex-1 flex-col outline-none">
-        {comments}
+      <TabPanel id="comments" className="flex min-h-0 flex-1 flex-col outline-none">
+        <PanelScroll>{comments}</PanelScroll>
+        {commentsFooter}
       </TabPanel>
     </Tabs>
   );

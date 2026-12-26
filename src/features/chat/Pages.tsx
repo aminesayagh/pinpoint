@@ -76,16 +76,18 @@ export function PageFilter({
               <SearchField.ClearButton />
             </SearchField.Group>
           </SearchField>
-          <Dropdown.Menu
-            aria-label={i18n.t('chat.showFrom')}
-            className="max-h-55 overflow-y-auto p-0"
-            onAction={(id) => onOnly(id === ALL ? undefined : String(id))}
-            renderEmptyState={() => (
-              <p className="px-small pt-1.5 pb-2.5 text-muted">{i18n.t('chat.noPage')}</p>
-            )}
-          >
-            {[item(ALL, i18n.t('chat.allPages'), ' '), ...pages.map((p) => item(p.id, p.name))]}
-          </Dropdown.Menu>
+          <div className="scroll-box -mx-tiny -mb-tiny">
+            <Dropdown.Menu
+              aria-label={i18n.t('chat.showFrom')}
+              className="scroller max-h-55 overflow-y-auto px-tiny pt-0 pb-tiny"
+              onAction={(id) => onOnly(id === ALL ? undefined : String(id))}
+              renderEmptyState={() => (
+                <p className="px-small pt-1.5 pb-2.5 text-muted">{i18n.t('chat.noPage')}</p>
+              )}
+            >
+              {[item(ALL, i18n.t('chat.allPages'), ' '), ...pages.map((p) => item(p.id, p.name))]}
+            </Dropdown.Menu>
+          </div>
         </Autocomplete>
       </Dropdown.Popover>
     </Dropdown>

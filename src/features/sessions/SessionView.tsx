@@ -106,7 +106,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   return (
     <Variant
       value={sending && items.value ? 'send' : 'session'}
-      className="flex flex-1 flex-col"
+      className="flex min-h-0 flex-1 flex-col"
       views={{
         send: () =>
           sending &&
@@ -121,7 +121,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
             />
           ),
         session: () => (
-          <div className="flex flex-1 flex-col gap-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-4">
             <Header
               title={
                 s.name || (
@@ -180,26 +180,28 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
               onAddSlot={setAddSlot}
               chat={<Chat sessionId={id} pins={pins} />}
               comments={
-                <Show when={items.value} className="flex flex-1 flex-col gap-4">
+                <Show when={items.value}>
                   {(items) => (
-                    <>
-                      <FeedbackList
-                        items={items}
-                        filterSlot={filterSlot}
-                        pins={pins}
-                        drafts={aiDrafts}
-                        select={stopped ? { checked, onChange: setChecked } : undefined}
-                      />
-                      <SessionFooter
-                        session={s}
-                        items={items}
-                        checked={toSend}
-                        onReviewDone={() => change(SESSION_STATUS.ended)}
-                        onSend={() => setSending(toSend)}
-                      />
-                    </>
+                    <FeedbackList
+                      items={items}
+                      filterSlot={filterSlot}
+                      pins={pins}
+                      drafts={aiDrafts}
+                      select={stopped ? { checked, onChange: setChecked } : undefined}
+                    />
                   )}
                 </Show>
+              }
+              commentsFooter={
+                items.value && (
+                  <SessionFooter
+                    session={s}
+                    items={items.value}
+                    checked={toSend}
+                    onReviewDone={() => change(SESSION_STATUS.ended)}
+                    onSend={() => setSending(toSend)}
+                  />
+                )
               }
             />
           </div>

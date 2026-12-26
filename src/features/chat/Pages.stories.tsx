@@ -26,7 +26,7 @@ function Pages({ pages, first }: { pages: string[]; first?: string }) {
         }
         comments={null}
         chat={
-          <div className="flex h-65 flex-col gap-large overflow-y-auto">
+          <div className="flex flex-col gap-large">
             {only && <OnlyPage name={only} onAll={() => setOnly(undefined)} />}
             {pages
               .filter((p) => !only || p === only)

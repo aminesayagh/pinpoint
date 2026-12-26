@@ -8,8 +8,7 @@ import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
 import { AttachTrail, NameField, SendSettings } from '@/features/board/SessionDestination';
 import { ExportButton } from '@/features/export/ExportButton';
 
-const BAR =
-  'sticky bottom-0 -mx-medium -mb-medium mt-auto flex flex-col gap-1 bg-surface p-medium text-sm';
+const BAR = '-mx-medium flex flex-none flex-col gap-1 bg-surface p-medium text-sm';
 
 /**
  * The footer of the Session screen. In progress (footer.session): only Review done, which ends
@@ -40,8 +39,6 @@ export function SessionFooter({
 
   // Once a comment went to the board, its parent issue is set: no other name or issue then.
   const started = items.some((i) => i.status !== 'draft');
-  // The footer itself fades from one state to the other: a wrapper around it would keep it from
-  // sticking to the bottom.
   return (
     <Variant
       as="footer"

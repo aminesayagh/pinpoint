@@ -98,29 +98,31 @@ export function NameField({
         </ComboBox.InputGroup>
         {/* As wide as the field, about ten lines, then it scrolls: it never spills out of the panel. */}
         <ComboBox.Popover className="max-h-64 w-(--trigger-width) max-w-(--trigger-width)">
-          <ListBox className="max-h-64 overflow-y-auto">
-            {[
-              ...(changed
-                ? [{ id: NAME_OPTION, label: i18n.t('destination.nameIt', [typed]), text: typed }]
-                : []),
-              ...(issues ?? []).map((i) => ({
-                id: i.id,
-                label: `${i.identifier} · ${i.title}`,
-                text: `${i.identifier} ${i.title}`,
-              })),
-            ].map((o) => (
-              <ListBox.Item
-                key={o.id}
-                id={o.id}
-                textValue={o.text}
-                className="min-h-0 rounded-lg py-1 text-xs"
-              >
-                <span className="min-w-0 truncate" title={o.label}>
-                  {o.label}
-                </span>
-              </ListBox.Item>
-            ))}
-          </ListBox>
+          <div className="scroll-box">
+            <ListBox className="scroller max-h-64 overflow-y-auto">
+              {[
+                ...(changed
+                  ? [{ id: NAME_OPTION, label: i18n.t('destination.nameIt', [typed]), text: typed }]
+                  : []),
+                ...(issues ?? []).map((i) => ({
+                  id: i.id,
+                  label: `${i.identifier} · ${i.title}`,
+                  text: `${i.identifier} ${i.title}`,
+                })),
+              ].map((o) => (
+                <ListBox.Item
+                  key={o.id}
+                  id={o.id}
+                  textValue={o.text}
+                  className="min-h-0 rounded-lg py-1 text-xs"
+                >
+                  <span className="min-w-0 truncate" title={o.label}>
+                    {o.label}
+                  </span>
+                </ListBox.Item>
+              ))}
+            </ListBox>
+          </div>
         </ComboBox.Popover>
       </ComboBox>
     </form>

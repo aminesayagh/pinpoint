@@ -92,7 +92,7 @@ function Conversation({ pace = 900 }: { pace?: number }) {
       offers: 'start',
     },
   ]);
-  useEffect(() => void bottom.current?.scrollIntoView({ block: 'end' }), [said.length]);
+  useEffect(() => void bottom.current?.scrollIntoView({ block: 'end' }), [said.length, tab]);
 
   const say = (m: Omit<Said, 'id' | 'page' | 'at'>) => {
     const id = crypto.randomUUID();
@@ -330,7 +330,7 @@ function Conversation({ pace = 900 }: { pace?: number }) {
         She is on: {page}. Go to the other page
       </button>
       <div className="flex h-180 w-90 flex-col border border-border bg-background">
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-medium pt-small pb-large">
+        <div className="flex min-h-0 flex-1 flex-col px-medium pt-small">
           <SessionTabs
             selected={tab}
             onSelect={(t) => setTab(t as typeof tab)}

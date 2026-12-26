@@ -99,13 +99,6 @@
 
     /* Overlay: Used for floating/overlay components (tooltips, popovers, modals, menus) */
 
-    --scrollbar: var(--scrollbar-thumb);
-    --scrollbar-thumb: color-mix(in oklch, var(--foreground) 15%, transparent);
-    --scrollbar-track: transparent;
-    --scrollbar-gutter: auto;
-    --scrollbar-width: thin;
-    --scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-
     /* Form Fields */
 
     /* Status Colors */
@@ -185,13 +178,6 @@
     --surface-tertiary-foreground: var(--foreground);
 
     /* Overlay: Used for floating/overlay components (tooltips, popovers, modals, menus) - lighter for contrast */
-
-    --scrollbar: var(--scrollbar-thumb);
-    --scrollbar-thumb: color-mix(in oklch, var(--foreground) 15%, transparent);
-    --scrollbar-track: transparent;
-    --scrollbar-gutter: auto;
-    --scrollbar-width: thin;
-    --scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 
     /* Form Fields */
 

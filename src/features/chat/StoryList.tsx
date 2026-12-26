@@ -140,6 +140,8 @@ export function StoryList({
           stories go to their end first, or the last one, hidden lower, would seem to be after it. */}
       <div
         role="presentation"
+        // Under the stories: the line and "New story", with the space around them.
+        className="scroll-box -mx-tiny [--scroll-below:calc(3.75rem+1px)]"
         onKeyDownCapture={(e) => {
           const group = e.currentTarget.querySelector('[role="group"]');
           if (group && !group.contains(document.activeElement))
@@ -149,7 +151,7 @@ export function StoryList({
         <Dropdown.Menu
           autoFocus
           aria-label={i18n.t('chat.stories')}
-          className="gap-tiny p-0"
+          className="gap-tiny px-0 py-0"
           onClose={() => onOpen(false)}
           onAction={(id) => {
             if (id !== NEW) onPick(String(id));
@@ -159,7 +161,7 @@ export function StoryList({
           {stories.length > 0 && (
             <Dropdown.Section
               aria-label={i18n.t('story.yours')}
-              className="max-h-63 items-stretch gap-tiny overflow-y-auto"
+              className="scroller max-h-63 items-stretch gap-tiny overflow-y-auto px-tiny"
             >
               {stories.map((s) => (
                 <Dropdown.Item key={s.id} id={s.id} textValue={s.text} className={itemClass()}>
@@ -168,12 +170,12 @@ export function StoryList({
               ))}
             </Dropdown.Section>
           )}
-          <Separator />
+          <Separator className="mx-tiny w-auto" />
           <Dropdown.Item
             id={NEW}
             textValue={i18n.t('story.new')}
             shouldCloseOnSelect={!running}
-            className={itemClass({ off: running })}
+            className={itemClass({ off: running, className: 'mx-tiny w-auto' })}
           >
             {({ isFocused }) => <NewStory on={isFocused} off={running} />}
           </Dropdown.Item>

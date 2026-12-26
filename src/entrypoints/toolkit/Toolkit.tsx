@@ -546,39 +546,41 @@ export function Toolkit() {
         when={comments.length > 0}
         fallback={<p className="px-2 py-1.5 text-sm text-muted">{i18n.t('toolkit.noComments')}</p>}
       >
-        <ListBox
-          aria-label={i18n.t('toolkit.comments')}
-          className="overflow-y-auto"
-          // 18rem at most, and never past the window's edge: the room on the list's side, less what
-          // else is there (listSide).
-          style={{
-            maxHeight: layout.room ? `min(18rem, ${layout.room - listSide}px)` : '18rem',
-          }}
-          onAction={(id) => {
-            setListOpen(false);
-            const open = () => reveal(String(id));
-            // A comment made at another screen size has its pin only at that size: the page
-            // switches to it first.
-            const c = comments.find((x) => x.id === id);
-            const at = c && screenOf(c.metadata);
-            const now = screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen });
-            if (!at || !now || now === at) return open();
-            void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
-          }}
-        >
-          {/* Comments at more than one screen size: a section per size, so the reviewer knows
+        <div className="scroll-box">
+          <ListBox
+            aria-label={i18n.t('toolkit.comments')}
+            className="scroller overflow-y-auto"
+            // 18rem at most, and never past the window's edge: the room on the list's side, less what
+            // else is there (listSide).
+            style={{
+              maxHeight: layout.room ? `min(18rem, ${layout.room - listSide}px)` : '18rem',
+            }}
+            onAction={(id) => {
+              setListOpen(false);
+              const open = () => reveal(String(id));
+              // A comment made at another screen size has its pin only at that size: the page
+              // switches to it first.
+              const c = comments.find((x) => x.id === id);
+              const at = c && screenOf(c.metadata);
+              const now = screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen });
+              if (!at || !now || now === at) return open();
+              void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
+            }}
+          >
+            {/* Comments at more than one screen size: a section per size, so the reviewer knows
                   which ones the page at its current size shows. One size only: no heading. */}
-          {screens.length > 1
-            ? screens.map(([size, items]) => (
-                <ListBox.Section key={size} id={size}>
-                  <Header className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted">
-                    {SCREEN_NAME[size] ?? size}
-                  </Header>
-                  {items.map(row)}
-                </ListBox.Section>
-              ))
-            : comments.map(row)}
-        </ListBox>
+            {screens.length > 1
+              ? screens.map(([size, items]) => (
+                  <ListBox.Section key={size} id={size}>
+                    <Header className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted">
+                      {SCREEN_NAME[size] ?? size}
+                    </Header>
+                    {items.map(row)}
+                  </ListBox.Section>
+                ))
+              : comments.map(row)}
+          </ListBox>
+        </div>
       </Show>
     </Show>
   );
