@@ -59,7 +59,7 @@ export function AuthorPicture({
  * The name of a comment's author: an agent's whole name; a person's first name only (their
  * picture's initials still come from the whole name).
  */
-export const authorName = (agent: Agent | undefined, user: User | undefined) =>
+export const authorName = (agent: Agent | undefined, user: Pick<User, 'name'> | undefined) =>
   agent
     ? (agentOf(agent)?.name() ?? i18n.t('chat.ai'))
     : (user?.name?.trim().split(/\s+/)[0] ?? i18n.t('card.you'));

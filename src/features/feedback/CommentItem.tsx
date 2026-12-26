@@ -146,8 +146,8 @@ function useCut() {
   return { cut, ref };
 }
 
-/** A comment or an answer: its picture, then its header and what follows under it. */
-function Entry({
+/** A comment, an answer or a chat's message: its picture, then its header and what follows under it. */
+export function Entry({
   picture,
   head,
   children,
@@ -172,7 +172,7 @@ const headClass = tv({
   variants: { pressable: { true: 'cursor-pointer', false: '' } },
 });
 /** The header row: the name (shortened with "…"), the time, then its actions at the right. */
-function Head({
+export function Head({
   name,
   time,
   actions,
@@ -206,7 +206,7 @@ const Message = ({ error, children }: { error?: boolean; children: ReactNode }) 
 );
 
 /** A click inside the card that isn't on one of its own controls (nor in a menu or viewer). */
-const onCard = (e: MouseEvent) =>
+export const onCard = (e: MouseEvent) =>
   e.currentTarget.contains(e.target as Node) &&
   !(e.target as Element).closest('button, a, input, label, textarea');
 

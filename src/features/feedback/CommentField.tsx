@@ -32,12 +32,14 @@ const textRowClass = tv({
   variants: { media: { true: '', false: 'pb-medium' } },
 });
 /** The send button: shown only once there is text to send. */
-const sendClass =
+export const sendClass =
   'grid size-(--pp-size-button) flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover';
-/** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
+/** A tool of the field's bar (emoji, mention, image): shaded, or white, while its picker is open. */
 const toolClass = tv({
   base: 'grid size-(--pp-size-button) place-items-center rounded-full text-foreground transition-colors hover:bg-default-hover',
-  variants: { active: { true: 'bg-default-hover', false: '' } },
+  variants: {
+    active: { true: 'bg-default-hover', white: 'bg-surface hover:bg-surface', false: '' },
+  },
 });
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { highlightMentions, useMentions } from '@/features/board/useMentions';
@@ -395,14 +397,14 @@ export function CommentField({
 }
 
 /** A tool of the bar: an icon button, its name for screen readers and as a tooltip. */
-function Tool({
+export function Tool({
   label,
   active,
   onPress,
   children,
 }: {
   label: string;
-  active?: boolean;
+  active?: boolean | 'white';
   onPress: () => void;
   children: ReactNode;
 }) {
@@ -411,11 +413,11 @@ function Tool({
       <button
         type="button"
         aria-label={label}
-        aria-pressed={active}
+        aria-pressed={active === undefined ? undefined : !!active}
         // Keep the focus (and the caret) in the text.
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPress}
-        className={toolClass({ active: !!active })}
+        className={toolClass({ active: active ?? false })}
       >
         {children}
       </button>

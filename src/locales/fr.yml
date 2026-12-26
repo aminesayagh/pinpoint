@@ -368,6 +368,47 @@ chat:
   nothing: Rien à signaler.
   notAnswered: Je n'ai pas pu répondre.
   tryAgain: Réessayer
+  seeThem: Les voir dans Commentaires
+  seeIt: Le voir dans Commentaires
+  ask: Écrivez, ou tapez @ pour appeler un client
+  answer: Écrivez votre réponse
+  writeStory: Écrivez un nouveau scénario
+  askClient: Interrogez votre client à ce sujet
+  tagClient: Appeler un client
+  stories: Scénarios
+  send: Envoyer
+  stop: Arrêter
+  detach: Retirer ce commentaire de votre message
+  filter: Afficher une seule page
+  showFrom: Afficher les messages de
+  searchPage: Chercher une page
+  allPages: Toutes les pages
+  noPage: Aucune page de ce nom.
+  only: Seulement $1
+  showAll: Tout afficher
+client:
+  yours: Vos clients, joués par l'IA
+  none: Aucun client de ce nom.
+  new: Nouveau client
+  newHint: Décrivez un de vos clients
+  name: Nom
+  who: Qui est ce client
+  leaves: Ce qui le fait partir
+  editLine: 'Modifier : $1'
+  write: Écrivez ici
+  edit: Modifier le client
+  delete: Supprimer le client
+story:
+  plan: Plan
+  todo: À faire
+  doing: En cours
+  done: Fait
+  failed: Échoué
+  validated: Dans vos commentaires
+  gone: Pas trouvé cette fois
+  runAgain: Relancer
+  edit: Modifier le scénario
+  delete: Supprimer le scénario
 agents:
   title: Agents
   what: Ils vérifient cette page pour trouver des problèmes.

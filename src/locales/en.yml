@@ -368,6 +368,47 @@ chat:
   nothing: Nothing to report.
   notAnswered: I couldn't answer.
   tryAgain: Try again
+  seeThem: See them in Comments
+  seeIt: See it in Comments
+  ask: Ask, or type @ to tag a client
+  answer: Write your answer
+  writeStory: Write a new story
+  askClient: Ask your client about this
+  tagClient: Tag a client
+  stories: Stories
+  send: Send
+  stop: Stop
+  detach: Remove this comment from your message
+  filter: Show one page
+  showFrom: Show messages from
+  searchPage: Search a page
+  allPages: All pages
+  noPage: No page with this name.
+  only: Only $1
+  showAll: Show all
+client:
+  yours: Your clients, played by the AI
+  none: No client with this name.
+  new: New client
+  newHint: Describe one of your clients
+  name: Name
+  who: Who they are
+  leaves: What makes them leave
+  editLine: 'Edit: $1'
+  write: Write it here
+  edit: Edit client
+  delete: Delete client
+story:
+  plan: Plan
+  todo: To do
+  doing: In progress
+  done: Done
+  failed: Failed
+  validated: In your comments
+  gone: Not found this time
+  runAgain: Run again
+  edit: Edit story
+  delete: Delete story
 agents:
   title: Agents
   what: They check this page for problems.

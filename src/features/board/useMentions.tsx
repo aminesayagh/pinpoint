@@ -65,22 +65,24 @@ export function useTeamMembers(sessionId?: string) {
 }
 
 /**
- * "@" in a text box lists the matching members; ↑ ↓ choose, Enter or Tab picks, Esc closes the
- * list. Spread `textarea` on the text box and show `list` under it. `onKeyDown` returns true when
- * the list used the key, so the box's own keys (Enter sends, Esc cancels) wait.
+ * "@" in a text box opens a list; ↑ ↓ choose, Enter or Tab picks, Esc closes it. Spread `textarea`
+ * on the text box and draw `found` as options (`${id}-${i}`) in a listbox `id`. `onKeyDown` returns
+ * true when the list used the key, so the box's own keys (Enter sends, Esc cancels) wait.
  */
-export function useMentions(
-  members: Member[],
+export function useAtList<T>(
   text: string,
-  setText: (t: string) => void,
   ref: RefObject<HTMLTextAreaElement | null>,
+  /** What the letters after "@" find; nothing found, no list. */
+  find: (query: string) => T[],
+  /** Puts the choice in the text; returns where the caret goes. */
+  onPick: (item: T, at: { start: number }, caret: number) => number,
 ) {
   const id = useId();
   const [caret, setCaret] = useState(0);
   const [index, setIndex] = useState(0);
   const [closedAt, setClosedAt] = useState<number>(); // Esc: closed for this "@"
   const at = mentionAt(text, caret);
-  const found = at && at.start !== closedAt ? matching(members, at.query) : [];
+  const found = at && at.start !== closedAt ? find(at.query) : [];
   const open = found.length > 0;
   const active = Math.min(index, found.length - 1);
 
@@ -91,13 +93,12 @@ export function useMentions(
     // Esc closed the list for one "@": once it is gone, the next one opens it again.
     if (!mentionAt(t.value, t.selectionStart)) setClosedAt(undefined);
   };
-  function pick(m: Member) {
+  function pick(item: T) {
     if (!at) return;
-    const next = insertMention(text, at, caret, m);
-    setText(next.text);
-    setCaret(next.caret);
+    const next = onPick(item, at, caret);
+    setCaret(next);
     setIndex(0);
-    requestAnimationFrame(() => ref.current?.setSelectionRange(next.caret, next.caret));
+    requestAnimationFrame(() => ref.current?.setSelectionRange(next, next));
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -113,6 +114,14 @@ export function useMentions(
   }
 
   return {
+    id,
+    found,
+    open,
+    active,
+    /** The letters after "@", while the list is open. */
+    query: open ? at!.query : undefined,
+    setIndex,
+    pick,
     onKeyDown,
     /** After text was put in by code (the @ button): looks at the caret again. */
     track,
@@ -128,6 +137,30 @@ export function useMentions(
       'aria-controls': open ? id : undefined,
       'aria-activedescendant': open ? `${id}-${active}` : undefined,
     },
+  };
+}
+
+/** "@" lists the matching members (useAtList): show `list` under the text box. */
+export function useMentions(
+  members: Member[],
+  text: string,
+  setText: (t: string) => void,
+  ref: RefObject<HTMLTextAreaElement | null>,
+) {
+  const { id, found, open, active, setIndex, pick, onKeyDown, track, textarea } = useAtList(
+    text,
+    ref,
+    (query) => matching(members, query),
+    (m, at, caret) => {
+      const next = insertMention(text, at, caret, m);
+      setText(next.text);
+      return next.caret;
+    },
+  );
+  return {
+    onKeyDown,
+    track,
+    textarea,
     list: open && (
       <ul
         id={id}

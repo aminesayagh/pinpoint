@@ -17,6 +17,7 @@ export function SessionTabs({
   onSelect,
   onFilterSlot,
   onAddSlot,
+  chatActions,
   comments,
   chat,
 }: {
@@ -24,6 +25,8 @@ export function SessionTabs({
   onSelect: (tab: PanelTab) => void;
   onFilterSlot: (el: HTMLElement | null) => void;
   onAddSlot?: (el: HTMLElement | null) => void;
+  /** The Chat tab's own button, in the same place: its filter by page. */
+  chatActions?: ReactNode;
   comments: ReactNode;
   chat: ReactNode;
 }) {
@@ -49,6 +52,7 @@ export function SessionTabs({
             <div ref={onAddSlot} className="flex" />
           </div>
         )}
+        {selected === 'chat' && chatActions}
       </div>
       <TabPanel id="chat" className="flex flex-1 flex-col outline-none">
         {chat}

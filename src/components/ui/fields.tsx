@@ -128,7 +128,7 @@ const frame = tv({
 const input = tv({
   extend: frame,
   base: [
-    'px-3 py-2 text-base placeholder:text-field-placeholder sm:text-sm',
+    'px-3 py-2 text-sm placeholder:text-field-placeholder',
     'data-hovered:not-data-focused:border-field-border-hover data-hovered:not-data-focused:bg-field-hover',
     'data-focused:border-field-border-focus data-focused:bg-field-focus data-focused:status-focused-field',
     'data-invalid:bg-field-focus data-invalid:status-invalid-field',
@@ -212,8 +212,8 @@ function SearchInput({ className, ...props }: InputProps) {
       data-slot="input"
       className={composeRenderProps(className, (className) =>
         cn(
-          'min-w-0 flex-1 rounded-none border-0 bg-transparent px-3 py-2 text-base shadow-none outline-none',
-          'placeholder:text-field-placeholder sm:text-sm [&::-webkit-search-cancel-button]:hidden',
+          'min-w-0 flex-1 rounded-none border-0 bg-transparent px-3 py-2 text-sm shadow-none outline-none',
+          'placeholder:text-field-placeholder [&::-webkit-search-cancel-button]:hidden',
           className,
         ),
       )}

@@ -4,7 +4,7 @@
  * with the same names and parts HeroUI had (Dropdown.Item…), so the screens didn't change.
  * Check them in Storybook (pnpm storybook): each has its stories beside it.
  */
-export { Focusable } from 'react-aria-components';
+export { Autocomplete, Focusable, useFilter } from 'react-aria-components';
 export { Button, ButtonGroup, ToggleButton, ToggleButtonGroup, Toolbar } from './button';
 export { Checkbox, ComboBox, Input, ListBox, Popover, SearchField, TextField } from './fields';
 export { Dropdown } from './menu';
