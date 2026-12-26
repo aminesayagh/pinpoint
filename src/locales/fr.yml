@@ -115,6 +115,15 @@ toolkit:
   commentCount:
     1: 1 commentaire
     n: $1 commentaires
+turn:
+  card: "Tapez vous-même votre numéro de carte :\nje ne regarde plus la page jusqu'à « Continuer »."
+  signIn: "Connectez-vous vous-même à ce site :\nje ne regarde plus la page jusqu'à « Continuer »."
+  pay: "« $1 » est un vrai paiement.\nCliquez dessus vous-même, ou arrêtez ici."
+  payAmount: "« $1 » est un vrai paiement, $2.\nCliquez dessus vous-même, ou arrêtez ici."
+  order: "« $1 » pourrait passer une commande.\nCliquez dessus vous-même, ou je cherche un autre moyen."
+  unchanged: "La page n'a pas changé.\nAvez-vous cliqué sur « $1 » ?"
+  noOtherWay: "Je n'ai pas trouvé d'autre moyen.\nCliquez vous-même sur « $1 », ou arrêtez ici."
+  otherWay: 'Un autre moyen'
 common:
   settings: Paramètres
   cancel: Annuler

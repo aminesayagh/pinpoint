@@ -147,6 +147,20 @@
   --animate-caret-blink: caret-blink 1.2s ease-out infinite;
 
   /* `--skeleton-shimmer-direction` is -1 under RTL `.skeleton--shimmer`, mirroring the sweep */
+  /* One small hop, to call the eye. */
+  @keyframes hop {
+    0%,
+    60%,
+    100% {
+      translate: 0 0;
+    }
+    30% {
+      translate: 0 -5px;
+    }
+    80% {
+      translate: 0 -2px;
+    }
+  }
   @keyframes skeleton {
     100% {
       transform: translateX(calc(var(--skeleton-shimmer-direction, 1) * 200%));

@@ -33,7 +33,7 @@ export const glass = tv({
     is: {
       buttons: 'flex h-10 items-center gap-0.5 rounded-full p-0.75',
       menu: 'glass-thick w-48 self-end rounded-[20px] p-0.75',
-      words: 'glass-thick rounded-[18px] px-3 py-2',
+      words: 'glass-thick max-w-96 wrap-break-word rounded-[18px] px-3 py-2',
       tip: 'glass-thick rounded-full px-3 py-1.5',
     },
   },

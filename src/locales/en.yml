@@ -115,6 +115,15 @@ toolkit:
   commentCount:
     1: 1 comment
     n: $1 comments
+turn:
+  card: "Your card number is needed. Type it yourself:\nI stop looking at the page until you press Continue."
+  signIn: "This page asks you to sign in. Do it yourself:\nI stop looking at the page until you press Continue."
+  pay: "“$1” is a real payment.\nClick it yourself, or stop here."
+  payAmount: "“$1” is a real payment, $2.\nClick it yourself, or stop here."
+  order: "“$1” could place an order.\nClick it yourself, or I look for another way."
+  unchanged: "The page didn't change.\nDid you click “$1”?"
+  noOtherWay: "I found no other way.\nClick “$1” yourself, or stop here."
+  otherWay: 'Another way'
 common:
   settings: Settings
   cancel: Cancel
