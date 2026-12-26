@@ -142,6 +142,31 @@ popup:
   startHint: Démarrer une revue de ce site
   reviewSite: Relire ce site.
   reviewSiteHint: Démarrez une revue, puis cliquez sur ce qui doit changer.
+timer:
+  ready: On commence la revue ?
+  asking: Acceptez la demande de Chrome pour commencer.
+  refused: Pinpoint a besoin de votre autorisation pour voir cette page.
+  failed: La revue n'a pas pu démarrer. Réessayez.
+  blocked: Pinpoint ne peut pas fonctionner sur cette page. Ouvrez votre site pour continuer.
+  none: Aucun commentaire pour l'instant
+  noneAtAll: Aucun commentaire
+  finish: Terminez d'abord votre commentaire.
+  paused: En pause · $1
+  nice: Bravo !
+  result: $1 en $2 min
+  end: Terminer la revue
+  openComments: Voir vos commentaires
+  steps: $1 sur $2
+  pausedAt: En pause à « $1 »
+  turn: À vous
+  stuckAt: Je n'ai pas pu passer « $1 ».
+  found:
+    1: 1 chose m'a posé problème.
+    n: $1 choses m'ont posé problème.
+  foundNone: Rien ne m'a posé problème.
+  pause: Mettre en pause
+  continue: Continuer
+  openStory: Voir le scénario
 settings:
   connecting: Connexion à Linear…
   connectedAs: Connecté à Linear en tant que

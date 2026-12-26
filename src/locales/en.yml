@@ -142,6 +142,31 @@ popup:
   startHint: Start a review of this site
   reviewSite: Review this site.
   reviewSiteHint: Start a session, then click what needs a change.
+timer:
+  ready: Ready to review?
+  asking: Say yes to Chrome to start.
+  refused: Pinpoint needs your permission to see this page.
+  failed: The session couldn't start. Try again.
+  blocked: Pinpoint can't work on this page. Open your site to go on.
+  none: No comments yet
+  noneAtAll: No comments
+  finish: Finish your comment first.
+  paused: Paused · $1
+  nice: Nice work!
+  result: $1 in $2 min
+  end: End session
+  openComments: See your comments
+  steps: $1 of $2
+  pausedAt: Paused at "$1"
+  turn: Your turn
+  stuckAt: I got stuck at "$1".
+  found:
+    1: 1 thing got in my way.
+    n: $1 things got in my way.
+  foundNone: Nothing got in my way.
+  pause: Pause
+  continue: Continue
+  openStory: See the story
 settings:
   connecting: Connecting to Linear…
   connectedAs: Connected to Linear as
