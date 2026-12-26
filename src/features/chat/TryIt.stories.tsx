@@ -66,7 +66,35 @@ const EARLIER: Said = {
 const FIVE = '5 things got in my way.';
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-function Conversation({ pace = 900 }: { pace?: number }) {
+/** What was said before: `n` questions with their answers, a plan every tenth. */
+const before = (n: number): Said[] =>
+  Array.from({ length: n }, (_, i): Said[] => {
+    const at = now();
+    const page = PAGES[Math.floor(i / 10) % PAGES.length]!;
+    return [
+      {
+        id: `q${i}`,
+        page,
+        at,
+        from: 'me',
+        text: i % 10 ? 'Is the delivery fee right?' : STORIES[0],
+      },
+      i % 10
+        ? { id: `a${i}`, page, at, from: 'ai', text: '3 wrong prices on this page.', link: true }
+        : {
+            id: `a${i}`,
+            page,
+            at,
+            from: known[0]!,
+            story: STORIES[0]!,
+            text: FIVE,
+            steps: withProblems(),
+            ended: true,
+          },
+    ];
+  }).flat();
+
+function Conversation({ pace = 900, past = 0 }: { pace?: number; past?: number }) {
   const [page, setPage] = useState(PAGES[0]!);
   const [only, setOnly] = useState<string>();
   const [tab, setTab] = useState<'comments' | 'chat'>('chat');
@@ -82,7 +110,8 @@ function Conversation({ pace = 900 }: { pace?: number }) {
   const bottom = useRef<HTMLDivElement>(null);
   const chat = useRef<HTMLDivElement>(null);
   const [earlier, setEarlier] = useState([EARLIER]);
-  const [said, setSaid] = useState<Said[]>([
+  const [said, setSaid] = useState<Said[]>(() => [
+    ...before(past),
     {
       id: 'welcome',
       page: PAGES[0]!,
@@ -413,6 +442,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const TryIt: Story = {};
+
+/** 100 questions and answers, 10 plans among them: to see how it holds (the Performance tab). */
+export const ALongChat: Story = { args: { past: 100 } };
 
 /** The whole way: a client described, their story run, a comment validated and asked about. */
 export const TheWholeWay: Story = {

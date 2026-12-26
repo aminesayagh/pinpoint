@@ -18,6 +18,8 @@ const config: StorybookConfig = {
     '@storybook/addon-a11y',
     '@storybook/addon-vitest',
     '@storybook/addon-mcp',
+    // The Performance tab: how smooth a story is while it is used, and what React redraws.
+    '@github-ui/storybook-addon-performance-panel/react',
   ],
   framework: '@storybook/react-vite',
   features: { componentsManifest: true },

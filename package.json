@@ -45,6 +45,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@github-ui/storybook-addon-performance-panel": "2.1.0",
     "@react-aria/optimize-locales-plugin": "^2.1.1",
     "@storybook/addon-a11y": "^11.0.7",
     "@storybook/addon-docs": "^11.0.7",

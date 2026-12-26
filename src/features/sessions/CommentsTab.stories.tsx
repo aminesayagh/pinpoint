@@ -23,6 +23,7 @@ import {
 } from '@/lib/db';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { Capture } from '@/features/selection/Capture';
+import { cn } from '@/components/ui';
 import { useLive } from '@/lib/useLive';
 import { connect } from '../../../.storybook/fakes';
 import { SessionTabs } from './SessionTabs';
@@ -44,6 +45,8 @@ type Spec = {
   /** Paused or ended: its comments are chosen; the ones not chosen, by their place. */
   ended?: true;
   unchosen?: number[];
+  /** As high as the side panel: the comments scroll. */
+  scrolls?: true;
 };
 type Section = { title: string; rows: Spec[][] };
 
@@ -154,7 +157,12 @@ function Panel({ spec }: { spec: Spec }) {
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
   const all = (items ?? []).filter((c) => c.status === 'draft').map((c) => c.id);
   return (
-    <div className="flex min-h-100 flex-1 flex-col border border-border p-medium">
+    <div
+      className={cn(
+        'flex min-h-100 flex-1 flex-col border border-border p-medium',
+        spec.scrolls && 'h-180 flex-none',
+      )}
+    >
       {!spec.ended && <Capture sessionId={id} allowed addSlot={addSlot} />}
       <SessionTabs
         selected="comments"
@@ -269,5 +277,30 @@ export const T07FilterMenu: Story = {
   play: async () => {
     await openFilter('T07');
     await within(document.body).findByRole('menuitem', { name: i18n.t('list.position') });
+  },
+};
+
+/** To see how it holds (the Performance tab). */
+export const AHundredComments: Story = {
+  args: {
+    sections: [
+      {
+        title: 'A long review',
+        rows: [
+          [
+            {
+              code: 'T03',
+              label: '100 comments',
+              scrolls: true,
+              items: Array.from({ length: 100 }, (_, n) => ({
+                ...[size, pay, back, offer, photo][n % 5]!,
+                text: `${n + 1}. ${[size, pay, back, offer, photo][n % 5]!.text}`,
+                ago: 200 - n,
+              })),
+            },
+          ],
+        ],
+      },
+    ],
   },
 };
