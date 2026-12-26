@@ -15,6 +15,7 @@ import {
   withProblems,
 } from '../../../.storybook/chatFakes';
 import { ClientCard, type ClientLine } from './ClientCard';
+import { nextFace } from './faces';
 import { Message, TextLink, type Client, type Speaker } from './Message';
 import { MessageField } from './MessageField';
 import { ClientMenu } from './ObjectMenu';
@@ -206,6 +207,7 @@ function Conversation({ pace = 900, past = 0 }: { pace?: number; past?: number }
         name: 'Busy shop owner',
         who: asked,
         leaves: 'Losing time',
+        picture: nextFace(clients.map((c) => c.picture)),
       };
       setClients((all) => [...all, made]);
       return change(id, {
@@ -285,6 +287,12 @@ function Conversation({ pace = 900, past = 0 }: { pace?: number; past?: number }
         quote={m.quote}
         images={m.images}
         text={correcting ? undefined : m.text}
+        onPicture={
+          client && m.card
+            ? (picture) =>
+                setClients(clients.map((c) => (c.id === client.id ? { ...c, picture } : c)))
+            : undefined
+        }
         menu={
           client &&
           m.card &&

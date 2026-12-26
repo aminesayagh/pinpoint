@@ -10,6 +10,7 @@ import { PastedImages } from '@/features/feedback/PastedImages';
 import type { User } from '@/lib/db';
 import { ago } from '@/lib/time';
 import { AgentIcon, authorName } from './agents';
+import { ClientPicture } from './ClientPicture';
 
 /** One of the reviewer's clients, as the screens show them. */
 export type Client = {
@@ -37,6 +38,7 @@ export function Message({
   from,
   at,
   menu,
+  onPicture,
   quote,
   tag,
   card,
@@ -51,6 +53,8 @@ export function Message({
   at?: string;
   /** Its ⋯. */
   menu?: ReactNode;
+  /** Beside the client's card: their picture opens the faces. */
+  onPicture?: (picture: string) => void;
   /** The comment it is about. */
   quote?: string;
   /** The client it is said to. */
@@ -71,6 +75,12 @@ export function Message({
       picture={
         from === 'ai' ? (
           <AgentIcon />
+        ) : 'client' in from && onPicture ? (
+          <ClientPicture
+            name={from.client.name}
+            picture={from.client.picture}
+            onChange={onPicture}
+          />
         ) : 'client' in from ? (
           <Avatar name={from.client.name} url={from.client.picture} />
         ) : (

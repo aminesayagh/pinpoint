@@ -445,6 +445,8 @@ client:
   leaves: Ce qui le fait partir
   editLine: 'Modifier : $1'
   write: Écrivez ici
+  picture: Changer l'image
+  face: Visage $1
   edit: Modifier le client
   delete: Supprimer le client
 story:
