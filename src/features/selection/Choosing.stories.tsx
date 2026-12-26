@@ -55,7 +55,7 @@ function Chosen({ rect, onRect }: { rect: DOMRect; onRect: (r: DOMRect) => void 
         />
       )}
       <div ref={box} className="fixed w-80">
-        <Composer recorded={false} ai />
+        <Composer recorded={false} ai spot={point} />
       </div>
     </>
   );
@@ -193,6 +193,20 @@ export const J01Pin: Story = {
   },
 };
 
+/** The box opens on the very spot, with no pin beside it. */
+export const J09Placed: Story = {
+  name: 'J09 placed, the box is on the spot',
+  args: { start: 'pin' },
+  play: async ({ canvas }) => {
+    await mouse(['move', 300, 300], ['down', 300, 300], ['up', 300, 300]);
+    const field = await canvas.findByRole('combobox');
+    await waitFor(() => {
+      const r = field.closest('.fixed')!.getBoundingClientRect();
+      expect([Math.round(r.x), Math.round(r.y)]).toEqual([300, 300]);
+    });
+  },
+};
+
 export const J02Element: Story = {
   name: 'J02 the mouse is on an element',
   args: { start: 'element' },
@@ -267,19 +281,6 @@ export const J08Recording: Story = {
     await draw(canvas, true);
     await waitFor(() => expect(document.querySelector('pinpoint-rec-box')).not.toBeNull());
     await expect(overlay()).toBeNull();
-  },
-};
-
-/** A pin placed: the box opens on the very spot, with no pin beside it. */
-export const PinPlaced: Story = {
-  args: { start: 'pin' },
-  play: async ({ canvas }) => {
-    await mouse(['move', 300, 300], ['down', 300, 300], ['up', 300, 300]);
-    const field = await canvas.findByRole('combobox');
-    await waitFor(() => {
-      const r = field.closest('.fixed')!.getBoundingClientRect();
-      expect([Math.round(r.x), Math.round(r.y)]).toEqual([300, 300]);
-    });
   },
 };
 

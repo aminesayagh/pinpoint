@@ -5,7 +5,7 @@ import { useTeamMembers } from '@/features/board/useMentions';
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
 import { fromPage, toPage } from '@/lib/framePort';
-import { Button } from '@/components/ui';
+import { Button, tv } from '@/components/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toExtension, type FromPage, MAX_IMAGES_BYTES } from '@/lib/messages';
 import {
@@ -22,7 +22,10 @@ const BODY = { current: document.body };
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
 /** The question that takes the box's place. */
-const askClass = 'flex flex-col gap-medium rounded-field bg-surface p-small text-sm shadow-page';
+const askClass = tv({
+  base: 'flex flex-col gap-medium rounded-field bg-surface p-small text-sm shadow-page',
+  variants: { spot: { true: 'border border-border' } },
+});
 const send = async (m: FromPage) => {
   await toExtension(m);
   toPage('close');
@@ -30,16 +33,19 @@ const send = async (m: FromPage) => {
 
 /**
  * `recorded`: a recorded box (opened without handles: composer.ts). `video` and `ai` wait for the
- * page script and the backend: only the stories give them.
+ * page script and the backend: only the stories give them. So does `spot`: placed with the pin tool,
+ * nothing dims around it.
  */
 export function Composer({
   recorded,
   video,
   ai,
+  spot,
 }: {
   recorded: boolean;
   video?: { file: Blob; poster?: Blob };
   ai?: boolean;
+  spot?: boolean;
 }) {
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -135,7 +141,7 @@ export function Composer({
       <div
         role="alertdialog"
         aria-labelledby="discard-title"
-        className={askClass}
+        className={askClass({ spot })}
         onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}
       >
         <p className="px-tiny pt-tiny text-muted">
@@ -163,6 +169,7 @@ export function Composer({
       images={imgs}
       members={members}
       ai={ai}
+      edge={spot}
       video={video}
       error={error}
       onSubmit={submit}

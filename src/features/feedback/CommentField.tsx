@@ -24,6 +24,7 @@ const fieldClass = tv({
       false: 'min-h-(--pp-size-field) items-center gap-small py-tiny pr-tiny pl-medium',
     },
     inCard: { true: 'bg-default', false: 'bg-surface shadow-page' },
+    edge: { true: 'border border-border' },
   },
 });
 /** The emoji list: from the field's left; in a card, narrower, from its right, to stay inside. */
@@ -125,6 +126,7 @@ export function CommentField({
   variant,
   images,
   inCard = false,
+  edge,
   placeholder = i18n.t('capture.add'),
   onSubmit,
   onEscape,
@@ -156,6 +158,8 @@ export function CommentField({
   source?: ViewerSource;
   /** Inside the comment card: flat, no shadow of its own. */
   inCard?: boolean;
+  /** On a page that isn't dimmed: a white box on a white page needs an edge. */
+  edge?: boolean;
   placeholder?: string;
   onSubmit: () => void;
   onEscape: () => void;
@@ -300,7 +304,7 @@ export function CommentField({
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm" {...images?.drop}>
       {/* The one-line field becomes the card, and back, at once: an animation would slide the
           text and the button between their two places while the reviewer types. */}
-      <div className={fieldClass({ open, inCard })}>
+      <div className={fieldClass({ open, inCard, edge })}>
         {open ? (
           <>
             <div
