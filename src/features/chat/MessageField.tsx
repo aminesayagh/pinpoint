@@ -221,7 +221,7 @@ export function MessageField({
                     type="button"
                     aria-label={i18n.t('chat.stop')}
                     onClick={onStop}
-                    className="grid size-(--pp-size-button) flex-none cursor-pointer place-items-center rounded-full bg-foreground"
+                    className="grid size-(--pp-size-button) flex-none cursor-pointer place-items-center rounded-full bg-foreground hover:bg-foreground/85"
                   >
                     <span className="size-2.5 rounded-[2px] bg-background" />
                   </button>
