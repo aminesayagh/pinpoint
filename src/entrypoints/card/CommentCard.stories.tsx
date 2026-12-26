@@ -17,9 +17,11 @@ import {
   validateComment,
 } from '@/lib/db';
 import { ToolkitBar } from '@/features/toolkit/ToolkitBar';
-import type { AiReply } from '@/features/feedback/CommentItem';
+import { CommentItem, type AiReply, type Origin } from '@/features/feedback/CommentItem';
+import { useLive } from '@/lib/useLive';
 import { Board, type Section } from '../../../.storybook/Board';
 import { ChosenPage } from '../../../.storybook/ChosenPage';
+import { nurse } from '../../../.storybook/chatFakes';
 import { connect, members, picture, seedSession } from '../../../.storybook/fakes';
 import { CommentCard } from './CommentCard';
 
@@ -254,7 +256,17 @@ const ai = {
 /** The comments of the board, by code. */
 const ids: Record<string, string> = {};
 /** The card beside the part she chose. */
-function OnPage({ code, state, gone }: { code: string; state?: AiReply['state']; gone?: boolean }) {
+function OnPage({
+  code,
+  state,
+  gone,
+  origin,
+}: {
+  code: string;
+  state?: AiReply['state'];
+  gone?: boolean;
+  origin?: Origin;
+}) {
   return (
     <ChosenPage
       height={code === 'G02' ? 'tall' : 'card'}
@@ -272,7 +284,7 @@ function OnPage({ code, state, gone }: { code: string; state?: AiReply['state'];
         )
       }
     >
-      <CommentCard id={ids[code]!} gone={gone} ai={{ ...ai, state }} />
+      <CommentCard id={ids[code]!} gone={gone} ai={{ ...ai, state }} origin={origin} />
     </ChosenPage>
   );
 }
@@ -281,9 +293,14 @@ type Said = { text: string; by?: 'ai' };
 const MINE = 'The boots are too small on my phone.';
 const ASK = 'Is the size clear here? @AI';
 const ANSWER: Said = { text: 'No. It says “45 €” but not which sizes are left.', by: 'ai' };
+const PRICE = { text: 'The price has no delivery cost.', by: 'ai' as const, minutes: 2 };
+const SIZE = { text: "I can't see if my size is left.", minutes: 2 };
 const LOOKING = { text: ASK, minutes: 0 };
 /** Each code: her comment, how long ago, and what follows it. */
-const talks: Record<string, { text: string; minutes: number; images?: number; then?: Said[] }> = {
+const talks: Record<
+  string,
+  { text: string; by?: 'ai'; minutes: number; images?: number; then?: Said[] }
+> = {
   G01: { text: MINE, minutes: 29, images: 2 },
   G02: {
     text: MINE,
@@ -306,6 +323,10 @@ const talks: Record<string, { text: string; minutes: number; images?: number; th
   G10: { text: ASK, minutes: 1, then: [ANSWER] },
   G11: { text: MINE, minutes: 29 },
   G12: { text: MINE, minutes: 29, then: [{ text: 'Also on the coat.' }] },
+  G13: PRICE,
+  G14: PRICE,
+  G15: SIZE,
+  G16: SIZE,
 };
 async function seedBoard() {
   await connect();
@@ -316,12 +337,22 @@ async function seedBoard() {
     page_url: 'https://shop.example/autumn',
     metadata: { viewport_width: 1280, viewport_height: 800 },
   };
-  for (const [code, { text, minutes, images = 0, then = [] }] of Object.entries(talks)) {
+  for (const [code, { text, by, minutes, images = 0, then = [] }] of Object.entries(talks)) {
     const at = Date.now() - minutes * 60_000;
     const shots = await Promise.all(
       Array.from({ length: images }, (_, n) => picture(`oklch(0.6 0.15 ${n * 90})`)),
     );
-    const c = await addComment({ ...page, content: { text } }, undefined, undefined, shots);
+    const c = await addComment(
+      {
+        ...page,
+        content: { text },
+        ai_answer_id: by && (await addAiAnswer({ agent: AGENT.prices })).id,
+      },
+      undefined,
+      undefined,
+      shots,
+    );
+    if (by) Object.assign(c, await validateComment(c.id));
     await d.put('comments', { ...c, created_at: new Date(at).toISOString() });
     ids[code] = c.id;
     for (const [n, a] of then.entries()) {
@@ -338,11 +369,16 @@ async function seedBoard() {
   }
 }
 
-const g = (code: string, label: string, more?: { state?: AiReply['state']; gone?: boolean }) => ({
+const g = (
+  code: string,
+  label: string,
+  more?: { state?: AiReply['state']; gone?: boolean; origin?: Origin },
+) => ({
   code,
   label,
   view: <OnPage code={code} {...more} />,
 });
+const onSeeInChat = fn();
 /** The design's board, "Comment card on the page", in its order. */
 const sections: Section[] = [
   {
@@ -376,6 +412,15 @@ const sections: Section[] = [
         g('G09', 'she replies to the AI'),
         g('G10', 'the menu of an answer'),
         g('G11', 'she corrects it'),
+      ],
+    ],
+  },
+  {
+    title: 'It comes from the chat',
+    rows: [
+      [
+        g('G13', 'written by the AI', { origin: { onSeeInChat } }),
+        g('G15', 'found by a client', { origin: { client: nurse, onSeeInChat } }),
       ],
     ],
   },
@@ -457,4 +502,67 @@ export const TryIt: Story = {
     </div>
   ),
   beforeEach: seedBoard,
+};
+
+/** One state of "It comes from the chat", its menu open. */
+const menuOf = (code: string, label: string, origin: Origin): Story => ({
+  parameters: { board: true, layout: 'fullscreen' },
+  render: () => (
+    <Board
+      sections={[{ title: 'It comes from the chat', rows: [[g(code, label, { origin })]] }]}
+      width={540}
+    />
+  ),
+  beforeEach: seedBoard,
+  play: async ({ canvas }) => {
+    await userEvent.click((await at(canvas, code)).getByRole('button', more()));
+    await shown(i18n.t('common.delete'));
+    // She didn't write it: no Edit.
+    const names = within(document.body)
+      .getAllByRole('menuitem')
+      .map((m) => m.textContent);
+    await expect(names).toEqual([
+      ...(origin.onSeeInChat ? [i18n.t('comment.seeInChat')] : []),
+      i18n.t('common.delete'),
+    ]);
+  },
+});
+export const G14ItsMenu: Story = {
+  ...menuOf('G14', 'its menu', { onSeeInChat }),
+  name: 'G14 its menu',
+};
+export const G16MessageGone: Story = {
+  ...menuOf('G16', 'its message is gone', { client: nurse }),
+  name: 'G16 its message is gone',
+};
+
+/** The same comments in the Comments tab: a client's closed, then open, with the same menu. */
+export const FromTheChatInTheSidePanel: Story = {
+  beforeEach: seedBoard,
+  render: function InTheTab() {
+    const [open, setOpen] = useState(false);
+    const c = useLive(() => getComment(ids.G15!)).value;
+    return c ? (
+      <div className="w-84 rounded-card bg-surface p-small text-sm shadow-page">
+        <CommentItem
+          comment={c}
+          open={open}
+          onOpen={() => setOpen(true)}
+          onClose={() => setOpen(false)}
+          onShow={fn()}
+          onEdit={fn()}
+          origin={{ client: nurse, onSeeInChat }}
+        />
+      </div>
+    ) : (
+      <></>
+    );
+  },
+  play: async ({ canvas }) => {
+    onSeeInChat.mockClear();
+    await canvas.findByText(nurse.name);
+    await userEvent.click(canvas.getByRole('button', more()));
+    await userEvent.click(await item(i18n.t('comment.seeInChat')));
+    await expect(onSeeInChat).toHaveBeenCalledOnce();
+  },
 };

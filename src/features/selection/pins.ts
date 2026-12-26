@@ -223,11 +223,13 @@ export function createPins() {
     who.className = 'who';
     const name = document.createElement('b');
     const { author } = p.pin;
-    // The first name only, as on the comment's card.
+    // A person's first name only, as on the comment's card.
     name.textContent =
       author === 'ai'
         ? i18n.t('chat.ai')
-        : (author?.name.trim().split(/\s+/)[0] ?? i18n.t('pins.comment', [p.pin.n]));
+        : author?.client
+          ? author.name
+          : (author?.name.trim().split(/\s+/)[0] ?? i18n.t('pins.comment', [p.pin.n]));
     const when = document.createElement('span');
     when.textContent = p.pin.created_at ? ago(p.pin.created_at) : '';
     who.append(name, when);

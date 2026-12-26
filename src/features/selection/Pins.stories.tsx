@@ -10,6 +10,7 @@ import { AGENT, addAiAnswer, addComment, db, saveUser, validateComment } from '@
 import { useOpened } from '@/lib/framePort';
 import type { Pin } from '@/lib/messages';
 import { connect, members, seedSession } from '../../../.storybook/fakes';
+import { nurse } from '../../../.storybook/chatFakes';
 import { Shop } from '../../../.storybook/Shop';
 import { createPins } from './pins';
 
@@ -19,7 +20,7 @@ const ME = { id: 'me', name: 'Meriam Berrada' };
 const LONG =
   'The boots are too small on my phone, and I can’t see the heel. My customers ask me about it every week.';
 
-type Said = { text: string; on: string; minutes: number; ai?: boolean };
+type Said = { text: string; on: string; minutes: number; ai?: boolean; client?: boolean };
 const SAID: Said[] = [
   { text: 'The boots are too small on my phone.', on: 'Boots', minutes: 29 },
   { text: 'The price has no delivery cost.', on: 'Scarf', minutes: 2, ai: true },
@@ -34,7 +35,7 @@ const seed =
     const { session } = await seedSession();
     const d = await db();
     pins = [];
-    for (const [n, { text, on, minutes, ai }] of said.entries()) {
+    for (const [n, { text, on, minutes, ai, client }] of said.entries()) {
       const made = await addComment({
         page_url: 'https://shop.example/autumn',
         metadata: { viewport_width: 1280, viewport_height: 800 },
@@ -51,7 +52,7 @@ const seed =
         selector: `[data-testid=${on}]`,
         text,
         created_at,
-        author: ai ? 'ai' : ME,
+        author: ai ? 'ai' : client ? { name: nurse.name, avatar_url: nurse.picture, client } : ME,
       });
     }
   };
@@ -178,6 +179,19 @@ export const Y06FoundByTheAI: Story = {
     const p = await hover(2);
     await expect(p.querySelector('b')).toHaveTextContent(i18n.t('chat.ai'));
     await expect(p.querySelector('.face svg')).not.toBeNull();
+  },
+};
+
+export const Y07FoundByAClient: Story = {
+  name: 'Y07 found by a client',
+  beforeEach: seed([
+    { text: "I can't see if my size is left.", on: 'Boots', minutes: 2, client: true },
+    ...SAID.slice(1),
+  ]),
+  play: async () => {
+    const p = await hover(1);
+    await expect(p.querySelector('b')).toHaveTextContent(nurse.name);
+    await expect(p.querySelector('img.face')).not.toBeNull();
   },
 };
 

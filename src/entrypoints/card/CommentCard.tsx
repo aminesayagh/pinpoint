@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { frameHeight, viewerFrame, watchFloating } from '@/features/feedback/CommentField';
 import { Keep, Resize } from '@/components/Show';
 import { tv } from '@/components/ui';
-import { CommentItem, type AiReply } from '@/features/feedback/CommentItem';
+import { CommentItem, type AiReply, type Origin } from '@/features/feedback/CommentItem';
 import { getComment } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
 import { useResizeObserver } from '@react-aria/utils';
@@ -43,7 +43,7 @@ function focusFirst() {
 /**
  * `edit`: opened by the side panel's Edit, the comment is being edited from the start. A
  * click elsewhere or Esc closes it (pins.ts), so the card has no ×; `gone`: what she selected left the page, there is no
- * pin, and the card says so with its own ×. `gone` and `ai` wait for the page script and the
+ * pin, and the card says so with its own ×. `gone`, `ai` and `origin` wait for the page script and the
  * backend: only the stories give them.
  */
 export function CommentCard({
@@ -51,11 +51,13 @@ export function CommentCard({
   edit = false,
   gone = false,
   ai,
+  origin,
 }: {
   id: string;
   edit?: boolean;
   gone?: boolean;
   ai?: AiReply;
+  origin?: Origin;
 }) {
   const comment = useLive(() => getComment(id), id);
   // The comment or the answer being edited.
@@ -128,6 +130,7 @@ export function CommentCard({
       open
       scrolls
       ai={ai}
+      origin={origin}
       editing={editing}
       onEdit={setEditing}
       onViewer={onViewer}

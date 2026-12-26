@@ -7,6 +7,7 @@ import { AI } from '@/features/board/mentions';
 // Closed: one line of text, a click anywhere opens it. Open: the whole text, why it matters (an
 // agent's), the answers and the reply row; a click on the picture closes it. Its page may be gone
 // by now (MAS-255): everything shows here, without it. A sent comment is read-only.
+import { Avatar } from '@/components/Avatar';
 import { IconButton } from '@/components/IconButton';
 import { useConfirmDelete } from '@/components/useConfirmDelete';
 import { Ellipsis, ExternalLink } from 'lucide-react';
@@ -37,12 +38,13 @@ import { BesideField, Editor, Reply, SavedImages, Sending } from './CommentParts
 import { useImageInput } from './PastedImages';
 
 /**
- * The ⋯ menu of a comment or an answer: Show on the page (comments only), Edit, Make it its own
+ * The ⋯ menu of a comment or an answer: Show on the page (comments only), See it in the chat, Edit, Make it its own
  * issue (my answers), Delete. Delete asks in the menu itself: "Are you sure?", then deletes.
  */
 export function CommentMenu({
   id,
   onShow,
+  onSeeInChat,
   onEdit,
   onSplit,
   onAgain,
@@ -57,7 +59,9 @@ export function CommentMenu({
   onError: (message: string) => void;
   /** Unset: no Show on the page (an answer, or the card on the page). `false`: its page can't show it. */
   onShow?: (() => void) | false;
-  /** Unset: no Edit (a comment written by an agent). */
+  /** Unset: no See it in the chat (hers, or its message there is gone). */
+  onSeeInChat?: () => void;
+  /** Unset: no Edit (a comment written by an agent, or found by a client). */
   onEdit?: () => void;
   /** Unset: no "Make it its own issue" (a comment, or an agent's answer). */
   onSplit?: () => void;
@@ -81,6 +85,7 @@ export function CommentMenu({
           disabledKeys={onShow === false ? ['show'] : []}
           onAction={(k) => {
             if (k === 'show') return onShow && onShow();
+            if (k === 'chat') return onSeeInChat?.();
             if (k === 'edit') return onEdit?.();
             if (k === 'split') return onSplit?.();
             if (k === 'again') return onAgain?.();
@@ -94,6 +99,11 @@ export function CommentMenu({
           {onShow !== undefined ? (
             <Dropdown.Item id="show" textValue={i18n.t('comment.show')}>
               <Label>{i18n.t('comment.show')}</Label>
+            </Dropdown.Item>
+          ) : null}
+          {onSeeInChat ? (
+            <Dropdown.Item id="chat" textValue={i18n.t('comment.seeInChat')}>
+              <Label>{i18n.t('comment.seeInChat')}</Label>
             </Dropdown.Item>
           ) : null}
           {onEdit ? (
@@ -303,6 +313,15 @@ const talkClass = tv({
  */
 const unfinished = new Map<string, { text: string; images: Blob[] }>();
 
+/**
+ * Where a comment made in the chat comes from: the client who found it in a story (none: the AI),
+ * and the way back to its message there (none: that message is gone).
+ */
+export interface Origin {
+  client?: { name: string; picture?: string };
+  onSeeInChat?: () => void;
+}
+
 export function CommentItem({
   comment: c,
   open,
@@ -321,6 +340,7 @@ export function CommentItem({
   onEscape,
   onDeleted,
   ai,
+  origin,
   scrolls = false,
 }: {
   comment: CommentView;
@@ -360,6 +380,8 @@ export function CommentItem({
   onDeleted?: () => void;
   /** She can ask the AI here, and it answers under her comment. */
   ai?: AiReply;
+  /** Waits for the database: only the stories give it. */
+  origin?: Origin;
   /** The card on the page: a long conversation scrolls above the reply. */
   scrolls?: boolean;
 }) {
@@ -399,6 +421,14 @@ export function CommentItem({
       (e: Error) => (setError(i18n.t('settings.saveFailed', [e.message])), false),
     );
 
+  // A client's whole name, as in the chat: "Nurse on night shift".
+  const client = origin?.client;
+  const name = client?.name ?? authorName(c.agent, user);
+  const face = client ? (
+    <Avatar name={client.name} url={client.picture} />
+  ) : (
+    <AuthorPicture agent={c.agent} user={user} />
+  );
   const time = c.issue?.external_id
     ? i18n.t('comment.sentAs', [c.issue.external_id])
     : ago(c.created_at);
@@ -421,8 +451,9 @@ export function CommentItem({
           <CommentMenu
             id={c.id}
             onShow={onShow}
-            // A comment written by an agent isn't edited (board: Wireframing rules).
-            onEdit={c.agent ? undefined : () => onEdit(c.id)}
+            onSeeInChat={origin?.onSeeInChat}
+            // A comment she didn't write isn't edited (board: Wireframing rules).
+            onEdit={c.agent || client ? undefined : () => onEdit(c.id)}
             onError={setError}
             onDeleted={onDeleted}
             onOpenChange={onMenuOpen}
@@ -471,13 +502,11 @@ export function CommentItem({
       >
         <span className={pictureClass({ beside: 'row' })}>
           {/* Hovered, a draft's picture makes way for the handle that reorders it. */}
-          <span className={handle ? 'flex group-hover/row:hidden' : 'flex'}>
-            <AuthorPicture agent={c.agent} user={user} />
-          </span>
+          <span className={handle ? 'flex group-hover/row:hidden' : 'flex'}>{face}</span>
           {handle}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Head name={authorName(c.agent, user)} time={time} actions={actions} />
+          <Head name={name} time={time} actions={actions} />
           {/* The keyboard's way in; the mouse opens it anywhere on the card. */}
           {opens ? (
             <button
@@ -513,10 +542,10 @@ export function CommentItem({
       aria-label={i18n.t('comment.closeIt')}
       onClick={close}
     >
-      <AuthorPicture agent={c.agent} user={user} />
+      {face}
     </button>
   ) : (
-    <AuthorPicture agent={c.agent} user={user} />
+    face
   );
 
   // What the card ends with: its bottom space depends on it (FeedbackList's card).
@@ -529,9 +558,7 @@ export function CommentItem({
       <div ref={talk} className={talkClass({ scrolls: scrolls && !editing })}>
         <Entry
           picture={picture}
-          head={
-            <Head name={authorName(c.agent, user)} time={time} actions={actions} onPress={close} />
-          }
+          head={<Head name={name} time={time} actions={actions} onPress={close} />}
         >
           {/* Reading and editing fade into each other. */}
           <Variant

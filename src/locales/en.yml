@@ -287,6 +287,7 @@ comment:
   aiElsewhere: 'That is another part of the page. Ask it in the chat?'
   askAgain: 'Ask again'
   askInChat: 'Ask in the chat'
+  seeInChat: 'See it in the chat'
   sentAs: Sent · $1
   show: Show on the page
   edit: Edit
