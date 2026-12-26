@@ -1,32 +1,77 @@
-/* From HeroUI's styles (@heroui/styles 3.2.8, Apache License 2.0: LICENSE-heroui), kept as
-   Pinpoint's own theme when HeroUI was removed. Change freely: it is ours now. */
-/* =============================================================================
- * HeroUI scrollbar system
- *
- * Modes via data-scrollbar on any ancestor:
- *   (unset) — HeroUI scrollbar from theme --scrollbar-width/color/gutter (light/dark)
- *   thin    — HeroUI themed thin scrollbar, useful for overriding inherited default mode
- *   default — OS / browser scrollbar (auto)
- *   none    — hidden (inherited to descendants using @apply scrollbar)
- *
- * Each scroll container applies @apply scrollbar | scrollbar-thin | scrollbar-none | scrollbar-default
- * in its own component CSS file.
- * ============================================================================= */
+/* How everything scrolls (design/pinpoint.figcraft, the Scroll board): a thin gray bar, and a soft
+   shadow on a side where something is hidden.
 
-[data-scrollbar='thin'] {
-  --scrollbar-width: thin;
-  --scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  --scrollbar-gutter: auto;
+   The bar is on every element that scrolls. Never set scrollbar-width or scrollbar-color: Chrome
+   then ignores these rules. The bar's place is 8 px wide, its right half empty. */
+::-webkit-scrollbar {
+  width: calc(2 * var(--pp-space-tiny));
+  height: calc(2 * var(--pp-space-tiny));
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: var(--pp-space-tiny);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  min-height: 2rem;
+  border: 0 solid transparent;
+  border-right-width: var(--pp-space-tiny);
+  border-radius: 2px 6px 6px 2px / 2px;
+  background: color-mix(in oklch, var(--pp-color-text-muted) 35%, transparent) padding-box;
+}
+::-webkit-scrollbar-thumb:horizontal {
+  border-width: 0 0 var(--pp-space-tiny);
+  border-radius: 2px 2px 6px 6px;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in oklch, var(--pp-color-text-muted) 70%, transparent);
 }
 
-[data-scrollbar='default'] {
-  --scrollbar-width: auto;
-  --scrollbar-color: auto;
-  --scrollbar-gutter: auto;
+/* The shadows: `scroll-box` on the box around, `scroller` on the element that scrolls in it. They
+   follow the scrolling by themselves; when nothing is hidden there is no timeline, so no shadow. */
+.scroll-box {
+  position: relative;
+  isolation: isolate;
+  timeline-scope: --pp-scroll;
 }
-
-[data-scrollbar='none'] {
-  --scrollbar-width: none;
-  --scrollbar-color: auto;
-  --scrollbar-gutter: auto;
+.scroller {
+  scroll-timeline: --pp-scroll block;
+}
+.scroll-box::before,
+.scroll-box::after {
+  content: '';
+  position: absolute;
+  z-index: 10;
+  inset-inline: 0;
+  height: 1rem;
+  opacity: 0;
+  pointer-events: none;
+  animation: scroll-shadow linear both;
+}
+/* animation-timeline stays out of the rule above: beside `animation`, the build merges the two into
+   a short form Chrome doesn't read, and the shadows are gone from the extension only. */
+.scroll-box::before {
+  top: 0;
+  background: linear-gradient(var(--pp-color-scroll-shadow), transparent);
+  animation-timeline: --pp-scroll;
+  animation-range: 0 1rem;
+}
+.scroll-box::after {
+  /* What is under the scroller, inside the same box. */
+  bottom: var(--scroll-below, 0px);
+  background: linear-gradient(transparent, var(--pp-color-scroll-shadow));
+  animation-direction: reverse;
+  animation-timeline: --pp-scroll;
+  animation-range: calc(100% - 1rem) 100%;
+}
+@keyframes scroll-shadow {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }

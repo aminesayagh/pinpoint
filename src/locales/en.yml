@@ -14,6 +14,7 @@ errors:
   notAConfigFile: This file isn't a Pinpoint configuration.
   commentGone: This comment no longer exists.
   notValidated: 'This comment is a draft: validate it first.'
+  notADraft: This comment is no longer a draft.
 linear:
   ended: 'Linear ended the connection. Connect again: your unsent comments are kept.'
   unreachable: 'Could not reach Linear: $1'
@@ -72,6 +73,14 @@ send:
   endedSettings: Linear ended the connection. Connect again in Settings.
   check: Check on Linear
 toolkit:
+  sizeFailed: "The page couldn't change size. Try again."
+  chat: Chat
+  chatWorking: Chat · working on it
+  chatAnswer: Chat · a new answer
+  writePlan: 'Write my plan'
+  clicked: "You clicked on the page, so I paused.\nI go on when you leave it."
+  cantGoOn: "I couldn't continue."
+  see: See
   doneLabel: Done
   name: Pinpoint toolkit
   laptop: Laptop
@@ -98,6 +107,7 @@ toolkit:
   tabRecResume: Resume the tab recording
   tabRecPause: Pause the tab recording
   done: End the review, then send from the side panel
+  dropPin: Put a pin on the page
   selectElement: Select a page element
   drawArea: Draw over what needs a change
   recordBox: Record a box of the page
@@ -105,6 +115,15 @@ toolkit:
   commentCount:
     1: 1 comment
     n: $1 comments
+turn:
+  card: "Your card number is needed. Type it yourself:\nI stop looking at the page until you press Continue."
+  signIn: "This page asks you to sign in. Do it yourself:\nI stop looking at the page until you press Continue."
+  pay: "“$1” is a real payment.\nClick it yourself, or stop here."
+  payAmount: "“$1” is a real payment, $2.\nClick it yourself, or stop here."
+  order: "“$1” could place an order.\nClick it yourself, or I look for another way."
+  unchanged: "The page didn't change.\nDid you click “$1”?"
+  noOtherWay: "I found no other way.\nClick “$1” yourself, or stop here."
+  otherWay: 'Another way'
 common:
   settings: Settings
   cancel: Cancel
@@ -121,6 +140,10 @@ common:
   deleteFailed: 'Could not delete: $1'
   sure: Are you sure?
   justNow: just now
+  minutesAgo: $1 min ago
+  hoursAgo: $1 h ago
+  yesterday: yesterday
+  daysAgo: $1 days ago
   back: Back
 popup:
   allowFirst: Allow this site first.
@@ -137,6 +160,31 @@ popup:
   startHint: Start a review of this site
   reviewSite: Review this site.
   reviewSiteHint: Start a session, then click what needs a change.
+timer:
+  ready: Ready to review?
+  asking: Say yes to Chrome to start.
+  refused: Pinpoint needs your permission to see this page.
+  failed: The session couldn't start. Try again.
+  blocked: Pinpoint can't work on this page. Open your site to go on.
+  none: No comments yet
+  noneAtAll: No comments
+  finish: Finish your comment first.
+  paused: Paused · $1
+  nice: Nice work!
+  result: $1 in $2 min
+  end: End session
+  openComments: See your comments
+  steps: $1 of $2
+  pausedAt: Paused at "$1"
+  turn: Your turn
+  stuckAt: I got stuck at "$1".
+  found:
+    1: 1 thing got in my way.
+    n: $1 things got in my way.
+  foundNone: Nothing got in my way.
+  pause: Pause
+  continue: Continue
+  openStory: See the story
 settings:
   connecting: Connecting to Linear…
   connectedAs: Connected to Linear as
@@ -201,6 +249,10 @@ destination:
   attach: Attach them
   attachAgain: Attach them again
 list:
+  empty: No comments yet. Press +, then drag over what needs a change on the page.
+  emptyEnded: This review has no comments. Press Continue review to add some.
+  drafts: Drafts
+  validateIt: 'Validate: $1'
   groupSort: Group and sort
   groupSortLong: Group and sort the comments
   groupBy: Group by
@@ -208,12 +260,11 @@ list:
   page: Page
   position: Position
   order: Order
-  check: Check comment $1
-  reorder: Reorder comment $1
-  open: 'Open comment $1: $2'
-  openComment: Open the comment
-  screenshot: Screenshot of comment $1
-  unconfirmed: 'Not confirmed: the issue may exist in Linear.'
+  check: 'Choose the comment: $1'
+  reorder: 'Reorder the comment: $1'
+  open: 'Open the comment: $1'
+  screenshotOf: 'Screenshot: $1'
+  unconfirmed: We're not sure it was sent. Press Check.
 sessions:
   noMatch: No session matches.
   readFailed: 'Could not read saved sessions: $1'
@@ -221,7 +272,7 @@ sessions:
   open: Open
   noneOpen: No open session.
   ended: Ended
-  endedAgo: Ended $1
+  endedAgo: Ended · $1
   moreFor: More actions for $1
   thisSession: this session
   openFailed: 'Could not open the session: $1'
@@ -230,14 +281,19 @@ sessions:
   playFor: Continue $1
   continue: Continue review
 comment:
+  aiLooking: 'Looking at this part of the page…'
+  aiNothing: 'Nothing to report here.'
+  aiFailed: "I couldn't answer. Your comment is saved."
+  aiElsewhere: 'That is another part of the page. Ask it in the chat?'
+  askAgain: 'Ask again'
+  askInChat: 'Ask in the chat'
+  seeInChat: 'See it in the chat'
   sentAs: Sent · $1
   show: Show on the page
   edit: Edit
-  close: Close comment $1
   closeIt: Close the comment
   split: Make it its own issue
   openIssue: Open the issue
-  sent: Sent
 capture:
   needsAccess: Pinpoint needs access to this site. Open a website and allow it when Chrome asks.
   add: Add a comment
@@ -260,10 +316,6 @@ menu:
   record: Record this tab with Pinpoint
   issuesTitle: Issues
   accountTitle: Account
-size:
-  mobile: Mobile
-  tablet: Tablet
-  desktop: Desktop
 field:
   edit: Edit the comment
   saveComment: Save comment
@@ -278,6 +330,10 @@ field:
   playFull: Play the recording full screen
   sending: Being sent to Linear
   members: Team members
+  noMember: 'No one has this name.'
+  writeFirst: 'Write your comment first.'
+  askAi: 'Ask AI'
+  saveKeys: 'Enter · Shift+Enter: new line · Esc: cancel'
 images:
   refused:
     1: 'One image was left out: only PNG, JPEG, GIF or WebP, up to 10 MB each.'
@@ -290,6 +346,7 @@ images:
   removeN: Remove image $1
   pasted: Pasted images
 card:
+  gone: 'What you selected is no longer on this page.'
   you: You
   comment: Comment
   close: Close
@@ -305,9 +362,8 @@ access:
   none: None yet. Pinpoint asks on a site the first time.
   remove: Remove access to $1
 composer:
-  tooLarge: 'These images are too large together: up to 25 MB. Remove one to save.'
-  saveFailed: 'Could not save the comment: $1. Try again.'
-  noAnswer: 'Could not save the comment: Pinpoint did not answer. Try again.'
+  tooLarge: 'These images are too large. Remove one.'
+  notSaved: "Your comment isn't saved yet. Try again."
   unreadable: An image could not be read. Remove it to save.
   discardTitle: Discard this comment?
   discardHint: What you wrote is lost.
@@ -342,14 +398,75 @@ pins:
   comment: Comment $1
   frame: Pinpoint comment $1
   composer: Pinpoint comment
-picker:
-  pick: Click the element that needs a change, or drag around several
-  record: Drag over what to record
-  area: Drag over what needs a change
-  esc: Esc cancels
 media:
   previous: Previous image
   next: Next image
+  of: of
+  viewer: A comment's media
   openFull: '$1: open full screen'
 ui:
   loading: Loading…
+panel:
+  tabs: Comments and chat
+  comments: Comments
+  chat: Chat
+chat:
+  ai: AI
+  aiAgo: AI · $1
+  checking: Checking the page…
+  nothing: Nothing to report.
+  notAnswered: I couldn't answer.
+  tryAgain: Try again
+  seeThem: See them in Comments
+  seeIt: See it in Comments
+  ask: Ask, or type @ to tag a client
+  answer: Write your answer
+  writeStory: Write a new story
+  askClient: Ask your client about this
+  tagClient: Tag a client
+  stories: Stories
+  send: Send
+  stop: Stop
+  detach: Remove this comment from your message
+  filter: Show one page
+  showFrom: Show messages from
+  searchPage: Search a page
+  allPages: All pages
+  noPage: No page with this name.
+  only: Only $1
+  showAll: Show all
+client:
+  yours: Your clients, played by the AI
+  none: No client with this name.
+  new: New client
+  newHint: Describe one of your clients
+  name: Name
+  who: Who they are
+  leaves: What makes them leave
+  editLine: 'Edit: $1'
+  write: Write it here
+  edit: Edit client
+  delete: Delete client
+story:
+  yours: What your clients did from this page
+  none: No story on this page yet.
+  new: New story
+  newHint: A client does it from this page
+  wait: Wait for this story to end, or stop it.
+  today: Today
+  plan: Plan
+  todo: To do
+  doing: In progress
+  done: Done
+  failed: Failed
+  validated: In your comments
+  gone: Not found this time
+  runAgain: Run again
+  edit: Edit story
+  delete: Delete story
+agents:
+  title: Agents
+  what: They check this page for problems.
+  prices: Prices
+  pricesWhat: Checks totals and fees
+  pricesFound: 'Wrong prices:'

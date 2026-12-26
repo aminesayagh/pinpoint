@@ -353,7 +353,8 @@ const now = () => new Date().toISOString();
 
 let dbPromise: Promise<IDBPDatabase<PinpointDB>> | undefined;
 export function db() {
-  dbPromise ??= openDB<PinpointDB>('pinpoint', 7, {
+  if (dbPromise) return dbPromise;
+  const opening = openDB<PinpointDB>('pinpoint', 7, {
     upgrade(d, old) {
       // ponytail: each version starts over (decided 2026-12-06): older data is dropped, not
       // moved. Write a migration once Pinpoint has other users.
@@ -365,8 +366,17 @@ export function db() {
       void dbPromise?.then((d) => d.close());
       dbPromise = undefined;
     },
+    // The browser closed it on its own (its storage failed): reopen on next use.
+    terminated: forget,
   }).then(async (d) => (await ensureDefaults(d), d));
-  return dbPromise;
+  dbPromise = opening;
+  // A failure isn't kept: the next use tries again, instead of failing until the page reloads.
+  opening.catch(forget);
+  return opening;
+
+  function forget() {
+    if (dbPromise === opening) dbPromise = undefined;
+  }
 }
 
 function createStores(d: IDBPDatabase<PinpointDB>) {
@@ -691,23 +701,37 @@ export function commentStatus(c: Pick<Comment, 'issue_id'>, issue?: Issue): Comm
 }
 
 /** A comment with its issue and its answers (UC-15), as the screens read it. */
-export interface CommentView extends Omit<Comment, 'sequence_number'> {
-  /** Every comment the screens list has a number (0 for an answer). */
+/** A comment with its author: the agent that wrote it, if any (unset: the reviewer). */
+export type AuthoredComment = Comment & { agent?: Agent };
+
+export interface CommentView extends Omit<AuthoredComment, 'sequence_number'> {
+  /** Every comment the screens list has a number (0 for an answer, and for an AI draft). */
   sequence_number: number;
   issue?: Issue;
   status: CommentStatus;
   /** Oldest first. They go in the comment's issue. */
-  answers: Comment[];
+  answers: AuthoredComment[];
+}
+
+/** Its author, read from the AI answer that wrote it. */
+async function authored(d: IDBPDatabase<PinpointDB>, c: Comment): Promise<AuthoredComment> {
+  const agent = c.ai_answer_id && (await d.get('ai_answers', c.ai_answer_id))?.agent;
+  return agent ? { ...c, agent } : c;
 }
 
 const byTime = (a: Comment, b: Comment) => a.created_at.localeCompare(b.created_at);
 
 async function view(d: IDBPDatabase<PinpointDB>, c: Comment, all: Comment[]) {
   const issue = c.issue_id ? await d.get('issues', c.issue_id) : undefined;
-  const answers = all.filter((a) => a.parent_comment_id === c.id).sort(byTime);
+  const answers = await Promise.all(
+    all
+      .filter((a) => a.parent_comment_id === c.id)
+      .sort(byTime)
+      .map((a) => authored(d, a)),
+  );
   const status = commentStatus(c, issue);
   return {
-    ...c,
+    ...(await authored(d, c)),
     sequence_number: c.sequence_number ?? 0,
     issue,
     status,
@@ -1520,4 +1544,123 @@ async function dropStory(tx: AnyTx, id: string) {
         await dropComment(tx, c.id);
       }
   }
+}
+
+// Chat (UC-178, UC-195, UC-196)
+
+/** An AI answer with the comments it wrote, validated or not, oldest first. */
+export interface AiAnswerView extends AiAnswer {
+  comments: CommentView[];
+}
+/** A chat message with its answers, oldest first. */
+export interface ChatMessageView extends ChatMessage {
+  answers: AiAnswerView[];
+}
+
+/** The chat of a session, in time order: each message with its answers and their comments. */
+export async function listChat(sessionId: string): Promise<ChatMessageView[]> {
+  const d = await db();
+  const messages = (await d.getAllFromIndex('chat_messages', 'session_id', sessionId)).sort(
+    byCreated,
+  );
+  const all = await d.getAllFromIndex('comments', 'session_id', sessionId);
+  const comments = all.filter((c) => c.ai_answer_id && !c.parent_comment_id).sort(byTime);
+  const out: ChatMessageView[] = [];
+  for (const m of messages) {
+    const answers = (await d.getAllFromIndex('ai_answers', 'chat_message_id', m.id)).sort(
+      byCreated,
+    );
+    const views: AiAnswerView[] = [];
+    for (const a of answers) {
+      const mine = comments.filter((c) => c.ai_answer_id === a.id);
+      views.push({ ...a, comments: await Promise.all(mine.map((c) => view(d, c, all))) });
+    }
+    out.push({ ...m, answers: views });
+  }
+  return out;
+}
+
+/**
+ * The AI drafts of a session, oldest first: the Comments tab's Drafts group. Apart from
+ * listComments, which sending, the export and the counts read.
+ */
+export async function listDrafts(sessionId: string): Promise<CommentView[]> {
+  const d = await db();
+  const all = await d.getAllFromIndex('comments', 'session_id', sessionId);
+  return Promise.all(all.filter(isAiDraft).sort(byTime).map((c) => view(d, c, all)));
+}
+
+/** UC-244: an AI draft becomes a comment like the reviewer's: validated, with the next number. */
+export async function validateComment(id: string) {
+  const tx = (await db()).transaction('comments', 'readwrite');
+  const c = await tx.store.get(id);
+  if (!c) throw new Error(i18n.t('errors.commentGone'));
+  if (!isAiDraft(c)) throw new Error(i18n.t('errors.notADraft'));
+  const all = await tx.store.index('session_id').getAll(c.session_id);
+  const next: Comment = {
+    ...c,
+    validated_at: now(),
+    sequence_number: Math.max(0, ...all.map((o) => o.sequence_number ?? 0)) + 1,
+  };
+  await tx.store.put(next);
+  await tx.done;
+  changed();
+  return next;
+}
+
+export async function addChatMessage(data: Omit<ChatMessage, 'id' | 'created_at'>) {
+  const message: ChatMessage = { ...data, id: crypto.randomUUID(), created_at: now() };
+  await (await db()).add('chat_messages', message);
+  changed();
+  return message;
+}
+
+/** An answer on its way (pending): the chat shows it at once. */
+export async function addAiAnswer(
+  data: Pick<AiAnswer, 'chat_message_id' | 'comment_id' | 'agent' | 'offered_agents'>,
+) {
+  const answer: AiAnswer = {
+    ...data,
+    id: crypto.randomUUID(),
+    status: AI_ANSWER_STATUS.pending,
+    created_at: now(),
+  };
+  await (await db()).add('ai_answers', answer);
+  changed();
+  return answer;
+}
+
+/** The answer came, or failed: its status, and the main AI's text or offered agents. */
+export async function setAiAnswer(
+  id: string,
+  patch: Partial<Pick<AiAnswer, 'status' | 'text' | 'offered_agents' | 'seen_at'>>,
+) {
+  const tx = (await db()).transaction('ai_answers', 'readwrite');
+  const a = await tx.store.get(id);
+  if (a) await tx.store.put({ ...a, ...patch });
+  await tx.done;
+  if (a) changed();
+}
+
+/** What the session already says about a page, drafts included: an agent never says it twice. */
+export async function listTexts(sessionId: string, pageUrl: string) {
+  const all = await (await db()).getAllFromIndex('comments', 'session_id', sessionId);
+  return all
+    .filter((c) => c.page_url === pageUrl && !c.parent_comment_id && c.content.text)
+    .sort(byTime)
+    .slice(-200)
+    .map((c) => c.content.text.slice(0, 1000));
+}
+
+/** The background just started: a check it was running before is lost, and can be run again. */
+export async function failPendingAnswers() {
+  const tx = (await db()).transaction('ai_answers', 'readwrite');
+  let lost = 0;
+  for (const a of await tx.store.getAll())
+    if (a.status === AI_ANSWER_STATUS.pending) {
+      await tx.store.put({ ...a, status: AI_ANSWER_STATUS.failed });
+      lost++;
+    }
+  await tx.done;
+  if (lost) changed();
 }

@@ -1,6 +1,8 @@
 /* The UI components' theme and styles live with them, in src/components/ui. */
 @layer theme, base, components, utilities;
 @import 'tailwindcss';
+/* Inter, shipped with the extension: no request to a font server. */
+@import '@fontsource-variable/inter/wght.css';
 @import '../components/ui/theme/index.css';
 @import '../components/ui/ui.css';
 

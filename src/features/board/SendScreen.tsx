@@ -2,6 +2,7 @@ import { i18n } from '#i18n';
 import { Button } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/Header';
+import { PanelScroll } from '@/components/PanelScroll';
 import { Show, Variant } from '@/components/Show';
 import {
   defaultConfigurationId,
@@ -185,94 +186,98 @@ export function SendScreen({
   const stopped = step.name === 'disconnected' || step.name === 'resend';
 
   return (
-    <div className="flex flex-col gap-4 text-sm">
+    <div className="flex min-h-0 flex-1 flex-col text-sm">
       <Header title={title} onBack={step.name === 'sending' ? undefined : onBack} />
-      <Show when={error} as="p" role="alert" className="text-danger">
-        {error}
-      </Show>
+      <PanelScroll>
+        <div className="flex flex-col gap-4">
+          <Show when={error} as="p" role="alert" className="text-danger">
+            {error}
+          </Show>
 
-      <Show when={askTeam}>
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
-          <div className="flex flex-col gap-1">
-            <p>{i18n.t('send.pickTeamFirst')}</p>
-            <SearchSelect
-              label={i18n.t('settings.team')}
-              placeholder={i18n.t('settings.pickTeam')}
-              items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
-              selected={teamId}
-              onChange={(id) => void pickTeam(id)}
-              isInvalid={!teamId}
-            />
-          </div>
-          <Button type="submit" isDisabled={!teamId}>
-            {i18n.t('send.sendIssues', batch.length)}
-          </Button>
-        </form>
-      </Show>
+          <Show when={askTeam}>
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              <div className="flex flex-col gap-1">
+                <p>{i18n.t('send.pickTeamFirst')}</p>
+                <SearchSelect
+                  label={i18n.t('settings.team')}
+                  placeholder={i18n.t('settings.pickTeam')}
+                  items={teams.map((t) => ({ id: t.id, name: `${t.name} (${t.key})` }))}
+                  selected={teamId}
+                  onChange={(id) => void pickTeam(id)}
+                  isInvalid={!teamId}
+                />
+              </div>
+              <Button type="submit" isDisabled={!teamId}>
+                {i18n.t('send.sendIssues', batch.length)}
+              </Button>
+            </form>
+          </Show>
 
-      {/* One step at a time: each fades into the next. */}
-      <Variant
-        value={step.name}
-        views={{
-          sending: () =>
-            step.name === 'sending' && (
-              <p role="status">
-                {i18n.t('send.progress', [Math.min(step.done + 1, step.total), step.total])}
-              </p>
-            ),
-          disconnected: () => (
-            <section className="flex flex-col gap-2">
-              <p className="font-medium">{i18n.t('send.ended')}</p>
-              <p className="text-muted">{i18n.t('send.kept', batch.length)}</p>
-              <Button onPress={() => void reconnect()}>{i18n.t('send.connectAgain')}</Button>
-            </section>
-          ),
-          resend: () =>
-            step.name === 'resend' &&
-            batch.length > 0 && (
-              <section className="flex flex-col gap-2">
-                <p className="font-medium">{i18n.t('send.notSent', batch.length)}</p>
-                <Show when={step.error} as="p" className="text-muted">
-                  {step.error}
-                </Show>
-                <Button onPress={() => void send()}>
-                  {i18n.t('send.sendOthers', batch.length)}
-                </Button>
-              </section>
-            ),
-          result: () =>
-            step.name === 'result' && (
-              <Result
-                rows={listed(shown)}
-                parent={parentLine || session.parent?.title}
-                result={step.result}
-                titleTemplate={config?.titleTemplate}
-                onDone={onDone}
-                onChecked={finish}
-              />
-            ),
-        }}
-      />
+          {/* One step at a time: each fades into the next. */}
+          <Variant
+            value={step.name}
+            views={{
+              sending: () =>
+                step.name === 'sending' && (
+                  <p role="status">
+                    {i18n.t('send.progress', [Math.min(step.done + 1, step.total), step.total])}
+                  </p>
+                ),
+              disconnected: () => (
+                <section className="flex flex-col gap-2">
+                  <p className="font-medium">{i18n.t('send.ended')}</p>
+                  <p className="text-muted">{i18n.t('send.kept', batch.length)}</p>
+                  <Button onPress={() => void reconnect()}>{i18n.t('send.connectAgain')}</Button>
+                </section>
+              ),
+              resend: () =>
+                step.name === 'resend' &&
+                batch.length > 0 && (
+                  <section className="flex flex-col gap-2">
+                    <p className="font-medium">{i18n.t('send.notSent', batch.length)}</p>
+                    <Show when={step.error} as="p" className="text-muted">
+                      {step.error}
+                    </Show>
+                    <Button onPress={() => void send()}>
+                      {i18n.t('send.sendOthers', batch.length)}
+                    </Button>
+                  </section>
+                ),
+              result: () =>
+                step.name === 'result' && (
+                  <Result
+                    rows={listed(shown)}
+                    parent={parentLine || session.parent?.title}
+                    result={step.result}
+                    titleTemplate={config?.titleTemplate}
+                    onDone={onDone}
+                    onChecked={finish}
+                  />
+                ),
+            }}
+          />
 
-      {/* The not confirmed ones are named here too, not only once the others are sent. */}
-      <Show when={stopped && unsureIds.length > 0}>
-        <ul className="flex flex-col gap-2">
-          {listed(unsureIds).map((r) => (
-            <Unconfirmed
-              key={r.id}
-              row={r}
-              titleTemplate={config?.titleTemplate}
-              onChecked={finish}
-            />
-          ))}
-        </ul>
-      </Show>
+          {/* The not confirmed ones are named here too, not only once the others are sent. */}
+          <Show when={stopped && unsureIds.length > 0}>
+            <ul className="flex flex-col gap-2">
+              {listed(unsureIds).map((r) => (
+                <Unconfirmed
+                  key={r.id}
+                  row={r}
+                  titleTemplate={config?.titleTemplate}
+                  onChecked={finish}
+                />
+              ))}
+            </ul>
+          </Show>
+        </div>
+      </PanelScroll>
     </div>
   );
 }
@@ -317,7 +322,7 @@ function Result({
           ),
         )}
       </ul>
-      <Show when={result?.mediaFailed} as="p" className="text-warning">
+      <Show when={result?.mediaFailed} as="p" className="text-danger">
         {(failed) => i18n.t('send.mediaFailed', failed)}
       </Show>
       <Button variant="secondary" onPress={onDone}>
@@ -350,7 +355,7 @@ function Unconfirmed({
   return (
     <li className="flex flex-col gap-1">
       <span className="truncate">{label}</span>
-      <span className="text-warning">{i18n.t('send.unconfirmed')}</span>
+      <span className="text-muted">{i18n.t('send.unconfirmed')}</span>
       <span className="text-muted">
         {state === 'unclear'
           ? i18n.t('send.stillUnclear')

@@ -9,28 +9,37 @@ import {
   endIfAllSent,
   getSession,
   listComments,
+  listDrafts,
   listSessions,
   setSessionStatus,
+  type CommentView,
 } from '@/lib/db';
 import { useLive } from '@/lib/useLive';
-import { BUSY_ELSEWHERE, BUSY_MESSAGE, useCaptureBusy } from '@/lib/store';
+import { BUSY_ELSEWHERE, BUSY_MESSAGE, panelTabs, useCaptureBusy, useStored } from '@/lib/store';
+import { Chat } from '@/features/chat/Chat';
 import { FeedbackList } from '@/features/feedback/FeedbackList';
 import { SendScreen } from '@/features/board/SendScreen';
 import { Capture } from '@/features/selection/Capture';
 import { holdRecording } from '@/features/selection/useRecording';
 import { SiteAccess } from './SiteAccess';
 import { SessionFooter } from './SessionFooter';
+import { SessionTabs } from './SessionTabs';
 import { firstPage, suggestedName } from './SessionList';
+
+/** Until the comments are read: the same list each time, or the pins would be drawn again. */
+const NONE: CommentView[] = [];
 
 export function SessionView({ id, onBack }: { id: string; onBack: () => void }) {
   const session = useLive(() => getSession(id), id);
   const items = useLive(() => listComments(id), id);
+  const aiDrafts = useLive(() => listDrafts(id), id).value;
   // A session in progress has its toolkit on the page, which draws its pins (MAS-289); with none,
   // the panel draws this session's.
   const anyInProgress = useLive(async () =>
     (await listSessions()).some((x) => x.status === SESSION_STATUS.in_progress),
   ).value;
   const s = session.value;
+  const tabs = useStored(panelTabs);
   const [error, setError] = useState<string>();
   // MAS-254: the comments checked in the ended session, then the ones being sent. MAS-266: all
   // unsent ones start checked, so the ones unchecked are kept (a new one comes in checked).
@@ -38,7 +47,8 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   const [sending, setSending] = useState<string[]>();
   // The header's right side, where the session's actions show (header.session).
   const [actions, setActions] = useState<HTMLElement | null>(null);
-  // After the comments' filter, where + shows.
+  // On the tabs' line, where the comments' filter and + show.
+  const [filterSlot, setFilterSlot] = useState<HTMLElement | null>(null);
   const [addSlot, setAddSlot] = useState<HTMLElement | null>(null);
   // Back changes no status, but leaving this screen drops the capture it holds: a comment box
   // opened from here would lose what is written in it. So Back waits while a comment is open on a
@@ -79,6 +89,10 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
       </Show>
     );
 
+  // Who draws the pins on the page: the toolkit, this panel, or nobody (another session's show).
+  const pins =
+    s.status === SESSION_STATUS.in_progress ? 'toolkit' : anyInProgress === false ? 'draw' : 'none';
+
   const change = (status: (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]) =>
     void setSessionStatus(id, status).then(
       () => setError(undefined),
@@ -96,7 +110,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
   return (
     <Variant
       value={sending && items.value ? 'send' : 'session'}
-      className="flex flex-1 flex-col"
+      className="flex min-h-0 flex-1 flex-col"
       views={{
         send: () =>
           sending &&
@@ -111,7 +125,7 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
             />
           ),
         session: () => (
-          <div className="flex flex-1 flex-col gap-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-4">
             <Header
               title={
                 s.name || (
@@ -163,31 +177,37 @@ export function SessionView({ id, onBack }: { id: string; onBack: () => void }) 
                 )}
               </SiteAccess>
             </Show>
-            <Show when={items.value} className="flex flex-1 flex-col gap-4">
-              {(items) => (
-                <>
-                  <FeedbackList
-                    items={items}
-                    onActions={setAddSlot}
-                    pins={
-                      s.status === SESSION_STATUS.in_progress
-                        ? 'toolkit'
-                        : anyInProgress === false
-                          ? 'draw'
-                          : 'none'
-                    }
-                    select={stopped ? { checked, onChange: setChecked } : undefined}
-                  />
+            <SessionTabs
+              selected={tabs?.[id] ?? 'comments'}
+              onSelect={(k) => void panelTabs.setValue({ ...tabs, [id]: k })}
+              onFilterSlot={setFilterSlot}
+              onAddSlot={setAddSlot}
+              chat={<Chat sessionId={id} items={items.value ?? NONE} pins={pins} />}
+              comments={
+                <Show when={items.value}>
+                  {(items) => (
+                    <FeedbackList
+                      items={items}
+                      filterSlot={filterSlot}
+                      pins={pins}
+                      drafts={aiDrafts}
+                      select={stopped ? { checked, onChange: setChecked } : undefined}
+                    />
+                  )}
+                </Show>
+              }
+              commentsFooter={
+                items.value && (
                   <SessionFooter
                     session={s}
-                    items={items}
+                    items={items.value}
                     checked={toSend}
                     onReviewDone={() => change(SESSION_STATUS.ended)}
                     onSend={() => setSending(toSend)}
                   />
-                </>
-              )}
-            </Show>
+                )
+              }
+            />
           </div>
         ),
       }}

@@ -5,6 +5,7 @@
 // MAS-223: the frame is loaded once (as the reviewer picks an element) and kept, hidden, between
 // boxes: a box opens without loading and starting its code again.
 
+import { pageVariables } from './pageStyle';
 import { i18n } from '#i18n';
 import { warmFrame } from './connectFrame';
 import { follow, placeBeside } from './float';
@@ -59,17 +60,18 @@ export function createComposer(onClose: () => void = () => {}) {
     const root = layer.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>
+        ${pageVariables}
         /* Focus while writing: everything outside the captured part stays dim. The page still
            takes clicks: the dimming is only drawn. */
-        .outline { position: fixed; border: 2px solid rgb(37 99 235 / 0.6); border-radius: 5px;
-                   box-sizing: border-box; pointer-events: none;
-                   box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
+        .outline { position: fixed; border: 2px solid var(--pp-color-action);
+                   border-radius: var(--pp-radius-mark); box-sizing: border-box; pointer-events: none;
+                   box-shadow: 0 0 0 100vmax var(--pp-color-veil); }
         ${handleCss('.outline')}
         .outline.fixed i { display: none; } /* a recorded box keeps its size */
         iframe { position: fixed; width: ${WIDTH + 2 * PAD}px; height: ${START}px;
                  border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light dark; }
         /* Entrance, each time the layer shows: the box rises toward the element, the ring fades
-           in (the pin pops, in the frame). */
+           in. */
         iframe { animation: pp-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
                  transform-origin: top left; --from: 6px; }
         iframe.above { transform-origin: bottom left; --from: -6px; }

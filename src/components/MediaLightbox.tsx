@@ -1,5 +1,5 @@
 // The full-screen viewer for a comment's media (yet-another-react-lightbox): images one after the
-// other ("2 / 4", arrows, swipe), and a recorded box's video. One viewer for the comment field,
+// other ("2 of 4", arrows, swipe), and a recorded box's video. One viewer for the comment field,
 // the comment card and the side panel's thumbnails.
 import { i18n } from '#i18n';
 import Lightbox, { type Slide } from 'yet-another-react-lightbox';
@@ -7,6 +7,7 @@ import Counter from 'yet-another-react-lightbox/plugins/counter';
 import Video from 'yet-another-react-lightbox/plugins/video';
 import 'yet-another-react-lightbox/styles.css';
 import 'yet-another-react-lightbox/plugins/counter.css';
+import './MediaLightbox.css';
 
 /** Open on slide `index`; closed while it is undefined. Loaded by MediaViewer.tsx on first use. */
 export default function MediaLightbox({
@@ -30,6 +31,8 @@ export default function MediaLightbox({
         slides={slides}
         plugins={many ? [Counter, Video] : [Video]}
         carousel={{ finite: true }}
+        // "2 of 4" (C: Media viewer); none for a single image.
+        counter={{ separator: i18n.t('media.of') }}
         controller={{ closeOnBackdropClick: true }}
         // One image: no arrows to nothing.
         render={many ? undefined : { buttonPrev: () => null, buttonNext: () => null }}

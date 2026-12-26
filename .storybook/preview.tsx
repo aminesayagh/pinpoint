@@ -1,9 +1,10 @@
-import { locale } from './chrome'; // first: see the file
+import { LOADED_LOCALE, locale } from './chrome'; // first: see the file
 import type { Preview } from '@storybook/react-vite';
 import { sb } from 'storybook/test';
 import { MotionConfig } from 'motion/react';
 import '@/assets/tailwind.css';
 import { resetAll } from './fakes';
+import { crookedTexts } from './baselines';
 
 // The team's members come from Linear (through the session's configuration): the page widgets'
 // stories give theirs with mocked(useTeamMembers).
@@ -29,7 +30,14 @@ const preview: Preview = {
   },
   initialGlobals: { theme: 'light', locale: 'en' },
   // Each story starts from an empty database and a fresh fake Chrome.
-  beforeEach: resetAll,
+  // `parameters.frame`: a frame inside a story, on that story's database.
+  beforeEach: ({ parameters }) => (parameters.frame ? undefined : resetAll()),
+  // Two texts side by side sit on the same line, in every story.
+  afterEach: async () => {
+    await document.fonts.ready;
+    const crooked = crookedTexts(document.body);
+    if (crooked.length) throw new Error(`Texts not on the same line:\n${crooked.join('\n')}`);
+  },
   decorators: [
     (Story, { globals }) => {
       // As src/lib/theme.ts does in the extension: the `dark` class on the root.
@@ -38,6 +46,11 @@ const preview: Preview = {
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.body.classList.add('bg-background', 'text-foreground');
       locale.current = globals.locale;
+      // Another language than the one the modules loaded with: loaded again in it (dates).
+      if (globals.locale !== LOADED_LOCALE) {
+        sessionStorage.setItem('pp-locale', globals.locale);
+        location.reload();
+      }
       // Redrawn when the language changes, so every text is asked again.
       return (
         // As each extension page: less motion when the system asks for it.

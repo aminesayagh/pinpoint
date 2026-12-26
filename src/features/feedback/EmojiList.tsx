@@ -14,11 +14,11 @@ export default function EmojiList({ onPick }: { onPick: (emoji: string) => void 
       emojibaseUrl={`${location.origin}/emojibase`}
       onEmojiSelect={({ emoji }) => onPick(emoji)}
       // Keep the caret in the text: the picker's own search takes the focus only when clicked.
-      className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-lg"
+      className="isolate flex h-[300px] w-[296px] max-w-[calc(100vw-48px)] flex-col rounded-xl border border-default bg-surface shadow-page"
     >
       <EmojiPicker.Search
         placeholder={i18n.t('field.searchEmoji')}
-        className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-default px-2.5 py-1.5 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-[#2563eb]/40"
+        className="z-10 mx-2 mt-2 appearance-none rounded-lg bg-default px-2.5 py-1.5 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent/40"
       />
       <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
         <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-xs text-muted">

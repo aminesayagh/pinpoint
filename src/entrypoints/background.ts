@@ -25,6 +25,7 @@ import {
   inProgressId,
   createSession,
   DB_CHANGED,
+  failPendingAnswers,
   getSession,
   listSessions,
   LOG_LEVEL,
@@ -38,6 +39,7 @@ import {
   toTab,
   type CaptureMode,
   type FromPage,
+  type FromPanel,
   type FromRecorder,
   type RecorderState,
 } from '@/lib/messages';
@@ -45,6 +47,7 @@ import { changeView, clearViews, watchViews } from '@/lib/view';
 import { RECORDING_ENABLED, startRecording } from '@/lib/recorder';
 import { updateBadge, updateBadges } from '@/lib/badge';
 import { MSG } from '@/lib/messageNames';
+import { runAgent } from '@/features/ai/runAgent';
 import { ensureUser } from '@/features/board/linear/linearCache';
 
 const MENU = 'pinpoint-comment';
@@ -121,6 +124,17 @@ export default defineBackground(() => {
         )
       : 'no window',
   );
+
+  // UC-195: the chat asks for an agent. Here, since the side panel can close during a check.
+  // First, the checks cut short when the background last stopped; the new ones wait for that.
+  const cleaned = failPendingAnswers().catch(() => {});
+  listen<FromPanel>((m, _sender, reply) => {
+    if (m.type !== MSG.runAgent) return;
+    void cleaned
+      .then(() => runAgent(m.sessionId, m.tabId, m.agent))
+      .then(reply, (e: Error) => reply(e.message));
+    return true; // the answer comes later
+  });
 
   // UC-108: the trail of the session in progress, whether the side panel is open or not.
   // MAS-300: never from a site the reviewer removed, though its page script may still be running.
@@ -252,7 +266,7 @@ export default defineBackground(() => {
         await injectContentScript(p.tabId).catch(() => {});
         if (!(await inProgress())) await createSession({ metadata: environment() });
       })
-      .catch(() => {}));
+      .catch((e) => console.error('Start session failed', e)));
   inBackground('startPending', () => void startPending());
   browser.permissions.onAdded.addListener(() => void startPending());
   browser.permissions.onRemoved.addListener(() => {

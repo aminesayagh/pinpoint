@@ -4,23 +4,6 @@
     <meta charset="utf-8" />
     <meta name="color-scheme" content="light dark" />
     <title>Pinpoint comment</title>
-    <style>
-      /* The pin pops in as the box rises (composer.ts). */
-      @keyframes pp-pop {
-        from {
-          opacity: 0;
-          transform: scale(0.4);
-        }
-      }
-      .pp-pop {
-        animation: pp-pop 280ms 60ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .pp-pop {
-          animation: none;
-        }
-      }
-    </style>
   </head>
   <!-- p-3 leaves room for the shadow inside the frame (PAD in composer.ts); pb-7 more below,
        where the shadow falls. -->

@@ -161,6 +161,12 @@ export function useStored<T>(item?: WxtStorageItem<T, Record<string, unknown>>) 
   return state?.item === item ? state?.value : undefined;
 }
 
+/** By session, UC-178: the side panel reopens on the tab the reviewer left, Comments or Chat. */
+export const panelTabs = storage.defineItem<Record<string, PanelTab>>('local:pinpoint_panel_tabs', {
+  fallback: {},
+});
+export type PanelTab = 'comments' | 'chat';
+
 /**
  * What Pinpoint read from Linear (teams, their projects, labels and members), kept so it asks
  * only once (see features/linear/linearCache.ts). Cleared in effect by a disconnect.

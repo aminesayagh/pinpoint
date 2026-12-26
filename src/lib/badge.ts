@@ -4,10 +4,23 @@ import { i18n } from '#i18n';
 import { commentCounts, listSessions } from './db';
 import { badgeText, reviewState, suggestedName, type ReviewState } from './reviewState';
 import { blockedByChrome, sitePattern } from './sites';
+import tokens from '@/components/ui/theme/tokens.css?inline';
 
 const ICON = { 16: '/icon/16.png', 32: '/icon/32.png' } as const;
-/** Dark gray while in progress (the board's gray until the design). */
-const COLOR = '#495057';
+/** A design color as text, in its light theme (the badge has one look): the background has no
+    stylesheet to read it from. */
+const valueOf = (name: string) =>
+  tokens.match(new RegExp(`${name}:\\s*(?:light-dark\\()?(oklch\\([^)]*\\))`))?.[1];
+/** Chrome's badge takes hex or numbers, not oklch: a theme color as red, green, blue and alpha,
+    painted to find out. */
+function badgeColor(name: string) {
+  const color = valueOf(name);
+  if (!color) return undefined;
+  const ctx = new OffscreenCanvas(1, 1).getContext('2d')!;
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 1, 1);
+  return [...ctx.getImageData(0, 0, 1, 1).data] as [number, number, number, number];
+}
 
 /** The icon, grayed and faded: made once from the icon itself, no other image to keep. */
 let grayIcon: Promise<Record<number, ImageData>> | undefined;
@@ -40,14 +53,16 @@ async function showOn(tab: { id?: number; url?: string }, state: ReviewState) {
   if (!tabId) return;
   const blocked = blockedByChrome(tab.url) || !sitePattern(tab.url);
   const a = browser.action;
+  const color = badgeColor('--pp-color-text');
+  const text = badgeColor('--pp-color-surface');
   await Promise.all([
     blocked
       ? gray().then((imageData) => a.setIcon({ tabId, imageData }))
       : a.setIcon({ tabId, path: ICON }),
     a.setTitle({ tabId, title: blocked ? i18n.t('badge.blocked') : title(state) }),
     a.setBadgeText({ tabId, text: blocked ? '' : badgeText(state) }),
-    state.kind === 'active' && a.setBadgeBackgroundColor({ tabId, color: COLOR }),
-    a.setBadgeTextColor({ tabId, color: '#ffffff' }),
+    state.kind === 'active' && color && a.setBadgeBackgroundColor({ tabId, color }),
+    text && a.setBadgeTextColor({ tabId, color: text }),
   ]);
 }
 

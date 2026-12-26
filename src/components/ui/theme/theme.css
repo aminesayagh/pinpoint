@@ -1,6 +1,21 @@
 /* From HeroUI's styles (@heroui/styles 3.2.8, Apache License 2.0: LICENSE-heroui), kept as
    Pinpoint's own theme when HeroUI was removed. Change freely: it is ours now. */
 @theme inline {
+  /* The design's font, text sizes, spaces and radii (styles.css, tokens.css). Tailwind's numbered spacing
+     (p-2…) is counted in --spacing, the design's tiny space; p-small… read each space. */
+  --font-sans: var(--pp-font);
+  --text-xs: var(--pp-text-small);
+  --text-sm: var(--pp-text-body);
+  --text-sm--line-height: calc(20 / 14); /* the design's lines of 20 */
+  --text-base: var(--pp-text-large);
+  --spacing-tiny: var(--pp-space-tiny);
+  --spacing-small: var(--pp-space-small);
+  --spacing-medium: var(--pp-space-medium);
+  --spacing-large: var(--pp-space-large);
+  --radius-small: var(--pp-radius-small);
+  --radius-card: var(--pp-radius-card);
+  --radius-panel: var(--pp-radius-panel);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
@@ -33,20 +48,13 @@
   --color-default: var(--default);
   --color-default-foreground: var(--default-foreground);
 
-  --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
-
-  --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
-
   --color-danger: var(--danger);
   --color-danger-foreground: var(--danger-foreground);
-
-  --color-backdrop: var(--backdrop);
 
   --shadow-surface: var(--surface-shadow);
   --shadow-overlay: var(--overlay-shadow);
   --shadow-field: var(--field-shadow);
+  --shadow-page: var(--pp-shadow-page);
 
   /* Form Field Tokens */
   --color-field: var(--field-background, var(--default));
@@ -64,8 +72,6 @@
 
   --color-default-hover: var(--default-hover);
   --color-accent-hover: var(--accent-hover);
-  --color-success-hover: var(--success-hover);
-  --color-warning-hover: var(--warning-hover);
   --color-danger-hover: var(--danger-hover);
 
   /* Form Field Colors */
@@ -85,14 +91,6 @@
   --color-danger-soft: var(--danger-soft);
   --color-danger-soft-foreground: var(--danger-soft-foreground);
   --color-danger-soft-hover: var(--danger-soft-hover);
-
-  --color-warning-soft: var(--warning-soft);
-  --color-warning-soft-foreground: var(--warning-soft-foreground);
-  --color-warning-soft-hover: var(--warning-soft-hover);
-
-  --color-success-soft: var(--success-soft);
-  --color-success-soft-foreground: var(--success-soft-foreground);
-  --color-success-soft-hover: var(--success-soft-hover);
 
   /* Separator Colors - Levels */
   --color-separator-secondary: var(--separator-secondary);
@@ -149,6 +147,20 @@
   --animate-caret-blink: caret-blink 1.2s ease-out infinite;
 
   /* `--skeleton-shimmer-direction` is -1 under RTL `.skeleton--shimmer`, mirroring the sweep */
+  /* One small hop, to call the eye. */
+  @keyframes hop {
+    0%,
+    60%,
+    100% {
+      translate: 0 0;
+    }
+    30% {
+      translate: 0 -5px;
+    }
+    80% {
+      translate: 0 -2px;
+    }
+  }
   @keyframes skeleton {
     100% {
       transform: translateX(calc(var(--skeleton-shimmer-direction, 1) * 200%));

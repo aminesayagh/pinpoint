@@ -13,6 +13,9 @@ export const MSG = {
   pins: 'pinpoint:pins',
   reveal: 'pinpoint:reveal',
   siteRemoved: 'pinpoint:site-removed',
+  readScreen: 'pinpoint:read-screen',
+  pictureTaken: 'pinpoint:picture-taken',
+  describeParts: 'pinpoint:describe-parts',
   // Page script and frames → extension (FromPage)
   recBoxCmd: 'pinpoint:rec-box-cmd',
   here: 'pinpoint:here',
@@ -36,6 +39,8 @@ export const MSG = {
   // Recorder and background → side panel (FromRecorder)
   recordingEnded: 'pinpoint:recording-ended',
   recordingStarted: 'pinpoint:recording-started',
+  // Side panel → background (FromPanel)
+  runAgent: 'pinpoint:run-agent',
 } as const;
 
 /** What every recorder message's name starts with: the recorder answers only those. */

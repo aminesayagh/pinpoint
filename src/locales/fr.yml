@@ -14,6 +14,7 @@ errors:
   notAConfigFile: Ce fichier n'est pas une configuration Pinpoint.
   commentGone: Ce commentaire n'existe plus.
   notValidated: "Ce commentaire est un brouillon : validez-le d'abord."
+  notADraft: Ce commentaire n'est plus un brouillon.
 linear:
   ended: 'Linear a mis fin à la connexion. Reconnectez-vous : vos commentaires non envoyés sont conservés.'
   unreachable: 'Impossible de joindre Linear : $1'
@@ -72,6 +73,14 @@ send:
   endedSettings: Linear a mis fin à la connexion. Reconnectez-vous dans les Paramètres.
   check: Vérifier sur Linear
 toolkit:
+  sizeFailed: "La page n'a pas pu changer de taille. Réessayez."
+  chat: Chat
+  chatWorking: Chat · en cours
+  chatAnswer: Chat · une nouvelle réponse
+  writePlan: "J'écris mon plan"
+  clicked: "Vous avez cliqué sur la page, j'ai donc fait une pause.\nJe reprends quand vous la quittez."
+  cantGoOn: "Je n'ai pas pu continuer."
+  see: Voir
   doneLabel: Terminé
   name: Boîte à outils Pinpoint
   laptop: Ordinateur
@@ -98,6 +107,7 @@ toolkit:
   tabRecResume: Reprendre l'enregistrement de l'onglet
   tabRecPause: Mettre en pause l'enregistrement de l'onglet
   done: Terminer la revue, puis l'envoyer depuis le panneau latéral
+  dropPin: Placer un repère sur la page
   selectElement: Sélectionner un élément de la page
   drawArea: Dessiner sur ce qui doit changer
   recordBox: Enregistrer une zone de la page
@@ -105,6 +115,15 @@ toolkit:
   commentCount:
     1: 1 commentaire
     n: $1 commentaires
+turn:
+  card: "Tapez vous-même votre numéro de carte :\nje ne regarde plus la page jusqu'à « Continuer »."
+  signIn: "Connectez-vous vous-même à ce site :\nje ne regarde plus la page jusqu'à « Continuer »."
+  pay: "« $1 » est un vrai paiement.\nCliquez dessus vous-même, ou arrêtez ici."
+  payAmount: "« $1 » est un vrai paiement, $2.\nCliquez dessus vous-même, ou arrêtez ici."
+  order: "« $1 » pourrait passer une commande.\nCliquez dessus vous-même, ou je cherche un autre moyen."
+  unchanged: "La page n'a pas changé.\nAvez-vous cliqué sur « $1 » ?"
+  noOtherWay: "Je n'ai pas trouvé d'autre moyen.\nCliquez vous-même sur « $1 », ou arrêtez ici."
+  otherWay: 'Un autre moyen'
 common:
   settings: Paramètres
   cancel: Annuler
@@ -121,6 +140,10 @@ common:
   deleteFailed: 'Impossible de supprimer : $1'
   sure: Vous confirmez ?
   justNow: à l'instant
+  minutesAgo: il y a $1 min
+  hoursAgo: il y a $1 h
+  yesterday: hier
+  daysAgo: il y a $1 jours
   back: Retour
 popup:
   allowFirst: Autorisez d'abord ce site.
@@ -137,6 +160,31 @@ popup:
   startHint: Démarrer une revue de ce site
   reviewSite: Relire ce site.
   reviewSiteHint: Démarrez une revue, puis cliquez sur ce qui doit changer.
+timer:
+  ready: On commence la revue ?
+  asking: Acceptez la demande de Chrome pour commencer.
+  refused: Pinpoint a besoin de votre autorisation pour voir cette page.
+  failed: La revue n'a pas pu démarrer. Réessayez.
+  blocked: Pinpoint ne peut pas fonctionner sur cette page. Ouvrez votre site pour continuer.
+  none: Aucun commentaire pour l'instant
+  noneAtAll: Aucun commentaire
+  finish: Terminez d'abord votre commentaire.
+  paused: En pause · $1
+  nice: Bravo !
+  result: $1 en $2 min
+  end: Terminer la revue
+  openComments: Voir vos commentaires
+  steps: $1 sur $2
+  pausedAt: En pause à « $1 »
+  turn: À vous
+  stuckAt: Je n'ai pas pu passer « $1 ».
+  found:
+    1: 1 chose m'a posé problème.
+    n: $1 choses m'ont posé problème.
+  foundNone: Rien ne m'a posé problème.
+  pause: Mettre en pause
+  continue: Continuer
+  openStory: Voir le scénario
 settings:
   connecting: Connexion à Linear…
   connectedAs: Connecté à Linear en tant que
@@ -201,6 +249,10 @@ destination:
   attach: Les joindre
   attachAgain: Les joindre à nouveau
 list:
+  empty: Aucun commentaire pour l'instant. Appuyez sur +, puis tracez un cadre sur ce qui doit changer dans la page.
+  emptyEnded: Cette revue n'a aucun commentaire. Appuyez sur Reprendre la revue pour en ajouter.
+  drafts: Brouillons
+  validateIt: 'Valider : $1'
   groupSort: Grouper et trier
   groupSortLong: Grouper et trier les commentaires
   groupBy: Grouper par
@@ -208,12 +260,11 @@ list:
   page: Page
   position: Position
   order: Ordre
-  check: Cocher le commentaire $1
-  reorder: Déplacer le commentaire $1
-  open: 'Ouvrir le commentaire $1 : $2'
-  openComment: Ouvrir le commentaire
-  screenshot: Capture du commentaire $1
-  unconfirmed: 'Non confirmé : le ticket existe peut-être dans Linear.'
+  check: 'Choisir le commentaire : $1'
+  reorder: 'Déplacer le commentaire : $1'
+  open: 'Ouvrir le commentaire : $1'
+  screenshotOf: 'Capture : $1'
+  unconfirmed: Nous ne sommes pas sûrs qu'il ait été envoyé. Appuyez sur Vérifier.
 sessions:
   noMatch: Aucune revue ne correspond.
   readFailed: 'Impossible de lire les revues enregistrées : $1'
@@ -221,7 +272,7 @@ sessions:
   open: En cours
   noneOpen: Aucune revue en cours.
   ended: Terminées
-  endedAgo: Terminée $1
+  endedAgo: Terminée · $1
   moreFor: Plus d'actions pour $1
   thisSession: cette revue
   openFailed: "Impossible d'ouvrir la revue : $1"
@@ -230,14 +281,19 @@ sessions:
   playFor: Reprendre $1
   continue: Reprendre la revue
 comment:
+  aiLooking: 'Je regarde cette partie de la page…'
+  aiNothing: 'Rien à signaler ici.'
+  aiFailed: "Je n'ai pas pu répondre. Votre commentaire est enregistré."
+  aiElsewhere: 'Cela concerne une autre partie de la page. Poser la question dans le chat ?'
+  askAgain: 'Redemander'
+  askInChat: 'Demander dans le chat'
+  seeInChat: 'Le voir dans le chat'
   sentAs: Envoyé · $1
   show: Afficher sur la page
   edit: Modifier
-  close: Fermer le commentaire $1
   closeIt: Fermer le commentaire
   split: En faire un ticket à part
   openIssue: Ouvrir le ticket
-  sent: Envoyé
 capture:
   needsAccess: Pinpoint a besoin d'accéder à ce site. Ouvrez un site web et autorisez-le quand Chrome le demande.
   add: Ajouter un commentaire
@@ -260,10 +316,6 @@ menu:
   record: Enregistrer cet onglet avec Pinpoint
   issuesTitle: Tickets
   accountTitle: Compte
-size:
-  mobile: Mobile
-  tablet: Tablette
-  desktop: Ordinateur
 field:
   edit: Modifier le commentaire
   saveComment: Enregistrer le commentaire
@@ -278,6 +330,10 @@ field:
   playFull: Lire l'enregistrement en plein écran
   sending: En cours d'envoi vers Linear
   members: Membres de l'équipe
+  noMember: 'Personne ne porte ce nom.'
+  writeFirst: "Écrivez d'abord votre commentaire."
+  askAi: "Demander à l'IA"
+  saveKeys: 'Entrée · Maj+Entrée : à la ligne · Échap : annuler'
 images:
   refused:
     1: "Une image a été écartée : seulement PNG, JPEG, GIF ou WebP, jusqu'à 10 Mo chacune."
@@ -290,6 +346,7 @@ images:
   removeN: Retirer l'image $1
   pasted: Images collées
 card:
+  gone: "Ce que vous aviez sélectionné n'est plus sur cette page."
   you: Vous
   comment: Commentaire
   close: Fermer
@@ -305,9 +362,8 @@ access:
   none: Aucun pour l'instant. Pinpoint demande la première fois sur chaque site.
   remove: Retirer l'accès à $1
 composer:
-  tooLarge: 'Ces images sont trop lourdes ensemble : 25 Mo au maximum. Retirez-en une pour enregistrer.'
-  saveFailed: "Impossible d'enregistrer le commentaire : $1. Réessayez."
-  noAnswer: "Impossible d'enregistrer le commentaire : Pinpoint n'a pas répondu. Réessayez."
+  tooLarge: 'Ces images sont trop lourdes. Retirez-en une.'
+  notSaved: "Votre commentaire n'est pas encore enregistré. Réessayez."
   unreadable: Une image est illisible. Retirez-la pour enregistrer.
   discardTitle: Abandonner ce commentaire ?
   discardHint: Ce que vous avez écrit sera perdu.
@@ -342,14 +398,75 @@ pins:
   comment: Commentaire $1
   frame: Commentaire Pinpoint $1
   composer: Commentaire Pinpoint
-picker:
-  pick: Cliquez sur l'élément qui doit changer, ou entourez-en plusieurs
-  record: Entourez ce qu'il faut enregistrer
-  area: Entourez ce qui doit changer
-  esc: Échap pour annuler
 media:
   previous: Image précédente
   next: Image suivante
+  of: sur
+  viewer: Les médias d'un commentaire
   openFull: '$1 : ouvrir en plein écran'
 ui:
   loading: Chargement…
+panel:
+  tabs: Commentaires et chat
+  comments: Commentaires
+  chat: Chat
+chat:
+  ai: IA
+  aiAgo: IA · $1
+  checking: Je vérifie la page…
+  nothing: Rien à signaler.
+  notAnswered: Je n'ai pas pu répondre.
+  tryAgain: Réessayer
+  seeThem: Les voir dans Commentaires
+  seeIt: Le voir dans Commentaires
+  ask: Écrivez, ou tapez @ pour appeler un client
+  answer: Écrivez votre réponse
+  writeStory: Écrivez un nouveau scénario
+  askClient: Interrogez votre client à ce sujet
+  tagClient: Appeler un client
+  stories: Scénarios
+  send: Envoyer
+  stop: Arrêter
+  detach: Retirer ce commentaire de votre message
+  filter: Afficher une seule page
+  showFrom: Afficher les messages de
+  searchPage: Chercher une page
+  allPages: Toutes les pages
+  noPage: Aucune page de ce nom.
+  only: Seulement $1
+  showAll: Tout afficher
+client:
+  yours: Vos clients, joués par l'IA
+  none: Aucun client de ce nom.
+  new: Nouveau client
+  newHint: Décrivez un de vos clients
+  name: Nom
+  who: Qui est ce client
+  leaves: Ce qui le fait partir
+  editLine: 'Modifier : $1'
+  write: Écrivez ici
+  edit: Modifier le client
+  delete: Supprimer le client
+story:
+  yours: Ce que vos clients ont fait depuis cette page
+  none: Aucun scénario sur cette page.
+  new: Nouveau scénario
+  newHint: Un client le joue depuis cette page
+  wait: Attendez la fin de ce scénario, ou arrêtez-le.
+  today: Aujourd'hui
+  plan: Plan
+  todo: À faire
+  doing: En cours
+  done: Fait
+  failed: Échoué
+  validated: Dans vos commentaires
+  gone: Pas trouvé cette fois
+  runAgain: Relancer
+  edit: Modifier le scénario
+  delete: Supprimer le scénario
+agents:
+  title: Agents
+  what: Ils vérifient cette page pour trouver des problèmes.
+  prices: Prix
+  pricesWhat: Vérifie les totaux et les frais
+  pricesFound: 'Prix erronés :'

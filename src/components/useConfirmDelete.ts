@@ -41,7 +41,9 @@ export function useConfirmDelete() {
         onOpenChange?.(o);
       },
     }),
-    label: (id: string) => (asked === id ? i18n.t('common.sure') : i18n.t('common.delete')),
+    /** The Delete item's text: `name` when it says what it deletes ("Delete client"). */
+    label: (id: string, name = i18n.t('common.delete')) =>
+      asked === id ? i18n.t('common.sure') : name,
     /** The Delete item pressed: the first press asks; the next one closes the menu and deletes. */
     press(id: string, onDelete: () => void) {
       if (asked !== id) return setAsked(id);

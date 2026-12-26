@@ -1,6 +1,7 @@
 import type { Step } from '@/features/selection/trail';
 import type { ViewportRect } from '@/features/selection/crop';
-import type { CommentElement, PageState } from '@/lib/db';
+import type { Agent, CommentElement, PageState } from '@/lib/db';
+import type { Screen as Screenful } from '@/features/ai/screen';
 import { MSG } from './messageNames.ts';
 
 export type Area = NonNullable<CommentElement['area']>;
@@ -42,7 +43,24 @@ export type ToPage =
   /** Scrolls to the pin and opens its card. Reply: whether the element was found. */
   | { type: typeof MSG.reveal; id: string; edit?: boolean }
   /** MAS-300: the reviewer removed this site: the page script stops and leaves the page. */
-  | { type: typeof MSG.siteRemoved };
+  | { type: typeof MSG.siteRemoved }
+  /**
+   * An agent reads the page (UC-195). Reply: a ScreenRead, once Pinpoint and what the visitor
+   * typed are out of the picture. `read` names this reading for describeParts.
+   */
+  | { type: typeof MSG.readScreen; read: string; agent: Agent }
+  /** The picture is taken: everything shows again. Reply: whether all was hidden until now. */
+  | { type: typeof MSG.pictureTaken; read: string }
+  /** The agent has answered. Reply: a PageContext (or null, gone from the page) for each part. */
+  | { type: typeof MSG.describeParts; read: string; parts: number[] };
+
+/** The page as an agent gets it, without its picture. */
+export interface ScreenRead {
+  page_url: string;
+  screen: Screenful;
+  /** What the agent's tool measured. */
+  measured: string[];
+}
 
 export interface Pin {
   /** The comment's id: its card reads the comment itself. */
@@ -60,8 +78,11 @@ export interface Pin {
   /** MAS-239: a recorded box (the comment has a video): its rectangle can't be resized. */
   recorded?: boolean;
   created_at?: string;
-  /** The connected person (MAS-221), the comments' author. */
-  author?: { name: string; avatar_url?: string };
+  /**
+   * Who wrote it: the connected person (MAS-221), the AI, or the client who found it (`client`:
+   * named in full, where a person's first name is enough).
+   */
+  author?: { name: string; avatar_url?: string; client?: boolean } | 'ai';
 }
 
 /** Content script → extension. */
@@ -228,8 +249,16 @@ export interface RecorderState {
 // and the tab check live here, not at each call site. Requests to the background have their own
 // typed helper (background.ts).
 
+/** Side panel → background. */
+export type FromPanel =
+  /**
+   * UC-195: run an agent on the page open in `tabId`. The background runs it (the panel can close
+   * meanwhile) and writes the chat message, the answer and its drafts in the local tables.
+   */
+  { type: typeof MSG.runAgent; sessionId: string; tabId: number; agent: Agent };
+
 /** Messages that go to the extension: from a page, a frame, the recorder or the background. */
-type ToExtension = FromPage | ToRecorder | FromRecorder;
+type ToExtension = FromPage | ToRecorder | FromRecorder | FromPanel;
 
 /**
  * To the extension (the side panel, the background, the recorder): its answer, or undefined when
@@ -287,5 +316,78 @@ export function stayConnected(name: string, onConnect?: () => void) {
   return () => {
     stopped = true;
     port?.disconnect();
+  };
+}
+
+/**
+ * Images travel inside one message (a comment box to the side panel, the panel to the page's
+ * viewer), which Chrome caps: past this together, it would be dropped without a word.
+ */
+export const MAX_IMAGES_BYTES = 25 * 1024 * 1024;
+
+/**
+ * A media of a comment, opened from the side panel over the reviewed page (its viewer frame). A
+ * saved comment's media are read there by its id; images not saved yet come as data URLs.
+ */
+export interface ViewerOpen {
+  /** The comment: its screenshot and video (`screenshot`), and its images unless `images`. */
+  commentId?: string;
+  screenshot?: boolean;
+  images?: string[];
+  /** The place in the series (its strip's order) to open on. */
+  index: number;
+}
+
+/** Side panel ⇄ page script, on the viewer's line: what to show; back, that it closed. */
+export type ToViewer = { show: ViewerOpen };
+export type FromViewer = 'closed';
+export const VIEWER_LINE = 'pinpoint-viewer';
+
+/**
+ * The side panel's line to the viewer on a tab's page. Closing it (or the panel closing) closes
+ * the viewer. `onClosed`: the viewer closed on the page (×, Esc, a click beside the image).
+ */
+export function viewerLine(tabId: number, onClosed: () => void) {
+  const port = browser.tabs.connect(tabId, { name: VIEWER_LINE });
+  port.onMessage.addListener((m: FromViewer) => m === 'closed' && onClosed());
+  port.onDisconnect.addListener(() => onClosed());
+  return {
+    show: (open: ViewerOpen) => port.postMessage({ show: open } satisfies ToViewer),
+    close: () => port.disconnect(),
+  };
+}
+
+/**
+ * Whether a line to the page script is the viewer's, from Pinpoint itself: a tab's line comes
+ * only from the extension, but another extension could name one the same.
+ */
+export const isViewerLine = (
+  port: { name: string; sender?: { id?: string } },
+  extensionId: string,
+) => port.name === VIEWER_LINE && port.sender?.id === extensionId;
+
+/** The page script's side: each line the side panel opens for the viewer. */
+export function onViewerLine(handler: (port: Browser.runtime.Port) => void) {
+  const onConnect = (port: Browser.runtime.Port) => {
+    if (isViewerLine(port, browser.runtime.id)) handler(port);
+  };
+  browser.runtime.onConnect.addListener(onConnect);
+  return () => browser.runtime.onConnect.removeListener(onConnect);
+}
+
+/** What the viewer frame accepts as an opening: anything else is ignored. */
+export function readViewerOpen(data: unknown): ViewerOpen | undefined {
+  const o = data as Partial<Record<keyof ViewerOpen, unknown>> | undefined;
+  if (!o || typeof o !== 'object' || !Number.isInteger(o.index) || (o.index as number) < 0) return;
+  if (o.commentId !== undefined && typeof o.commentId !== 'string') return;
+  if (o.images !== undefined) {
+    if (!Array.isArray(o.images)) return;
+    if (!o.images.every((u) => typeof u === 'string' && u.startsWith('data:image/'))) return;
+  }
+  return {
+    commentId: o.commentId as string | undefined,
+    screenshot: o.screenshot === true,
+    images: o.images as string[] | undefined,
+    index: o.index as number,
   };
 }

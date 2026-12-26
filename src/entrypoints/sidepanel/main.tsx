@@ -4,9 +4,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/assets/tailwind.css';
 import App from './App';
+import { PageViewerProvider } from '@/features/feedback/pageViewer';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {/* A media clicked here opens over the reviewed page. */}
+    <PageViewerProvider>
+      <App />
+    </PageViewerProvider>
   </StrictMode>,
 );

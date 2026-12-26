@@ -1,14 +1,13 @@
 import { i18n } from '#i18n';
 import { useTeamMembers } from '@/features/board/useMentions';
 // The comment box itself, in an extension frame on the reviewed page (MAS-75). Keys typed here
-import { Show } from '@/components/Show';
 // never reach the page, so no site can take the focus or react to them. It sends the text to the
 // side panel, and tells the page script (composer.ts) its height and when to close. The field is
 // the shared comment-field (MAS-222): mentions (MAS-201), images (MAS-79), emoji.
 import { fromPage, toPage } from '@/lib/framePort';
-import { Button } from '@/components/ui';
+import { Button, tv } from '@/components/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { toExtension, type FromPage } from '@/lib/messages';
+import { toExtension, type FromPage, MAX_IMAGES_BYTES } from '@/lib/messages';
 import {
   CommentField,
   frameHeight,
@@ -22,23 +21,40 @@ import { useResizeObserver } from '@react-aria/utils';
 const BODY = { current: document.body };
 const PAD = 28; // the body's bottom padding, kept under the emoji dropdown
 const report = () => toPage({ size: frameHeight(PAD) });
-/**
- * Images travel to the side panel inside one message, which Chrome caps: past this together, the
- * comment would be dropped without a word.
- */
-const MAX_IMAGES_BYTES = 25 * 1024 * 1024;
+/** The question that takes the box's place. */
+const askClass = tv({
+  base: 'flex flex-col gap-medium rounded-field bg-surface p-small text-sm shadow-page',
+  variants: { spot: { true: 'border border-border' } },
+});
 const send = async (m: FromPage) => {
   await toExtension(m);
   toPage('close');
 };
 
-/** `recorded`: a recorded box (opened without handles: composer.ts). */
-export function Composer({ recorded }: { recorded: boolean }) {
+/**
+ * `recorded`: a recorded box (opened without handles: composer.ts). `video` and `ai` wait for the
+ * page script and the backend: only the stories give them. So does `spot`: placed with the pin tool,
+ * nothing dims around it.
+ */
+export function Composer({
+  recorded,
+  video,
+  ai,
+  spot,
+}: {
+  recorded: boolean;
+  video?: { file: Blob; poster?: Blob };
+  ai?: boolean;
+  spot?: boolean;
+}) {
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
   const members = useTeamMembers(); // a new comment goes to the session in progress
   const imgs = useImageInput(); // UC-49: images pasted, dropped or picked, above the text
-  const [error, setError] = useState<string>();
+  const [failed, setFailed] = useState<{ why: string; text: string; images: Blob[] }>();
+  // Gone as soon as she changes something: it was about what she had then.
+  const error = failed?.text === text && failed.images === imgs.images ? failed.why : undefined;
+  const setError = (why: string) => setFailed({ why, text, images: imgs.images });
   const sending = useRef(false); // a second Enter while the images are read saves nothing twice
   // The side panel keeps the session open only while something is written (MAS-259).
   // A recorded box (opened without handles: composer.ts) counts as written: its video is lost
@@ -77,11 +93,9 @@ export function Composer({ recorded }: { recorded: boolean }) {
         const saved = await toExtension({ type: MSG.composeSave, text: text.trim(), images });
         if (saved === true) return toPage('close');
         sending.current = false;
-        setError(
-          typeof saved === 'string'
-            ? i18n.t('composer.saveFailed', [saved])
-            : i18n.t('composer.noAnswer'),
-        );
+        // The reason is for us, not for her.
+        console.warn('Pinpoint: comment not saved:', saved ?? 'no answer');
+        setError(i18n.t('composer.notSaved'));
       },
       () => {
         sending.current = false;
@@ -127,20 +141,20 @@ export function Composer({ recorded }: { recorded: boolean }) {
       <div
         role="alertdialog"
         aria-labelledby="discard-title"
-        className="ml-8 flex flex-col gap-2.5 rounded-xl border border-default bg-surface px-3.5 py-3 text-sm shadow-lg"
+        className={askClass({ spot })}
         onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}
       >
-        <p className="text-muted">
-          <strong id="discard-title" className="mb-1 block text-[15px] text-foreground">
+        <p className="px-tiny pt-tiny text-muted">
+          <strong id="discard-title" className="block font-semibold text-foreground">
             {i18n.t('composer.discardTitle')}
           </strong>
           {i18n.t('composer.discardHint')}
         </p>
-        <div className="flex gap-1.5">
-          <Button size="sm" variant="secondary" autoFocus onPress={() => setConfirming(false)}>
+        <div className="flex justify-end gap-small">
+          <Button size="sm" variant="tertiary" autoFocus onPress={() => setConfirming(false)}>
             {i18n.t('composer.keep')}
           </Button>
-          <Button size="sm" onPress={() => void send({ type: MSG.composeCancel })}>
+          <Button size="sm" variant="danger" onPress={() => void send({ type: MSG.composeCancel })}>
             {i18n.t('composer.discard')}
           </Button>
         </div>
@@ -148,23 +162,19 @@ export function Composer({ recorded }: { recorded: boolean }) {
     );
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-start gap-2">
-        <div className="pp-pop mt-1.5 size-6 flex-none rounded-[50%_50%_50%_0] bg-[#2563eb] shadow-md" />
-        <CommentField
-          variant="new"
-          text={text}
-          setText={setText}
-          images={imgs}
-          members={members}
-          onSubmit={submit}
-          onEscape={cancel}
-          onViewer={viewerFrame}
-        />
-      </div>
-      <Show when={error} as="p" role="alert" className="ml-8 text-xs text-danger">
-        {error}
-      </Show>
-    </div>
+    <CommentField
+      variant="new"
+      text={text}
+      setText={setText}
+      images={imgs}
+      members={members}
+      ai={ai}
+      edge={spot}
+      video={video}
+      error={error}
+      onSubmit={submit}
+      onEscape={cancel}
+      onViewer={viewerFrame}
+    />
   );
 }

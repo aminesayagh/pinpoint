@@ -5,12 +5,14 @@
 // A click without a drag takes the element under the pointer. The toolkit's element cursor
 // (MAS-235): the element under the pointer is outlined, and a click takes it; a drag takes the
 // smallest element around the dragged area, outlined as it grows. Its screenshot is the element.
+// The pin takes the exact place clicked: nothing dims, nothing is outlined.
 // While active, a transparent layer covers the page, so the site receives none of these clicks.
 // The layer is a popover (top layer), placed inside an open modal dialog when there is one.
-import { i18n } from '#i18n';
+import { pageVariables } from './pageStyle';
 import type { CaptureMode, FromPage } from '@/lib/messages';
 import { pageContext } from './context';
 import type { ViewportRect } from './crop';
+import { cursorOf } from './cursors';
 import { MSG } from '@/lib/messageNames';
 
 const DRAG_MIN = 4; // px: below this a press is a click, not a drag
@@ -42,33 +44,33 @@ export function createPicker(send: (m: FromPage) => void) {
     return document.body;
   }
 
-  function start(mode: CaptureMode = 'area') {
+  function start(mode: CaptureMode | 'pin' = 'area') {
     stop();
     const pick = mode === 'element';
+    const pin = mode === 'pin';
     const layer = document.createElement('pinpoint-overlay');
     host = layer;
     layer.setAttribute('popover', 'manual');
     layer.style.cssText =
       'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;' +
-      'border:0;padding:0;background:transparent;overflow:visible;z-index:2147483647;cursor:crosshair;';
+      'border:0;padding:0;background:transparent;overflow:visible;z-index:2147483647;' +
+      `cursor:${cursorOf(mode)};`;
+    layer.classList.toggle('pin', pin);
     const root = layer.attachShadow({ mode: 'closed' });
     root.innerHTML = `
       <style>
+        ${pageVariables}
         /* Focus: the page dims, then everything outside the rectangle stays dim. */
-        :host { background: rgb(15 23 42 / 0.4) !important; }
-        :host(.dragging) { background: transparent !important; }
-        .drag { position: fixed; display: none; border: 2px solid #2563eb; border-radius: 2px;
-                box-sizing: border-box; pointer-events: none;
-                box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
-        .area { position: fixed; display: none; border: 1px dashed #2563eb; box-sizing: border-box;
+        :host { background: var(--pp-color-veil) !important; }
+        :host(.dragging), :host(.pin) { background: transparent !important; }
+        .drag { position: fixed; display: none; border: 2px solid var(--pp-color-action);
+                border-radius: var(--pp-radius-mark); box-sizing: border-box; pointer-events: none;
+                box-shadow: 0 0 0 100vmax var(--pp-color-veil); }
+        .area { position: fixed; display: none; border: 1px dashed var(--pp-color-action); box-sizing: border-box;
                 pointer-events: none; }
-        .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-                font: 12px/1.4 system-ui, sans-serif; color: white; background: #1e293b;
-                padding: 6px 10px; border-radius: 4px; white-space: nowrap; pointer-events: none; }
       </style>
       <div class="drag"></div>
-      <div class="area"></div>
-      <div class="hint">${pick ? i18n.t('picker.pick') : mode === 'record' ? i18n.t('picker.record') : i18n.t('picker.area')} · ${i18n.t('picker.esc')}</div>`;
+      <div class="area"></div>`;
     const drag = root.querySelector<HTMLElement>('.drag')!;
     const areaBox = root.querySelector<HTMLElement>('.area')!; // the element cursor's dragged area
     // An open modal dialog makes everything outside it inert: the layer goes inside the topmost one.
@@ -102,6 +104,7 @@ export function createPicker(send: (m: FromPage) => void) {
       dragging = false;
     });
     layer.addEventListener('pointermove', (e) => {
+      if (pin) return;
       if (pick) {
         // The element a click (or the drag so far) would take, outlined; the page dims around it.
         if (origin) {
@@ -126,7 +129,11 @@ export function createPicker(send: (m: FromPage) => void) {
       const dragged = dragging ? boxTo(e) : undefined;
       const el = dragged ? enclosing(dragged) : elementAt(e.clientX, e.clientY);
       // The element cursor's screenshot is the element; the rectangle tool's, the rectangle.
-      const box = pick ? undefined : dragged;
+      const box = pin
+        ? { x: e.clientX, y: e.clientY, width: 0, height: 0 }
+        : pick
+          ? undefined
+          : dragged;
       origin = undefined;
       dragging = false;
       drag.style.display = 'none';

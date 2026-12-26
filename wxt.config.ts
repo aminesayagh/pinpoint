@@ -12,6 +12,10 @@ export default defineConfig({
       // React Aria's own texts (dates, lists) for Pinpoint's languages only, not its 35 (MAS-223).
       { ...optimizeLocales.vite({ locales: ['en-US', 'fr-FR'] }), enforce: 'pre' },
     ],
+    // light-dark() (tokens.css) needs Chrome 123: the CSS is built for it. For an older target,
+    // the minifier rewrites it into a trick that needs color-scheme set in a stylesheet, and the
+    // page layers set theirs at runtime: their colors broke.
+    build: { cssTarget: 'chrome123' },
     // React Scan is a development tool (src/lib/scan.ts): the built extension gets a stand-in.
     resolve:
       env.mode === 'production'
@@ -53,8 +57,12 @@ export default defineConfig({
       // The toolkit's screen sizes and dark mode (MAS-237, MAS-238): the reviewed tab is emulated.
       'debugger',
     ],
-    // Linear API, and the storage host Linear signs screenshot uploads for.
-    host_permissions: ['https://api.linear.app/*', 'https://storage.googleapis.com/*'],
+    // Linear API, the storage host Linear signs screenshot uploads for, and Pinpoint's backend.
+    host_permissions: [
+      'https://api.linear.app/*',
+      'https://storage.googleapis.com/*',
+      'http://127.0.0.1:8790/*',
+    ],
     // Asked once, on the first Allow: screenshots need it. Pinpoint keeps its own list of
     // allowed sites and only works there (lib/sites.ts).
     optional_host_permissions: ['<all_urls>'],
@@ -62,7 +70,7 @@ export default defineConfig({
     // The comment box, the card and the toolkit are extension frames on the reviewed page.
     web_accessible_resources: [
       {
-        resources: ['composer.html', 'card.html', 'toolkit.html'],
+        resources: ['composer.html', 'card.html', 'toolkit.html', 'viewer.html'],
         matches: ['<all_urls>'],
         // No `use_dynamic_url`: Chrome stops debugging a tab when a frame loads from an extension
         // address other than the debugging extension's, and the per-session address counts as

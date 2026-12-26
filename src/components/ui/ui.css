@@ -12,3 +12,16 @@
     transform: scale(0.95);
   }
 }
+/* Less motion asked: a fade, without the small zoom. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes ui-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes ui-out {
+    to {
+      opacity: 0;
+    }
+  }
+}

@@ -27,9 +27,10 @@ export const floating = tv({
 const popover = tv({
   extend: floating,
   base: [
-    'scroll-py-1 overflow-y-auto overscroll-contain scrollbar',
+    'scroll-py-1 overflow-y-auto overscroll-contain',
     'max-w-[min(100%,calc(100svw-2rem))] min-w-[min(calc(var(--spacing)*55),100%,calc(100svw-2rem))]',
-    'rounded-[min(32px,calc(var(--radius-2xl)+var(--spacing)*1.5))]',
+    // Written with its variable: tailwind-merge doesn't know 'rounded-panel', a className couldn't change it.
+    'rounded-(--pp-radius-panel)',
   ],
 });
 

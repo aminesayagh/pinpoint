@@ -68,7 +68,7 @@ export function Spinner({ size, className }: { size?: 'sm' | 'md' | 'lg'; classN
 }
 
 const card = tv({
-  base: 'relative flex flex-col gap-3 overflow-visible rounded-[min(32px,var(--radius-3xl))] bg-surface p-4 shadow-surface',
+  base: 'relative flex flex-col gap-3 overflow-visible rounded-panel bg-surface p-4 shadow-surface',
   variants: {
     pressable: {
       true: [

@@ -8,50 +8,51 @@
 import { i18n } from '#i18n';
 import { fromPage, toPage } from '@/lib/framePort';
 import { Hint } from '@/components/IconButton';
-import { ArrowUp, AtSign, Check, ImagePlus, Smile, X } from 'lucide-react';
+import { ArrowUp, AtSign, Check, ImagePlus, Smile, Sparkles, X } from 'lucide-react';
 import { Show } from '@/components/Show';
 import { tv } from '@/components/ui';
 
-/** The field: one line, or open into a card; inside the comment card, flat with no shadow. */
+/** The field: one line, or open into a card; inside the comment card, flat, with no border. */
 const fieldClass = tv({
   // The same corners empty and open: the first letter changes only the height.
-  base: 'flex min-w-0 rounded-[18px] border-[1.5px]',
+  base: 'flex min-w-0 rounded-(--pp-radius-field)',
   variants: {
+    // One line: 40 high, the send button 4 from the edges, the text 12 from the left.
     open: {
       true: 'relative flex-col',
-      false: 'items-end gap-1.5 py-[7px] pr-[7px] pl-3.5',
+      // 40 high with or without its send button (the empty reply has none).
+      false: 'min-h-(--pp-size-field) items-center gap-small py-tiny pr-tiny pl-medium',
     },
-    inCard: { true: '', false: 'shadow-lg' },
+    inCard: { true: 'bg-default', false: 'bg-surface shadow-page' },
+    edge: { true: 'border border-border' },
   },
-  // Inside the comment card, grey whether empty or open: typing changes only the height.
-  compoundVariants: [
-    { inCard: true, class: 'border-default bg-default' },
-    { inCard: false, class: 'border-[#2563eb] bg-surface' },
-  ],
 });
-/** The open card's text: less room under it when media follow. */
+/** The emoji list: from the field's left; in a card, narrower, from its right, to stay inside. */
+const emojiClass = tv({
+  base: 'absolute top-full z-20 mt-small',
+  variants: { inCard: { true: 'right-0 origin-top-right', false: 'left-0 origin-top-left' } },
+});
+/** The open card's text: its media follow inside the same padding. */
 const textRowClass = tv({
-  base: 'flex px-3.5 pt-3',
-  variants: { media: { true: 'pb-2', false: 'pb-4' } },
+  base: 'flex px-medium pt-medium',
+  variants: { media: { true: '', false: 'pb-medium' } },
 });
-/**
- * The send button. Larger in the one-line field: with 7px around it and the text centered beside
- * it, the text starts 12px from the top, as in the card (pt-3): the first letter doesn't move it.
- */
-const sendClass = tv({
-  base: 'grid flex-none cursor-pointer place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:cursor-default disabled:bg-default disabled:text-muted',
-  variants: { open: { true: 'size-[26px]', false: 'size-[30px]' } },
-});
-/** A tool of the field's bar (emoji, mention, image): shaded while its picker is open. */
+/** The send button: shown only once there is text to send. */
+export const sendClass =
+  'grid size-(--pp-size-button) flex-none cursor-pointer place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover';
+/** A tool of the field's bar (emoji, mention, image): shaded, or white, while its picker is open. */
 const toolClass = tv({
-  base: 'grid size-7 place-items-center rounded-md text-muted transition-colors hover:bg-default',
-  variants: { active: { true: 'bg-default', false: '' } },
+  base: 'grid size-(--pp-size-button) place-items-center rounded-full text-foreground transition-colors hover:bg-default-hover',
+  variants: {
+    active: { true: 'bg-default-hover', white: 'bg-surface hover:bg-surface', false: '' },
+  },
 });
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { highlightMentions, useMentions } from '@/features/board/useMentions';
-import type { Member } from '@/features/board/mentions';
+import { AI, asksAi, withoutAi, type Member } from '@/features/board/mentions';
 import { emoticonAt } from './emoticons';
 import { DropArea, IMAGE_TYPES, PastedImages, useImageInput } from './PastedImages';
+import type { ViewerSource } from './pageViewer';
 
 // Loaded when the picker first opens (MAS-223); its size held meanwhile, so it doesn't jump.
 const EmojiList = lazy(() => import('./EmojiList'));
@@ -61,6 +62,8 @@ const EmojiList = lazy(() => import('./EmojiList'));
  * takes it in (see `frameHeight`).
  */
 export const FLOATING = 'dropdown-popover';
+
+const NOBODY: Member[] = [];
 
 /** A frame's height: its body, or a floating part that reaches past its bottom. */
 export function frameHeight(pad: number) {
@@ -123,23 +126,40 @@ export function CommentField({
   variant,
   images,
   inCard = false,
+  edge,
   placeholder = i18n.t('capture.add'),
   onSubmit,
   onEscape,
   onCancel,
   onViewer,
-  members = [],
+  members: team = NOBODY,
+  ai = false,
+  error,
+  kept,
+  video,
+  source,
 }: {
   text: string;
   setText: (t: string) => void;
   /** Who "@" offers: the team of the comment's own session (UC-80). */
   members?: Member[];
+  /** She can ask the AI in it: "@AI", or its icon. */
+  ai?: boolean;
+  /** Why it isn't saved: under the text, inside the field. */
+  error?: string;
   /** new: one line until something is written, then send. edit: the card from the start, × ✓. */
   variant: 'new' | 'edit';
   /** Pasted, dropped and picked images (new comments and replies). */
   images?: ReturnType<typeof useImageInput>;
+  /** A comment being edited: its screenshot first and its video last, kept, with no ×. */
+  kept?: Blob[];
+  video?: { file: Blob; poster?: Blob };
+  /** What the viewer over the page reads (from the side panel): see PastedImages. */
+  source?: ViewerSource;
   /** Inside the comment card: flat, no shadow of its own. */
   inCard?: boolean;
+  /** On a page that isn't dimmed: a white box on a white page needs an edge. */
+  edge?: boolean;
   placeholder?: string;
   onSubmit: () => void;
   onEscape: () => void;
@@ -151,9 +171,16 @@ export function CommentField({
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
+  const members = useMemo(() => (ai ? [AI, ...team] : team), [ai, team]);
   const mentions = useMentions(members, text, setText, box);
   // Open while an image is dragged over it too: the drop area shows inside, on the bar.
-  const open = variant === 'edit' || !!text || !!images?.images.length || !!images?.dragging;
+  const media = !!(images?.images.length || kept?.length || video);
+  // In the comment card, a refused image is said under the field.
+  const problem = inCard ? undefined : (error ?? images?.error);
+  const open = variant === 'edit' || !!text || media || !!images?.dragging || !!problem;
+  const asked = ai && asksAi(text);
+  // "@AI" alone asks nothing.
+  const ready = !!(ai ? withoutAi(text) : text).trim();
   // One floating list at a time: the mention list coming closes the emoji picker, and while the
   // emoji picker is open the mention list waits (its keys too).
   const mentioning = !!mentions.list;
@@ -196,14 +223,21 @@ export function CommentField({
     });
   }
 
+  /** A tag at the caret, apart from the word before it. */
+  function tag(s: string) {
+    const before = text.slice(0, box.current?.selectionStart ?? text.length);
+    insert(before && !/\s$/.test(before) ? ` ${s}` : s);
+  }
+
   const textarea = (
     // The text drawn twice: behind, with mentions in blue; in front, the box itself, its letters
-    // transparent, for the caret and the typing. A text box can't color part of its text.
-    <div className="relative grid min-w-0 flex-1">
+    // transparent, for the caret and the typing. Both keep the scrollbar's room, so that a long
+    // text breaks its lines at the same places in the two. A text box can't color part of its text.
+    <div className="relative -mr-2 grid min-w-0 flex-1">
       <div
         ref={backdrop}
         aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden leading-5 break-words whitespace-pre-wrap text-foreground"
+        className="pointer-events-none absolute inset-0 overflow-hidden pr-tiny [scrollbar-gutter:stable] leading-5 break-words whitespace-pre-wrap text-foreground"
       >
         {highlightMentions(text, members)}
       </div>
@@ -237,25 +271,31 @@ export function CommentField({
           // Enter saves, Shift+Enter starts a new line.
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            onSubmit();
+            if (variant === 'edit' || ready) onSubmit();
           }
         }}
         // One line to start, growing with the text: the browser sizes it (field-sizing).
-        className="relative field-sizing-content min-h-5 max-h-[140px] w-full min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 leading-5 break-words text-transparent caret-foreground outline-none placeholder:text-muted"
+        className="relative field-sizing-content min-h-5 max-h-35 w-full min-w-0 resize-none overflow-y-auto [scrollbar-gutter:stable] border-0 bg-transparent p-0 pr-tiny leading-5 break-words text-transparent caret-foreground outline-none placeholder:text-muted"
       />
     </div>
   );
-  const sendButton = (
+  // Only once there is something to send: it comes with the first letter (images alone are not
+  // enough). The field keeps its height without it, and the text doesn't move when it comes.
+  const sendButton = !ready ? null : (
     // Left of the button: the one-line box's frame has no room above or below it.
-    <Hint plain label={i18n.t('field.saveComment')} placement="left">
+    <Hint
+      plain
+      label={i18n.t('field.saveComment')}
+      shortcut={inCard ? undefined : i18n.t('field.saveKeys')}
+      placement="left"
+    >
       <button
         type="button"
         aria-label={i18n.t('field.saveComment')}
-        disabled={!text.trim()}
         onClick={onSubmit}
-        className={sendClass({ open })}
+        className={sendClass}
       >
-        <ArrowUp size={14} strokeWidth={2.5} />
+        <ArrowUp size={16} />
       </button>
     </Hint>
   );
@@ -264,29 +304,53 @@ export function CommentField({
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm" {...images?.drop}>
       {/* The one-line field becomes the card, and back, at once: an animation would slide the
           text and the button between their two places while the reviewer types. */}
-      <div className={fieldClass({ open, inCard })}>
+      <div className={fieldClass({ open, inCard, edge })}>
         {open ? (
           <>
-            <div className={textRowClass({ media: !!(images?.images.length || images?.dragging) })}>
+            <div
+              className={textRowClass({
+                media: media || !!images?.dragging || !!problem || (asked && !ready),
+              })}
+            >
               {textarea}
             </div>
             {/* Media after the text (MAS-240), at the bottom of the field, right on its bar. */}
-            <Show when={!!images?.images.length} className="px-3.5 pb-2">
+            <Show when={media} className="px-medium pt-small pb-medium">
               {images && (
-                <PastedImages images={images.images} onRemove={images.remove} onViewer={onViewer} />
+                <PastedImages
+                  images={images.images}
+                  kept={kept}
+                  video={video}
+                  source={source}
+                  onRemove={images.remove}
+                  onViewer={onViewer}
+                />
               )}
             </Show>
-            <Show when={images?.dragging} className="px-3.5 pb-2">
+            <Show when={images?.dragging} className="px-medium pt-small pb-medium">
               <DropArea />
             </Show>
-            <div className="flex items-center gap-1 border-t border-default px-2 py-1.5">
+            <Show
+              when={problem}
+              as="p"
+              role="alert"
+              className="px-medium pt-tiny pb-medium text-xs text-danger"
+            >
+              {problem}
+            </Show>
+            <Show
+              when={asked && !ready && !problem}
+              as="p"
+              role="status"
+              className="px-medium pt-tiny pb-medium text-xs text-muted"
+            >
+              {i18n.t('field.writeFirst')}
+            </Show>
+            <div className="flex items-center gap-tiny border-t border-border p-tiny">
               <Tool label={i18n.t('field.emoji')} active={emoji} onPress={() => setEmoji(!emoji)}>
                 <Smile size={16} />
               </Tool>
-              <Tool
-                label={i18n.t('field.mention')}
-                onPress={() => insert(text && !/\s$/.test(text) ? ' @' : '@')}
-              >
+              <Tool label={i18n.t('field.mention')} active={mentioning} onPress={() => tag('@')}>
                 <AtSign size={16} />
               </Tool>
               {images && (
@@ -294,16 +358,25 @@ export function CommentField({
                   <ImagePlus size={16} />
                 </Tool>
               )}
+              {ai && (
+                <Tool
+                  label={i18n.t('field.askAi')}
+                  active={asked}
+                  onPress={() => (asked ? setText(withoutAi(text)) : tag('@AI '))}
+                >
+                  <Sparkles size={16} />
+                </Tool>
+              )}
               {variant === 'edit' ? (
-                <span className="ml-auto flex gap-1.5">
+                <span className="ml-auto flex gap-tiny">
                   <Hint plain label={i18n.t('common.cancel')}>
                     <button
                       type="button"
                       aria-label={i18n.t('common.cancel')}
                       onClick={onCancel}
-                      className="grid size-[26px] place-items-center rounded-md border border-default text-foreground hover:bg-default"
+                      className="grid size-(--pp-size-button) place-items-center rounded-full border border-border bg-surface text-foreground hover:bg-default"
                     >
-                      <X size={14} />
+                      <X size={16} />
                     </button>
                   </Hint>
                   <Hint plain label={i18n.t('common.save')}>
@@ -312,27 +385,27 @@ export function CommentField({
                       aria-label={i18n.t('common.save')}
                       disabled={!text.trim()}
                       onClick={onSubmit}
-                      className="grid size-[26px] place-items-center rounded-full bg-[#2563eb] text-white transition-colors disabled:bg-default disabled:text-muted"
+                      className="grid size-(--pp-size-button) place-items-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:bg-default-hover disabled:text-muted"
                     >
-                      <Check size={14} strokeWidth={2.5} />
+                      <Check size={16} />
                     </button>
                   </Hint>
                 </span>
               ) : (
-                <span className="ml-auto">{sendButton}</span>
+                <span className="ml-auto flex h-(--pp-size-button)">{sendButton}</span>
               )}
             </div>
             <Show
               when={mentions.list && !emoji}
               data-slot={FLOATING}
-              className="absolute top-full left-0 z-20 mt-1 w-72 max-w-full origin-top-left"
+              className="absolute top-full left-0 z-20 mt-small w-60 max-w-full origin-top-left"
             >
               {mentions.list}
             </Show>
             <Show
               when={emoji}
               data-slot={FLOATING}
-              className="absolute top-full left-0 z-20 mt-1 origin-top-left"
+              className={emojiClass({ inCard })}
               // Esc in the picker (its search) closes the picker only, back to the text.
               onKeyDown={(e) => {
                 if (e.key !== 'Escape') return;
@@ -344,7 +417,7 @@ export function CommentField({
             >
               <Suspense
                 fallback={
-                  <div className="h-[300px] w-[296px] max-w-[calc(100vw-48px)] rounded-xl border border-default bg-surface shadow-lg" />
+                  <div className="h-[300px] w-[296px] max-w-[calc(100vw-48px)] rounded-xl border border-default bg-surface shadow-page" />
                 }
               >
                 <EmojiList
@@ -360,7 +433,7 @@ export function CommentField({
           <>
             {/* Only moved, never stretched, while the field shrinks back from the card (as the
                 card's text row): without it, the one-line text grows and shrinks with the box. */}
-            <div className="my-[5px] flex min-w-0 flex-1">{textarea}</div>
+            <div className="flex min-w-0 flex-1">{textarea}</div>
             {sendButton}
           </>
         )}
@@ -379,7 +452,7 @@ export function CommentField({
           }}
         />
       )}
-      <Show when={images?.error} as="p" role="alert" className="text-xs text-danger">
+      <Show when={inCard && images?.error} as="p" role="alert" className="text-xs text-danger">
         {(error) => error}
       </Show>
     </div>
@@ -387,14 +460,14 @@ export function CommentField({
 }
 
 /** A tool of the bar: an icon button, its name for screen readers and as a tooltip. */
-function Tool({
+export function Tool({
   label,
   active,
   onPress,
   children,
 }: {
   label: string;
-  active?: boolean;
+  active?: boolean | 'white';
   onPress: () => void;
   children: ReactNode;
 }) {
@@ -403,11 +476,11 @@ function Tool({
       <button
         type="button"
         aria-label={label}
-        aria-pressed={active}
+        aria-pressed={active === undefined ? undefined : !!active}
         // Keep the focus (and the caret) in the text.
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPress}
-        className={toolClass({ active: !!active })}
+        className={toolClass({ active: active ?? false })}
       >
         {children}
       </button>

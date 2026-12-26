@@ -1,5 +1,6 @@
 import { i18n } from '#i18n';
 import { download } from '@/lib/download';
+import { shortDate } from '@/lib/time';
 import { LogOut, Ellipsis } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Match, Show, Switch, Variant } from '@/components/Show';
@@ -334,7 +335,7 @@ function ConfigurationFile({ config, request }: { config: Config; request?: File
             <p id="import-title" className="font-semibold">
               {i18n.t('settings.replaceTitle')}
             </p>
-            <Show when={incoming.rejected.length > 0} as="p" className="text-warning">
+            <Show when={incoming.rejected.length > 0} as="p" className="text-muted">
               {i18n.t('settings.leftOut', [incoming.rejected.join(', ')])}
             </Show>
             <div className="flex gap-2">
@@ -402,8 +403,7 @@ const PRIORITY_VALUES: Named[] = PRIORITIES.filter((p) => p.value).map((p) => ({
   name: p.name,
 }));
 /** A due date has no list: any day, shown as the reviewer's calendar writes it. */
-const dayName = (day: string) =>
-  new Date(`${day}T00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
+const dayName = (day: string) => shortDate(new Date(`${day}T00:00`));
 /** The values a field can take; a milestone's come from the project set beside it. */
 function valuesOf(field: string, o: Options, project?: string): Named[] {
   if (field === 'project') return o.projects;

@@ -1,4 +1,5 @@
 import { i18n } from '#i18n';
+import { cssVar } from '@/lib/cssVar';
 import {
   Check,
   ChevronDown,
@@ -89,7 +90,6 @@ const SCREEN_NAME: Record<string, string> = {
 /** From the page: where the list opens, and how wide the bar may be. */
 type Layout = { up: boolean; avail?: number; room?: number };
 type Placement = ComponentProps<typeof Tooltip.Content>['placement'];
-const SHADOW = '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)'; // shadow-md
 
 // The bar's classes that change with its state.
 /** The whole frame: the bar on the side it is anchored to. */
@@ -486,7 +486,7 @@ export function Toolkit() {
         wide
       >
         <MessageSquare size={16} />
-        <span className="tabular-nums">{comments.length}</span>
+        <span className="text-xs tabular-nums">{comments.length}</span>
         <ChevronDown size={14} className={chevronClass({ up: layout.up })} />
       </Tool>
     </span>
@@ -497,7 +497,7 @@ export function Toolkit() {
     <Show
       when={moreOpen && hide > 0}
       grow
-      className="w-60 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+      className="w-60 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-page"
     >
       <ListBox
         aria-label={i18n.t('toolkit.more')}
@@ -524,8 +524,10 @@ export function Toolkit() {
           return (
             <ListBox.Item key={id} id={id} textValue={label} className="rounded-lg">
               <Icon size={16} className="shrink-0" />
-              <span className="flex-1 truncate text-sm">{label}</span>
-              {n > 0 && <span className="text-xs text-muted tabular-nums">({n})</span>}
+              <span className="flex min-w-0 flex-1 items-baseline gap-3 text-sm">
+                <span className="flex-1 truncate">{label}</span>
+                {n > 0 && <span className="text-xs text-muted tabular-nums">({n})</span>}
+              </span>
               {chosen && <Check size={14} className="shrink-0" />}
             </ListBox.Item>
           );
@@ -538,45 +540,47 @@ export function Toolkit() {
     <Show
       when={listOpen}
       grow
-      className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-md"
+      className="w-72 overflow-hidden rounded-xl border border-default bg-surface p-1 shadow-page"
     >
       <Show
         when={comments.length > 0}
         fallback={<p className="px-2 py-1.5 text-sm text-muted">{i18n.t('toolkit.noComments')}</p>}
       >
-        <ListBox
-          aria-label={i18n.t('toolkit.comments')}
-          className="overflow-y-auto"
-          // 18rem at most, and never past the window's edge: the room on the list's side, less what
-          // else is there (listSide).
-          style={{
-            maxHeight: layout.room ? `min(18rem, ${layout.room - listSide}px)` : '18rem',
-          }}
-          onAction={(id) => {
-            setListOpen(false);
-            const open = () => reveal(String(id));
-            // A comment made at another screen size has its pin only at that size: the page
-            // switches to it first.
-            const c = comments.find((x) => x.id === id);
-            const at = c && screenOf(c.metadata);
-            const now = screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen });
-            if (!at || !now || now === at) return open();
-            void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
-          }}
-        >
-          {/* Comments at more than one screen size: a section per size, so the reviewer knows
+        <div className="scroll-box">
+          <ListBox
+            aria-label={i18n.t('toolkit.comments')}
+            className="scroller overflow-y-auto"
+            // 18rem at most, and never past the window's edge: the room on the list's side, less what
+            // else is there (listSide).
+            style={{
+              maxHeight: layout.room ? `min(18rem, ${layout.room - listSide}px)` : '18rem',
+            }}
+            onAction={(id) => {
+              setListOpen(false);
+              const open = () => reveal(String(id));
+              // A comment made at another screen size has its pin only at that size: the page
+              // switches to it first.
+              const c = comments.find((x) => x.id === id);
+              const at = c && screenOf(c.metadata);
+              const now = screenOf({ viewport_width: 0, viewport_height: 0, screen: view.screen });
+              if (!at || !now || now === at) return open();
+              void show({ screen: SIZE_SCREEN[at] ?? 'laptop' }).then((ok) => ok && open());
+            }}
+          >
+            {/* Comments at more than one screen size: a section per size, so the reviewer knows
                   which ones the page at its current size shows. One size only: no heading. */}
-          {screens.length > 1
-            ? screens.map(([size, items]) => (
-                <ListBox.Section key={size} id={size}>
-                  <Header className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted">
-                    {SCREEN_NAME[size] ?? size}
-                  </Header>
-                  {items.map(row)}
-                </ListBox.Section>
-              ))
-            : comments.map(row)}
-        </ListBox>
+            {screens.length > 1
+              ? screens.map(([size, items]) => (
+                  <ListBox.Section key={size} id={size}>
+                    <Header className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted">
+                      {SCREEN_NAME[size] ?? size}
+                    </Header>
+                    {items.map(row)}
+                  </ListBox.Section>
+                ))
+              : comments.map(row)}
+          </ListBox>
+        </div>
       </Show>
     </Show>
   );
@@ -619,7 +623,10 @@ export function Toolkit() {
           }}
           // What leaves is clipped by the shrinking bar, not left floating past it.
           className="overflow-hidden border border-default bg-surface"
-          style={{ borderRadius: 12, boxShadow: SHADOW }}
+          style={{
+            borderRadius: cssVar('--pp-radius-field'),
+            boxShadow: cssVar('--pp-shadow-page'),
+          }}
         >
           <div className="flex items-center">
             {/* Every button 32 px high: small buttons are 36 px in a narrow window, and the
@@ -834,7 +841,7 @@ export function Toolkit() {
           when={error}
           as="p"
           role="alert"
-          className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-md"
+          className="max-w-72 rounded-lg bg-surface px-2 py-1 text-xs text-danger shadow-page"
         >
           {error}
         </Show>

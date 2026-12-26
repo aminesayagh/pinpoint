@@ -40,8 +40,8 @@ test('groups by page or screen size, sorted by position or order', () => {
     ['/shop?view=list', n(e)],
   ]);
   assert.deepEqual(view(groupComments(all, 'size')), [
-    ['Desktop', n(c, b, a, f, e)],
-    ['Mobile', n(d)],
+    ['Laptop', n(c, b, a, f, e)],
+    ['Phone', n(d)],
   ]);
   assert.equal(groupComments(all).flatMap((g) => g.items).length, 6, 'grouping never merges');
 });

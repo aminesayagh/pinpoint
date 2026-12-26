@@ -106,7 +106,8 @@ export function issueDescription(
     `**Captured:** ${new Date(c.created_at).toLocaleString()}, comment #${c.sequence_number}`,
   ].filter(Boolean);
   return [
-    text(c.content.text),
+    // An agent writes for both: the reviewer never reads the developer's version.
+    text(c.content.developer_text ?? c.content.text),
     c.page_url ? `**Page:** ${page} · ${size}` : `**Screen:** ${size}`,
     screenshotUrl && `![Screenshot of the element](${screenshotUrl})`,
     videoUrl && `**Recording:** [the recorded box](${videoUrl})`,

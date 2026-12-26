@@ -7,7 +7,8 @@ const CORNERS = ['nw', 'ne', 'sw', 'se'] as const;
 /** Handle styles, for the outline element that holds them (`.selector i`). */
 export const handleCss = (selector: string) => `
   ${selector} i { position: absolute; width: 12px; height: 12px; box-sizing: border-box;
-                  border: 2px solid #2563eb; border-radius: 3px; background: white;
+                  border: 2px solid var(--pp-color-action); border-radius: var(--pp-radius-mark);
+                  background: var(--pp-color-surface);
                   pointer-events: auto; }
   ${selector} i[data-c='nw'] { left: -7px; top: -7px; cursor: nwse-resize; }
   ${selector} i[data-c='ne'] { right: -7px; top: -7px; cursor: nesw-resize; }

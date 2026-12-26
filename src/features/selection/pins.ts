@@ -3,6 +3,7 @@
 // is open, the pin moves just past the rectangle's top-right corner, the rectangle shows with a
 // handle on each corner to resize it, and the comment card opens next to the pin. The card is an
 // extension frame (entrypoints/card), like the comment box: keys typed in it never reach the page.
+import { pageVariables } from './pageStyle';
 import { i18n } from '#i18n';
 import { toExtension, type Area, type Pin } from '@/lib/messages';
 import { ago } from '@/lib/time';
@@ -12,7 +13,7 @@ import { addHandles, handleCss } from './resize';
 import { MSG } from '@/lib/messageNames';
 
 const SIZE = 32;
-const CARD = 360; // wide enough for a name and a time on one row
+const CARD = 328; // as in the side panel
 const GAP = 8;
 const PAD = 12; // room for the card's shadow inside the frame
 const EDGE = 8; // a pin never touches the window's edges
@@ -24,6 +25,32 @@ export function find(selector: string) {
   } catch {
     return null;
   }
+}
+
+/** The AI's picture, as in the extension's pages (Lucide's sparkles). */
+const SPARKLES = [
+  'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z',
+  'M20 2v4M22 4h-4',
+  'M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+];
+function sparkles() {
+  const svg = (name: string, set: Record<string, string>) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [k, v] of Object.entries(set)) el.setAttribute(k, v);
+    return el;
+  };
+  const icon = svg('svg', {
+    viewBox: '0 0 24 24',
+    width: '14',
+    height: '14',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  });
+  icon.append(...SPARKLES.map((d) => svg('path', { d })));
+  return icon;
 }
 
 export function createPins() {
@@ -46,20 +73,23 @@ export function createPins() {
   // Fixed CSS only, as text: no markup is ever parsed in the page.
   const style = document.createElement('style');
   style.textContent = `
+      ${pageVariables}
       /* The number centered by its line box (the border's 2 px on each side taken out): a grid
          left it a pixel or two off, depending on the font. */
       button { position: fixed; width: ${SIZE}px; height: ${SIZE}px; margin: 0; padding: 0;
                box-sizing: border-box; display: block; text-align: center;
-               border: 2px solid white; border-radius: 50%; background: #2563eb; color: white;
-               font: 600 15px/${SIZE - 4}px system-ui, sans-serif; font-variant-numeric: tabular-nums;
-               box-shadow: 0 2px 6px rgb(15 23 42 / 0.3); cursor: pointer; }
-      /* Always Pinpoint's blue; the open one a shade darker, with a ring. */
-      button[aria-expanded='true'] { background: #1d4ed8; outline: 3px solid rgb(37 99 235 / 0.35); }
-      /* The hover pill (comment-pin.hovered): it opens over the pin, the picture in its place. */
-      .pill { position: fixed; display: flex; align-items: center; gap: 12px; width: max-content;
-              max-width: 340px; padding: 7px 18px 7px 7px; box-sizing: border-box;
-              border-radius: 999px; background: white; color: #0f172a;
-              box-shadow: 0 6px 20px rgb(15 23 42 / 0.18); font: 13px/18px system-ui, sans-serif;
+               border: 2px solid var(--pp-color-surface); border-radius: 50%;
+               background: var(--pp-color-action); color: var(--pp-color-action-on);
+               font: 600 var(--pp-text-body)/${SIZE - 4}px var(--pp-font-page);
+               font-variant-numeric: tabular-nums; box-shadow: var(--pp-shadow-page); cursor: pointer; }
+      button[hidden] { display: none; }
+      /* The hover pill (design: Pins on the page): it opens over the pin, the picture in its place. */
+      .pill { position: fixed; display: flex; align-items: center; gap: 8px; width: max-content;
+              max-width: 340px; padding: 8px 16px 8px 8px; box-sizing: border-box;
+              border-radius: 999px; background: var(--pp-color-surface); color: var(--pp-color-text);
+              /* Light or dark, as the browser is set: the colors of the extension's cards. */
+              color-scheme: light dark;
+              box-shadow: var(--pp-shadow-page);
               cursor: pointer; z-index: 1; /* over the pins: the picture takes the pin's place */
               /* It grows out of the pin: a short fade and scale, from the pin's side. */
               opacity: 0; visibility: hidden; transform: scale(0.92); transform-origin: 22px 50%;
@@ -68,30 +98,26 @@ export function createPins() {
       /* No room on the right: the pill runs left, its picture last, so the picture still sits on
          the pin and the text never runs under it. */
       .pill.right { transform-origin: calc(100% - 22px) 50%; flex-direction: row-reverse;
-                    padding: 7px 7px 7px 18px; }
+                    padding: 8px 8px 8px 16px; }
       /* The text stays left-aligned and stretched, so a long line still ends with "…". */
       .pill.on { opacity: 1; visibility: visible; transform: none;
                  transition: opacity 140ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
       @media (prefers-reduced-motion: reduce) { .pill, .pill.on { transition: none; } }
-      .face { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
-              display: grid; place-items: center; background: #e2e8f0; color: #475569;
-              font: 600 12px/1 system-ui, sans-serif; }
-      .lines { min-width: 0; display: flex; flex-direction: column; }
+      .face { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover;
+              display: grid; place-items: center; background: var(--pp-color-neutral);
+              color: var(--pp-color-text); font: 600 var(--pp-text-small)/1 var(--pp-font-page); }
+      .face.ai { background: var(--pp-color-text); color: var(--pp-color-surface); }
+      .lines { min-width: 0; display: flex; flex-direction: column;
+               font: var(--pp-text-body)/calc(20 / 14) var(--pp-font-page); }
       /* A long name ends with "…"; the time always shows. */
-      .who { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+      .who { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
       .who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-      .who span { flex: none; color: #64748b; }
+      .who span { flex: none; color: var(--pp-color-text-muted); font-size: var(--pp-text-small); }
       .first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      /* Dark mode, as the browser is set: the colors of the extension's dark cards. */
-      @media (prefers-color-scheme: dark) {
-        .pill { background: #18181b; color: #fafafa; box-shadow: 0 6px 20px rgb(0 0 0 / 0.5); }
-        .face { background: #3f3f46; color: #d4d4d8; }
-        .who span { color: #a1a1aa; }
-      }
       /* The open comment's rectangle; the rest of the page dims, as when writing. */
-      .area { position: fixed; border: 2px solid rgb(37 99 235 / 0.8); border-radius: 5px;
-              box-sizing: border-box; pointer-events: none;
-              box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4); }
+      .area { position: fixed; border: 2px solid var(--pp-color-action);
+              border-radius: var(--pp-radius-mark); box-sizing: border-box; pointer-events: none;
+              box-shadow: 0 0 0 100vmax var(--pp-color-veil); }
       ${handleCss('.area')}
       .area.fixed i { display: none; } /* a recorded box keeps its size */
       iframe { position: fixed; z-index: 2; /* the open card over any pill */ width: ${CARD + 2 * PAD}px; height: 0; border: 0; margin: 0;
@@ -174,6 +200,11 @@ export function createPins() {
   function face(author?: Pin['author']) {
     const fallback = document.createElement('span');
     fallback.className = 'face';
+    if (author === 'ai') {
+      fallback.classList.add('ai');
+      fallback.append(sparkles());
+      return fallback;
+    }
     fallback.textContent = initials(author?.name ?? '?');
     if (!author?.avatar_url) return fallback;
     const img = document.createElement('img');
@@ -191,7 +222,14 @@ export function createPins() {
     const who = document.createElement('div');
     who.className = 'who';
     const name = document.createElement('b');
-    name.textContent = p.pin.author?.name ?? i18n.t('pins.comment', [p.pin.n]);
+    const { author } = p.pin;
+    // A person's first name only, as on the comment's card.
+    name.textContent =
+      author === 'ai'
+        ? i18n.t('chat.ai')
+        : author?.client
+          ? author.name
+          : (author?.name.trim().split(/\s+/)[0] ?? i18n.t('pins.comment', [p.pin.n]));
     const when = document.createElement('span');
     when.textContent = p.pin.created_at ? ago(p.pin.created_at) : '';
     who.append(name, when);
@@ -219,9 +257,9 @@ export function createPins() {
     const r = new DOMRect(p.left, p.top, SIZE, SIZE);
     const width = document.documentElement.clientWidth;
     const w = pill.offsetWidth;
-    const right = r.left - 7 + w > width; // no room on the right: the pill runs left
+    const right = r.left - 6 + w > width; // no room on the right: the pill runs left
     pill.classList.toggle('right', right);
-    const left = right ? Math.max(0, r.right + 7 - w) : r.left - 7;
+    const left = right ? Math.max(0, r.right + 6 - w) : r.left - 6;
     Object.assign(pill.style, {
       left: `${left}px`,
       top: `${r.top + r.height / 2 - pill.offsetHeight / 2}px`,
@@ -245,27 +283,29 @@ export function createPins() {
     // until the comments change.
     for (const p of pins) if (!p.el.isConnected) p.el = find(p.pin.selector) ?? p.el;
     const boxes = pins.map((p) => boxOf(p));
-    // Two comments on the same rectangle (an answer made its own issue) sit side by side.
+    // Comments on the same rectangle (an answer made its own issue) sit side by side, in order and
+    // centered together.
+    const keys = pins.map(({ pin }) => `${pin.selector}|${JSON.stringify(pin.area ?? null)}`);
+    const all = Map.groupBy(keys, (k) => k);
     const same = new Map<string, number>();
     frameEl.hidden = true;
     pins.forEach((p, i) => {
       const { pin, el, button } = p;
       const r = boxes[i]!;
-      const key = `${pin.selector}|${JSON.stringify(pin.area ?? null)}`;
+      const key = keys[i]!;
       const k = same.get(key) ?? 0;
       same.set(key, k + 1);
       const off = !el.isConnected || (r.width === 0 && r.height === 0);
-      button.hidden = hidden || off;
-      // At the center of the rectangle; on its top-right corner once its card is open. Inside
-      // the window, EDGE from its sides: its width without the scrollbar (innerWidth counts it).
-      // Side by side, leftward; rightward instead when the window's left edge is in the way.
-      const isOpen = open?.id === pin.id && !button.hidden;
-      // Open: just past the corner, so the corner's handle stays free to drag.
-      const x = isOpen ? r.right + SIZE / 2 + 8 : r.left + r.width / 2;
-      const y = isOpen ? r.top - SIZE / 2 - 8 : r.top + r.height / 2;
-      const start = Math.max(EDGE, Math.min(x - SIZE / 2, width - SIZE - EDGE));
+      const isOpen = open?.id === pin.id && !hidden && !off;
+      // Its card open, the pin is gone: the frame around the rectangle says it all.
+      button.hidden = hidden || off || isOpen;
+      // At the center of the rectangle. Inside the window, EDGE from its sides: its width without
+      // the scrollbar (innerWidth counts it).
       const step = k * (SIZE + 2);
-      p.left = start - step >= EDGE ? start - step : start + step;
+      const row = all.get(key)!.length * (SIZE + 2) - 2;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      p.left = Math.max(EDGE, Math.min(x - row / 2, width - row - EDGE)) + step;
       p.top = Math.max(EDGE, Math.min(y - SIZE / 2, height - SIZE - EDGE));
       button.style.left = `${p.left}px`;
       button.style.top = `${p.top}px`;
@@ -283,23 +323,10 @@ export function createPins() {
     if (over) placePill();
     if (open) {
       const i = pins.findIndex((x) => x.pin.id === open!.id);
-      const p = pins[i];
-      if (!p || p.button.hidden) close();
+      if (frameEl.hidden)
+        close(); // its rectangle isn't on the page
       else if (open.full) Object.assign(open.frame.style, { left: '0px', top: '0px' });
-      else {
-        // Beside the rectangle and its pin (pins of one rectangle step leftward, into it). The
-        // pin's place as just written: reading it back would lay the page out again.
-        const box = boxes[i]!;
-        const left = Math.min(p.left, box.left);
-        const top = Math.min(p.top, box.top);
-        const around = new DOMRect(
-          left,
-          top,
-          Math.max(p.left + SIZE, box.right) - left,
-          Math.max(p.top + SIZE, box.bottom) - top,
-        );
-        void placeBeside(around, open.frame, { gap: GAP, pad: PAD, height: open.card });
-      }
+      else void placeBeside(boxes[i]!, open.frame, { gap: GAP, pad: PAD, height: open.card });
     }
   };
   function close() {
@@ -307,7 +334,6 @@ export function createPins() {
       warm?.hide();
       Object.assign(open.frame.style, { height: '', width: '' });
       open.frame.hidden = true;
-      pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'false');
     }
     open = undefined;
     poke();
@@ -346,7 +372,6 @@ export function createPins() {
     w.frame.title = i18n.t('pins.frame', [p.pin.n]);
     w.show({ id, edit });
     w.frame.hidden = false;
-    p.button.setAttribute('aria-expanded', 'true');
     open = { id, frame: w.frame };
     poke();
     w.frame.focus(); // its card takes the focus once drawn (CommentCard)
@@ -397,11 +422,9 @@ export function createPins() {
       button.type = 'button';
       button.textContent = String(pin.n);
       button.setAttribute('aria-label', i18n.t('pins.comment', [pin.n]));
-      button.setAttribute('aria-expanded', 'false');
       button.addEventListener('click', () => {
         hidePill(true);
-        if (open?.id === pin.id) close();
-        else openCard(pin.id);
+        openCard(pin.id);
       });
       button.addEventListener('pointerenter', () => showPill({ pin, button }));
       button.addEventListener('pointerleave', () => hidePill());
@@ -420,7 +443,6 @@ export function createPins() {
       warm = undefined;
     }
     if (open && !pins.some((p) => p.pin.id === open!.id)) close();
-    if (open) pins.find((p) => p.pin.id === open!.id)?.button.setAttribute('aria-expanded', 'true');
     // The card's frame loads in a quiet moment, so the first card opens at once too.
     if (pins.length) requestIdleCallback(() => pins.length && cardFrame(), { timeout: 3000 });
     if (pins.length) watch ??= follow(place);

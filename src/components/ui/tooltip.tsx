@@ -9,7 +9,7 @@ import { tv } from 'tailwind-variants';
 
 const content = tv({
   base: [
-    'max-w-xs origin-(--trigger-anchor-point) rounded-xl bg-overlay p-2 text-xs break-all',
+    'w-max max-w-xs origin-(--trigger-anchor-point) rounded-xl bg-overlay p-2 text-xs wrap-break-word',
     'text-overlay-foreground shadow-overlay',
     'data-entering:animate-[ui-in_150ms_var(--ease-smooth)]',
     'data-exiting:pointer-events-none data-exiting:animate-[ui-out_100ms_var(--ease-smooth)]',

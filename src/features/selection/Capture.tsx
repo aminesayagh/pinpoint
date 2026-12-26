@@ -13,7 +13,7 @@ import { RecordButton } from './RecordButton';
 import { useRecording } from './useRecording';
 
 /**
- * The side panel's way into a comment: + next to the comments' filter (UC-11), and the tab
+ * The side panel's way into a comment: + on the tabs' line, after the comments' filter (UC-11), and the tab
  * recording in the header (MAS-229). The comment itself is made by the toolkit on the page
  * (useCapture), which also works with the panel closed (MAS-289): + only asks it to start.
  */
@@ -29,7 +29,7 @@ export function Capture({
   paused?: boolean;
   /** Where the header keeps the session's actions: the record button goes there. */
   actions?: HTMLElement | null;
-  /** Next to the comments' filter: + goes there. */
+  /** On the tabs' line, after the comments' filter: + goes there. */
   addSlot?: HTMLElement | null;
 }) {
   const [error, setError] = useState<string>();
