@@ -69,7 +69,6 @@ const sections: Section[] = [
       [
         v('K09', 'not enough room', { narrow: true }),
         v('K10', 'the sizes are open', { narrow: true }),
-        v('K11', 'a comment is still open', { writing: true }),
         v('K12', 'something failed', { error: i18n.t('toolkit.sizeFailed') }),
       ],
     ],
@@ -136,12 +135,8 @@ export const AllVariations: Story = {
     await expect(told.onVideo.mock.calls.flat()).toEqual(['pause', 'resume', 'save']);
     await press('K08', i18n.t('toolkit.chatAnswer'));
     await expect(told.onChat).toHaveBeenCalledOnce();
-    // Done ends the review, unless a comment is still open.
     await press('K01', i18n.t('toolkit.doneLabel'));
     await expect(told.onDone).toHaveBeenCalledOnce();
-    await press('K11', i18n.t('toolkit.doneLabel'));
-    await expect(told.onDone).toHaveBeenCalledOnce();
-    await inside('K11').findByText(i18n.t('timer.finish'));
     // Left open, as drawn.
     await press('K10 dark', i18n.t('toolkit.screenSize'));
     const more = inside('K10').getByRole('button', { name: i18n.t('toolkit.screenSize') });
@@ -260,7 +255,6 @@ function Live() {
       <div className="w-130">
         <Page
           {...s}
-          writing={!!s.tool}
           onTool={(tool) => (setEnded(false), change({ tool }))}
           onSize={(size) => change({ size })}
           onChat={() => change({ chat: 'idle' })}

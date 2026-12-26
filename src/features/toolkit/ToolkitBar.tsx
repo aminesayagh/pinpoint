@@ -88,7 +88,6 @@ export function ToolkitBar({
   video,
   chat = 'idle',
   narrow = false,
-  writing = false,
   error,
   up = true,
   page = 'light',
@@ -108,8 +107,6 @@ export function ToolkitBar({
   chat?: keyof typeof CHAT;
   /** No room for the sizes: they go behind ⋯. */
   narrow?: boolean;
-  /** A comment is still open on the page: Done says to finish it first. */
-  writing?: boolean;
   error?: string;
   /** What opens goes above the bar; below it when the bar is at the top of the window. */
   up?: boolean;
@@ -122,9 +119,7 @@ export function ToolkitBar({
   onVideo: (action: 'pause' | 'resume' | 'save') => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [asked, setAsked] = useState(false);
-  // The comment is finished: why Done waited no longer holds. No more ⋯, nothing open from it.
-  if (asked && !writing) setAsked(false);
+  // No more ⋯, nothing open from it.
   if (open && (!narrow || video)) setOpen(false);
   const buttons = glass({ page, is: 'buttons' });
   const tip = (label: string, child: ReactElement, detail?: string) => (
@@ -193,14 +188,6 @@ export function ToolkitBar({
       </Show>
       <Show when={error} as="p" role="alert" className={glass({ page, is: 'words' })}>
         {(error) => <span className="text-danger">{error}</span>}
-      </Show>
-      <Show
-        when={asked}
-        as="p"
-        role="status"
-        className={glass({ page, is: 'words', className: 'self-end' })}
-      >
-        {i18n.t('timer.finish')}
       </Show>
       {/* Each piece comes and goes by itself: a fade around the glass would stop its blur. */}
       <Toolbar aria-label={i18n.t('toolkit.name')} className="gap-2">
@@ -297,11 +284,7 @@ export function ToolkitBar({
         <Show when={!video} layout="position" pop>
           {tip(
             i18n.t('toolkit.done'),
-            <Button
-              size="sm"
-              className={main()}
-              onPress={() => (writing ? setAsked(true) : onDone())}
-            >
+            <Button size="sm" className={main()} onPress={onDone}>
               {i18n.t('toolkit.doneLabel')}
             </Button>,
           )}
