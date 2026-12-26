@@ -65,13 +65,14 @@ const pixels = (size: Size) =>
 const TIP_OFFSET = 9;
 
 /**
- * Each button answers the mouse: its icon grows a little on hover, and it springs back from a press.
+ * Each button answers the mouse: its icon grows a little on hover, and it springs back from a press. Only the
+ * press springs: a color or an icon that overshoots looks like a second animation.
  * Its own size never changes, so nothing moves around it.
  */
 const lively = [
-  'rounded-lg transition-[scale,background-color,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
+  'rounded-lg transition-[scale,background-color,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1),ease-out,ease-out]',
   'data-pressed:scale-92 motion-reduce:data-pressed:scale-100',
-  '[&_svg]:transition-[scale] [&_svg]:duration-200 [&_svg]:ease-[inherit]',
+  '[&_svg]:transition-[scale] [&_svg]:duration-200 [&_svg]:ease-out',
   'motion-safe:data-hovered:[&_svg]:scale-110',
 ];
 const press = tv({ base: lively });
