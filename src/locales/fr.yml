@@ -77,6 +77,10 @@ toolkit:
   chat: Chat
   chatWorking: Chat · en cours
   chatAnswer: Chat · une nouvelle réponse
+  writePlan: "J'écris mon plan"
+  clicked: "Vous avez cliqué sur la page, j'ai donc fait une pause.\nJe reprends quand vous la quittez."
+  cantGoOn: "Je n'ai pas pu continuer."
+  see: Voir
   doneLabel: Terminé
   name: Boîte à outils Pinpoint
   laptop: Ordinateur

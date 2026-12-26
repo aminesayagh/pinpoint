@@ -77,6 +77,10 @@ toolkit:
   chat: Chat
   chatWorking: Chat · working on it
   chatAnswer: Chat · a new answer
+  writePlan: 'Write my plan'
+  clicked: "You clicked on the page, so I paused.\nI go on when you leave it."
+  cantGoOn: "I couldn't continue."
+  see: See
   doneLabel: Done
   name: Pinpoint toolkit
   laptop: Laptop
