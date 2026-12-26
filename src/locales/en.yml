@@ -323,6 +323,10 @@ field:
   playFull: Play the recording full screen
   sending: Being sent to Linear
   members: Team members
+  noMember: 'No one has this name.'
+  writeFirst: 'Write your comment first.'
+  askAi: 'Ask AI'
+  saveKeys: 'Enter · Shift+Enter: new line · Esc: cancel'
 images:
   refused:
     1: 'One image was left out: only PNG, JPEG, GIF or WebP, up to 10 MB each.'
@@ -350,9 +354,8 @@ access:
   none: None yet. Pinpoint asks on a site the first time.
   remove: Remove access to $1
 composer:
-  tooLarge: 'These images are too large together: up to 25 MB. Remove one to save.'
-  saveFailed: 'Could not save the comment: $1. Try again.'
-  noAnswer: 'Could not save the comment: Pinpoint did not answer. Try again.'
+  tooLarge: 'These images are too large. Remove one.'
+  notSaved: "Your comment isn't saved yet. Try again."
   unreadable: An image could not be read. Remove it to save.
   discardTitle: Discard this comment?
   discardHint: What you wrote is lost.

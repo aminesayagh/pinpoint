@@ -14,6 +14,13 @@ export interface Member {
   url: string;
 }
 
+/** The AI, tagged like a person: she writes to "AI", and Pinpoint finds who answers. */
+export const AI: Member = { id: 'ai', name: 'AI', displayName: 'AI', url: '' };
+const AI_TAG = String.raw`(^|\s)@AI(?![\p{L}\p{N}_-])[^\S\n]?`;
+export const asksAi = (text: string) => new RegExp(AI_TAG, 'iu').test(text);
+/** The text without "@AI": what she wrote herself. */
+export const withoutAi = (text: string) => text.replace(new RegExp(AI_TAG, 'giu'), '$1');
+
 const WORD = String.raw`[\p{L}\p{N}._-]`;
 
 /** The mention being typed at the caret: where its "@" is, and the letters after it. */

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  asksAi,
+  withoutAi,
   insertMention,
   matching,
   mentionAt,
@@ -60,4 +62,12 @@ test('a name followed by an apostrophe or a slash stays text; picking replaces t
     text: 'Ask @samir.h about',
     caret: 13,
   });
+});
+
+test('"@AI" asks the AI, whatever its case, and leaves her own words', () => {
+  assert.ok(asksAi('Is it clear? @AI') && asksAi('@ai is it clear?') && asksAi('Clear, @AI?'));
+  assert.ok(!asksAi('@Aicha is it clear?') && !asksAi('me@ai'));
+  assert.equal(withoutAi('Is it @AI clear?'), 'Is it clear?');
+  assert.equal(withoutAi('@AI ').trim(), '');
+  assert.equal(withoutAi('@Aicha'), '@Aicha');
 });
