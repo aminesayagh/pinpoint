@@ -47,6 +47,20 @@
   }
 }
 
+/**
+ * For what shrinks a little while pressed (data-pressed:scale-…): only the look shrinks, not where
+ * it can be clicked. Without it, a press near the edge is released outside, and the click is lost.
+ * The host must be positioned (`relative`).
+ */
+@utility press-area {
+  --press: var(--tw-scale-x, 100%);
+  &[data-pressed]::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--press) - 100%) * 0.58);
+  }
+}
+
 /* === Statuses === */
 @utility status-focused {
   @apply focus-ring;

@@ -23,7 +23,7 @@ const shape = tv({
     'rounded-3xl text-sm font-medium whitespace-nowrap outline-none select-none',
     'transition-[transform,background-color,box-shadow] duration-100 motion-reduce:transition-none',
     'data-focus-visible:status-focused data-disabled:status-disabled data-pending:status-pending',
-    'data-pressed:scale-97',
+    'press-area data-pressed:scale-97',
     '[&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0 [&_svg]:self-center',
   ],
   variants: {

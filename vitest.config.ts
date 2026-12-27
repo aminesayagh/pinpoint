@@ -28,6 +28,11 @@ export default defineConfig({
             // Less motion: the accessibility check would measure the contrast of a text mid-fade.
             provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
             headless: true,
+            commands: {
+              /** Motion on or off, for a story that tests a movement: it puts it off again itself. */
+              setMotion: ({ page }, on: boolean) =>
+                page.emulateMedia({ reducedMotion: on ? 'no-preference' : 'reduce' }),
+            },
             instances: [{ browser: 'chromium' }],
             // The default (0.1) doesn't see a card that lost its background: the theme's grays are
             // closer than that to each other.

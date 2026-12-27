@@ -73,7 +73,7 @@ const card = tv({
     pressable: {
       true: [
         'cursor-(--cursor-interactive) outline-none select-none transition-[transform,background-color] duration-100',
-        'data-hovered:bg-surface-hover data-pressed:scale-99 data-focus-visible:status-focused',
+        'data-hovered:bg-surface-hover press-area data-pressed:scale-99 data-focus-visible:status-focused',
       ],
     },
   },

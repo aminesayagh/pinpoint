@@ -22,6 +22,13 @@ function Tabs({ tabs }: Pick<ComponentProps<typeof ToggleTabs>, 'tabs'>) {
   return <ToggleTabs label="Shown" tabs={tabs} value={value} onChange={setValue} />;
 }
 
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    /** In vitest.config.ts. */
+    setMotion(on: boolean): Promise<void>;
+  }
+}
+
 const meta = {
   title: 'UI/Toggle tabs',
   component: Tabs,
@@ -65,5 +72,31 @@ export const Keyboard: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.tab();
     await expect(within(canvasElement).getByRole('radio', { name: 'Comments' })).toHaveFocus();
+  },
+};
+
+/**
+ * A real mouse, held as a person does, near the edge of each tab: a pressed button shrinks, and the
+ * click was lost when it had shrunk away from the mouse. In the tests only.
+ */
+export const PressedOnItsEdge: Story = {
+  name: 'Pressed on its edge',
+  play: async ({ canvasElement }) => {
+    if (!(globalThis as { __vitest_browser__?: boolean }).__vitest_browser__) return;
+    const { commands, page, userEvent: mouse } = await import('vitest/browser');
+    // The tests ask for reduced motion, and then nothing shrinks: motion is on for these presses only.
+    await commands.setMotion(true);
+    try {
+      await expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(false);
+      for (const name of ['Issues sent', 'Stories', 'Comments']) {
+        const tab = within(canvasElement).getByRole('radio', { name });
+        const position = { x: tab.offsetWidth * 0.94, y: tab.offsetHeight * 0.8 };
+        await mouse.click(page.elementLocator(tab), { position, delay: 200 });
+        await expect(tab).toBeChecked();
+      }
+    } finally {
+      await commands.setMotion(false);
+    }
+    await mouse.unhover(document.body);
   },
 };

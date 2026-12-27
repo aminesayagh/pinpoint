@@ -63,7 +63,7 @@ function DropdownMenu<T extends object>({ className, ...props }: MenuProps<T>) {
 const item = tv({
   base: [
     'relative flex min-h-9 w-full cursor-(--cursor-interactive) items-center justify-start gap-3 rounded-2xl px-2 py-1.5 outline-none',
-    'transition-transform duration-250 data-pressed:scale-98 data-hovered:bg-default data-focused:bg-default',
+    'press-area transition-transform duration-250 data-pressed:scale-98 data-hovered:bg-default data-focused:bg-default',
     'data-focus-visible:status-focused data-disabled:status-disabled',
     '[&>svg]:shrink-0 [&_[data-slot=label]]:pointer-events-none [&_[data-slot=label]]:min-w-0 [&_[data-slot=label]]:select-none',
   ],
