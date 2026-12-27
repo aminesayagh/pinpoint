@@ -140,6 +140,22 @@ function Separator({ className }: { className?: string }) {
 
 export const ButtonGroup = Object.assign(ButtonGroupRoot, { Separator });
 
+/**
+ * Each button answers the mouse: its icon grows a little on hover, and it springs back from a press. Only the
+ * press springs: a color or an icon that overshoots looks like a second animation.
+ * Its own size never changes, so nothing moves around it.
+ */
+export const lively = [
+  'rounded-full transition-[scale,background-color,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1),ease-out,ease-out]',
+  'data-pressed:scale-92 motion-reduce:data-pressed:scale-100',
+  '[&_svg]:transition-[scale] [&_svg]:duration-200 [&_svg]:ease-out',
+  'motion-safe:data-hovered:[&_svg]:scale-110',
+];
+
+/** The shape behind the chosen one of a group (a SelectionIndicator): it glides from one to the next. */
+export const glide =
+  'absolute inset-0 -z-10 rounded-full bg-(--chosen) in-data-hovered:bg-(--chosen-hover) transition-[translate,width,height] duration-300 ease-out-quint motion-reduce:transition-none';
+
 const toggle = tv({
   extend: shape,
   // Chosen: the soft accent, whatever the variant.

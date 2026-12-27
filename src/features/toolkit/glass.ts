@@ -1,6 +1,6 @@
 // What the bars on the reviewed page share (design: Toolkit, glass): pieces of glass, buttons that
 // answer the mouse, and where a tooltip goes.
-import { tv } from '@/components/ui';
+import { lively, tv } from '@/components/ui';
 
 /** The visited page behind a bar: the glass is dark on a dark one. */
 export type Ground = 'light' | 'dark';
@@ -8,17 +8,6 @@ export type Ground = 'light' | 'dark';
 /** From the button to its tooltip: past the bar's own padding and border. */
 const TIP_OFFSET = 9;
 
-/**
- * Each button answers the mouse: its icon grows a little on hover, and it springs back from a press. Only the
- * press springs: a color or an icon that overshoots looks like a second animation.
- * Its own size never changes, so nothing moves around it.
- */
-export const lively = [
-  'rounded-full transition-[scale,background-color,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1),ease-out,ease-out]',
-  'data-pressed:scale-92 motion-reduce:data-pressed:scale-100',
-  '[&_svg]:transition-[scale] [&_svg]:duration-200 [&_svg]:ease-out',
-  'motion-safe:data-hovered:[&_svg]:scale-110',
-];
 export const press = tv({ base: lively });
 /** The bar, what opens from it and its messages; on the other side when the bar is at the top. */
 export const box = tv({

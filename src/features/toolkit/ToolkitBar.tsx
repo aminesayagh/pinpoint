@@ -20,6 +20,8 @@ import { Hint } from '@/components/IconButton';
 import { Show } from '@/components/Show';
 import {
   Button,
+  glide,
+  lively,
   SelectionIndicator,
   ToggleButton,
   ToggleButtonGroup,
@@ -28,7 +30,7 @@ import {
 } from '@/components/ui';
 import { clock } from '@/lib/clock';
 import { SCREENS, type CaptureMode, type Screen } from '@/lib/messages';
-import { box, glass, lively, main, press, tipOn, type Ground } from './glass';
+import { box, glass, main, press, tipOn, type Ground } from './glass';
 
 /** The page at its real size, or shown as on a smaller screen. */
 export type Size = Screen | 'laptop';
@@ -75,8 +77,6 @@ const toggle = tv({
   },
   defaultVariants: { glides: false },
 });
-const glide =
-  'absolute inset-0 -z-10 rounded-full bg-(--chosen) in-data-hovered:bg-(--chosen-hover) transition-[translate,width,height] duration-300 ease-out-quint motion-reduce:transition-none';
 const dot = tv({
   base: 'size-2 rounded-full bg-current',
   variants: { paused: { true: 'opacity-40', false: 'animate-pulse motion-reduce:animate-none' } },

@@ -472,3 +472,30 @@ agents:
   prices: Prices
   pricesWhat: Checks totals and fees
   pricesFound: 'Wrong prices:'
+activity:
+  shown: What is counted
+  day: Day
+  comments: Comments
+  commentsYear:
+    1: comment in 12 months
+    n: comments in 12 months
+  commentsDay:
+    0: No comments
+    1: 1 comment
+    n: $1 comments
+  issues: Issues sent
+  issuesYear:
+    1: issue sent in 12 months
+    n: issues sent in 12 months
+  issuesDay:
+    0: No issues sent
+    1: 1 issue sent
+    n: $1 issues sent
+  stories: Stories
+  storiesYear:
+    1: story in 12 months
+    n: stories in 12 months
+  storiesDay:
+    0: No stories
+    1: 1 story
+    n: $1 stories

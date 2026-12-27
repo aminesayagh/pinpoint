@@ -472,3 +472,33 @@ agents:
   prices: Prix
   pricesWhat: Vérifie les totaux et les frais
   pricesFound: 'Prix erronés :'
+activity:
+  shown: Ce qui est compté
+  day: Jour
+  comments: Commentaires
+  commentsYear:
+    0: commentaire en 12 mois
+    1: commentaire en 12 mois
+    n: commentaires en 12 mois
+  commentsDay:
+    0: Aucun commentaire
+    1: 1 commentaire
+    n: $1 commentaires
+  issues: Tickets envoyés
+  issuesYear:
+    0: ticket envoyé en 12 mois
+    1: ticket envoyé en 12 mois
+    n: tickets envoyés en 12 mois
+  issuesDay:
+    0: Aucun ticket envoyé
+    1: 1 ticket envoyé
+    n: $1 tickets envoyés
+  stories: Scénarios
+  storiesYear:
+    0: scénario en 12 mois
+    1: scénario en 12 mois
+    n: scénarios en 12 mois
+  storiesDay:
+    0: Aucun scénario
+    1: 1 scénario
+    n: $1 scénarios

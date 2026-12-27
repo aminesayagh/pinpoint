@@ -5,10 +5,19 @@
  * Check them in Storybook (pnpm storybook): each has its stories beside it.
  */
 export { Autocomplete, Focusable, SelectionIndicator, useFilter } from 'react-aria-components';
-export { Button, ButtonGroup, ToggleButton, ToggleButtonGroup, Toolbar } from './button';
+export {
+  Button,
+  ButtonGroup,
+  glide,
+  lively,
+  ToggleButton,
+  ToggleButtonGroup,
+  Toolbar,
+} from './button';
 export { Checkbox, ComboBox, Input, ListBox, Popover, SearchField, TextField } from './fields';
 export { Dropdown } from './menu';
 export { Card, Description, Header, Label, Separator, Spinner } from './simple';
+export { ToggleTabs } from './toggle-tabs';
 export { Tooltip } from './tooltip';
 
 // Class recipes and merging.
