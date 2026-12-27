@@ -29,6 +29,15 @@ export default defineConfig({
             provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
             headless: true,
             instances: [{ browser: 'chromium' }],
+            // The default (0.1) doesn't see a card that lost its background: the theme's grays are
+            // closer than that to each other.
+            expect: {
+              toMatchScreenshot: {
+                comparatorName: 'pixelmatch',
+                // A few pixels of a picture's or a letter's edge are not always drawn the same.
+                comparatorOptions: { threshold: 0.02, allowedMismatchedPixels: 3 },
+              },
+            },
           },
         },
       },

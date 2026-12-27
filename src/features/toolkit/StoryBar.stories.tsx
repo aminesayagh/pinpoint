@@ -307,6 +307,8 @@ function Live() {
   );
 }
 export const TryIt: Story = {
+  // The story plays by itself: never the same picture twice.
+  parameters: { lookCheck: 'off' },
   args: { sections: [] },
   render: () => <Live />,
   play: async ({ canvas }) => {

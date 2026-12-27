@@ -263,8 +263,8 @@ async function seed(all: Spec[]) {
         a === 'me+images' ? [gray(3), gray(4)] : [],
       );
       made[s.code]!.answer ??= x.id;
-      // In their order, five minutes ago.
-      await age(x.id, 5 - i / 100);
+      // In their order, five minutes ago: not on the minute, or the picture says 4 or 5.
+      await age(x.id, 5.5 - i / 100);
     }
     if (s.ai && !s.draft) await validateComment(c.id);
     if (s.status) await claimComment(c.id, () => FEE);

@@ -120,6 +120,8 @@ export const NoCommentsYet: Story = {
 
 /** MAS-239: a box being recorded: its time, Pause and Save take the bar. */
 export const RecordingABox: Story = {
+  // Its clock runs: never the same picture twice.
+  parameters: { lookCheck: 'off' },
   play: async ({ canvas }) => {
     await bar(canvas);
     await recBox(tab.id).setValue({ paused: false, elapsed: 12_000, at: Date.now() });
