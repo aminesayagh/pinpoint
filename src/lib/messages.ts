@@ -196,10 +196,14 @@ export interface RevealCommentRequest {
   id: string;
 }
 
-/** The screen sizes the toolkit emulates (MAS-237); laptop is the window as it is. */
+/**
+ * The screen sizes the toolkit emulates (MAS-237); laptop is the window as it is. The pixel density
+ * stays the screen's own (0): emulated, Chrome 159 divides the size of the extension's frames on the
+ * page by it, and the toolkit and the comment box are cut. Screenshots are taken from the screen.
+ */
 export const SCREENS = {
-  tablet: { width: 768, height: 1024, deviceScaleFactor: 2 },
-  phone: { width: 390, height: 844, deviceScaleFactor: 3 },
+  tablet: { width: 768, height: 1024, deviceScaleFactor: 0 },
+  phone: { width: 390, height: 844, deviceScaleFactor: 0 },
 } as const;
 export type Screen = keyof typeof SCREENS;
 /** How a tab is shown: its emulated size (MAS-237). Unset: as it is. */
