@@ -1,5 +1,5 @@
 import { i18n } from '#i18n';
-import { Circle, Pause } from 'lucide-react';
+import { Circle, Pause, Play } from 'lucide-react';
 import { IconButton } from '@/components/IconButton';
 import { Button, tv } from '@/components/ui';
 import type { useRecording } from './useRecording';
@@ -38,7 +38,7 @@ export function RecordButton({
       aria-label={`${r.held ? i18n.t('toolkit.recResume') : i18n.t('toolkit.recPause')}, ${r.time}`}
       onPress={r.held ? r.resume : r.pause}
     >
-      {r.held ? <Circle size={16} fill="currentColor" /> : <Pause size={16} />}
+      {r.held ? <Play size={16} fill="currentColor" /> : <Pause size={16} fill="currentColor" />}
       {/* Gray while it doesn't record: paused, or on a site that isn't allowed. */}
       <span role="timer" className={timerClass({ paused: r.paused })}>
         {r.time}

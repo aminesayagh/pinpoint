@@ -132,7 +132,7 @@ function Group({
                       ])}
                       onPress={() => onPlay?.(s.id)}
                     >
-                      <Play size={16} />
+                      <Play size={16} fill="currentColor" />
                     </IconButton>
                   </Show>
                   <Dropdown {...confirm.menu(s.id)}>

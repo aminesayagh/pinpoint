@@ -3,7 +3,7 @@
 // Send once something is written, or Stop while a story runs. "@" opens the list of clients over
 // it. A comment opened in a plan is attached above the text: the message is then about it.
 import { i18n } from '#i18n';
-import { ArrowUp, AtSign, ImagePlus, Play, X } from 'lucide-react';
+import { ArrowUp, AtSign, ImagePlus, Route, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Hint, IconButton } from '@/components/IconButton';
 import { useAtList } from '@/features/board/useMentions';
@@ -196,7 +196,7 @@ export function MessageField({
               setStoriesOpen(true);
             }}
           >
-            <Play size={16} />
+            <Route size={16} />
           </Tool>
           <Tool label={i18n.t('field.addImage')} onPress={() => picker.current?.click()}>
             <ImagePlus size={16} />
