@@ -22,7 +22,8 @@ export default defineConfig({
           fileParallelism: false,
           browser: {
             enabled: true,
-            provider: playwright({}),
+            // Less motion: the accessibility check would measure the contrast of a text mid-fade.
+            provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
             headless: true,
             instances: [{ browser: 'chromium' }],
           },

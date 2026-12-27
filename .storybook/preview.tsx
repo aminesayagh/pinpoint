@@ -29,6 +29,16 @@ const preview: Preview = {
     },
   },
   initialGlobals: { theme: 'light', locale: 'en' },
+  parameters: {
+    // Speed: what each story's play function does answers in 100 ms, 200 at most (the user's limits).
+    performancePanel: {
+      report: true,
+      failOnError: true,
+      budgets: { inpMs: { warning: 100, error: 200 } },
+    },
+    // Accessibility: a violation fails the story's test.
+    a11y: { test: 'error' },
+  },
   // Each story starts from an empty database and a fresh fake Chrome.
   // `parameters.frame`: a frame inside a story, on that story's database.
   beforeEach: ({ parameters }) => (parameters.frame ? undefined : resetAll()),
