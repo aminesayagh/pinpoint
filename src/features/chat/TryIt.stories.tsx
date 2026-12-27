@@ -15,6 +15,7 @@ import {
   withProblems,
 } from '../../../.storybook/chatFakes';
 import { ClientCard, type ClientLine } from './ClientCard';
+import { nextFace } from './faces';
 import { Message, TextLink, type Client, type Speaker } from './Message';
 import { MessageField } from './MessageField';
 import { ClientMenu } from './ObjectMenu';
@@ -206,6 +207,7 @@ function Conversation({ pace = 900, past = 0 }: { pace?: number; past?: number }
         name: 'Busy shop owner',
         who: asked,
         leaves: 'Losing time',
+        picture: nextFace(clients.map((c) => c.picture)),
       };
       setClients((all) => [...all, made]);
       return change(id, {
@@ -285,6 +287,12 @@ function Conversation({ pace = 900, past = 0 }: { pace?: number; past?: number }
         quote={m.quote}
         images={m.images}
         text={correcting ? undefined : m.text}
+        onPicture={
+          client && m.card
+            ? (picture) =>
+                setClients(clients.map((c) => (c.id === client.id ? { ...c, picture } : c)))
+            : undefined
+        }
         menu={
           client &&
           m.card &&
@@ -472,7 +480,7 @@ export const TheWholeWay: Story = {
       await within(document.body).findByRole('menuitem', { name: i18n.t('story.runAgain') }),
     );
     await canvas.findByText('1 thing is still in my way.');
-    await waitFor(() => expect(canvas.getAllByRole('region')).toHaveLength(1));
+    await waitFor(() => expect(canvas.getAllByRole('article')).toHaveLength(1));
     // What was validated in the first run stays in view after the second.
     await expect(canvas.getByRole('button', { name: LONG })).toBeVisible();
   },
@@ -494,7 +502,7 @@ export const AStoryAgain: Story = {
     await open();
     await pick(new RegExp(STORIES[2]!));
     await waitFor(() => expect(body.queryByRole('menu')).toBeNull());
-    await expect(canvas.getAllByRole('region')).toHaveLength(1);
+    await expect(canvas.getAllByRole('article')).toHaveLength(1);
     await open();
     await pick(new RegExp(i18n.t('story.new')));
     await userEvent.click(await canvas.findByRole('button', { name: /First-time customer/ }));

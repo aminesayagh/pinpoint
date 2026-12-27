@@ -199,7 +199,7 @@ export const J09Placed: Story = {
   args: { start: 'pin' },
   play: async ({ canvas }) => {
     await mouse(['move', 300, 300], ['down', 300, 300], ['up', 300, 300]);
-    const field = await canvas.findByRole('combobox');
+    const field = await canvas.findByRole('textbox');
     await waitFor(() => {
       const r = field.closest('.fixed')!.getBoundingClientRect();
       expect([Math.round(r.x), Math.round(r.y)]).toEqual([300, 300]);
@@ -263,7 +263,7 @@ export const J06Drawn: Story = {
     const box = (await canvas.findByTestId('chosen')).getBoundingClientRect();
     await expect(Math.round(box.width)).toBe(Math.round(r.right - r.x));
     await waitFor(() => expect(canvas.getByTestId('chosen').querySelectorAll('i')).toHaveLength(4));
-    await canvas.findByRole('combobox');
+    await canvas.findByRole('textbox');
     await expect(canvas.queryByRole('button', { name: i18n.t('toolkit.doneLabel') })).toBeNull();
   },
 };
@@ -289,9 +289,9 @@ export const Saved: Story = {
   args: { start: 'area' },
   play: async ({ canvas }) => {
     await draw(canvas, true);
-    await userEvent.type(await canvas.findByRole('combobox'), 'Too small{Enter}');
+    await userEvent.type(await canvas.findByRole('textbox'), 'Too small{Enter}');
     await canvas.findByRole('button', { name: i18n.t('toolkit.doneLabel') });
-    await expect(canvas.queryByRole('combobox')).toBeNull();
+    await expect(canvas.queryByRole('textbox')).toBeNull();
   },
 };
 

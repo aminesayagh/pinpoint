@@ -210,7 +210,7 @@ export function ToolkitBar({
                   aria-label={i18n.t(video.paused ? 'toolkit.recResume' : 'toolkit.recPause')}
                   onPress={() => onVideo(video.paused ? 'resume' : 'pause')}
                 >
-                  {video.paused ? <Play /> : <Pause />}
+                  {video.paused ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
                 </Button>,
               )}
             </>

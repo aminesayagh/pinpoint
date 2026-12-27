@@ -1,42 +1,41 @@
 // What the chat's stories share: the reviewer, their clients, a story and its problems.
 import type { PlanComment, Step } from '@/features/chat/StoryCard';
+import { FACES } from '@/features/chat/faces';
 import type { Client } from '@/features/chat/Message';
 
 export const now = () => new Date().toISOString();
 export const meriam = { name: 'Meriam Benali' };
 
-/** The design's gradient, the same for every client: their real pictures are decided later. */
-const picture = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><linearGradient id="g" x2="0" y2="1"><stop stop-color="oklch(0.854 0.028 129.8)"/><stop offset="1" stop-color="oklch(0.659 0.043 154.0)"/></linearGradient><rect width="28" height="28" fill="url(#g)"/></svg>',
-)}`;
-const client = (id: string, name: string, who: string, leaves: string): Client => ({
+const client = (id: string, name: string, who: string, leaves: string, face: number): Client => ({
   id,
   name,
   who,
   leaves,
-  picture,
+  picture: FACES[face - 1],
 });
 export const nurse = client(
   'nurse',
   'Nurse on night shift',
   'A nurse who works at night',
   'Not knowing when it arrives',
+  6,
 );
 export const clients: Client[] = [
   nurse,
-  client('first', 'First-time customer', 'Never used this site', 'Having to create an account'),
-  client('careful', 'Careful buyer', 'Compares before paying', 'A price that changes'),
+  client('first', 'First-time customer', 'Never used this site', 'Having to create an account', 4),
+  client('careful', 'Careful buyer', 'Compares before paying', 'A price that changes', 11),
 ];
 export const manyClients: Client[] = [
   ...clients,
-  client('student', 'Student on a budget', 'Looks for the lowest price', 'A delivery fee'),
+  client('student', 'Student on a budget', 'Looks for the lowest price', 'A delivery fee', 10),
   client(
     'parent',
     'Parent buying for three children before school starts',
     'Wants everything in one order, delivered on the same day',
     'Two deliveries',
+    3,
   ),
-  client('gift', 'Someone buying a gift', "Doesn't know the size", 'No way to change it'),
+  client('gift', 'Someone buying a gift', "Doesn't know the size", 'No way to change it', 5),
 ];
 
 export const LONG =

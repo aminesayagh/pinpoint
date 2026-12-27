@@ -35,7 +35,7 @@ export function highlightMentions(text: string, members: Member[]) {
           .toLowerCase()
       : '';
     return names.has(name) ? (
-      <span key={i} className="rounded bg-accent/10 text-accent">
+      <span key={i} className="rounded bg-accent/10 text-accent-soft-foreground">
         {p}
       </span>
     ) : (
@@ -140,9 +140,9 @@ export function useAtList<T>(
       onInput: track, // the caret moves with each letter, before any key is released
       onKeyUp: track,
       onClick: track,
-      role: 'combobox',
+      // Its own role stays (a text on several lines can't be a combobox): the names are told by the
+      // three below.
       'aria-autocomplete': 'list' as const,
-      'aria-expanded': open,
       'aria-controls': open ? id : undefined,
       'aria-activedescendant': open ? `${id}-${active}` : undefined,
     },

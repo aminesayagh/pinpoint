@@ -11,6 +11,8 @@ import {
   addAiAnswer,
   addChatMessage,
   addComment,
+  claimComment,
+  confirmIssue,
   listComments,
   listDrafts,
   setAiAnswer,
@@ -130,13 +132,84 @@ export const WholeDraft: Story = {
   },
 };
 
+/** With the keyboard, Space takes a comment, the arrows move it, Space again saves its place. */
+export const MoveWithTheKeyboard: Story = {
+  parameters: { seed: { mine: 3, drafts: 0 } },
+  play: async ({ canvas }) => {
+    const text = (n: number) => `The size list hides the last size (${n})`;
+    const row = async (n: number) => (await canvas.findByText(text(n))).closest('li')!;
+    const order = async () =>
+      (await listComments(sessionId))
+        .toSorted((a, b) => a.sequence_number - b.sequence_number)
+        .map((c) => c.content.text);
+
+    const shown = () => canvas.getAllByRole('listitem').map((li) => li.textContent);
+    const second = async (n: number) =>
+      waitFor(() => expect(shown()[1]).toContain(text(n)), { timeout: 3000 });
+    /** Takes the first comment and moves it down: each key once the one before shows. */
+    const moveDown = async (n: number) => {
+      const li = await row(n);
+      li.focus();
+      await userEvent.keyboard(' ');
+      await waitFor(() => expect(li).toHaveAttribute('data-moving'));
+      // Motion moves it once it has measured the list, a few frames after it shows.
+      await new Promise((ok) => setTimeout(ok, 300));
+      await userEvent.keyboard('{ArrowDown}');
+      await second(n);
+    };
+
+    await moveDown(1);
+    await userEvent.keyboard(' ');
+    await waitFor(async () => expect(await order()).toEqual([text(2), text(1), text(3)]));
+    // Saved: the comment keeps the keyboard.
+    await expect(await row(1)).toHaveFocus();
+
+    // Esc puts it back where it was taken, and saves nothing.
+    await moveDown(2);
+    await userEvent.keyboard('{Escape}');
+    await second(1);
+    await expect(await order()).toEqual([text(2), text(1), text(3)]);
+  },
+};
+
+/** With a sent comment first, the keyboard still reaches the drafts, and loses its place nowhere. */
+export const ReachDraftsAfterASentOne: Story = {
+  parameters: { seed: { mine: 3, drafts: 0 } },
+  play: async ({ canvas }) => {
+    const text = (n: number) => `The size list hides the last size (${n})`;
+    await canvas.findByText(text(1));
+    const [first] = (await listComments(sessionId)).toSorted(
+      (a, b) => a.sequence_number - b.sequence_number,
+    );
+    await claimComment(first!.id, () => text(1));
+    await confirmIssue(first!.id, 'WEB-51', 'https://linear.app/shop/issue/WEB-51');
+    const row = (n: number) => canvas.getByText(text(n)).closest('li')!;
+    // Sent: it has no handle any more.
+    const handle = i18n.t('list.reorder', [text(1)]);
+    await waitFor(() => expect(row(1).querySelector(`[aria-label="${handle}"]`)).toBeNull());
+    // Motion moves the keyboard once it has measured the list, a few frames after it shows.
+    await new Promise((ok) => setTimeout(ok, 300));
+
+    await userEvent.tab();
+    await expect(row(1)).toHaveFocus();
+    // A sent comment can't be taken.
+    await userEvent.keyboard(' ');
+    await expect(row(1)).not.toHaveAttribute('data-moving');
+    await userEvent.keyboard('{ArrowDown}');
+    await expect(row(2)).toHaveFocus();
+    // Tab goes on to the card's own buttons, not to the handle, which is the mouse's.
+    await userEvent.tab();
+    await expect(document.activeElement).toHaveAccessibleName(i18n.t('common.more'));
+  },
+};
+
 /** An open comment closes with a click on its top line, but not while a reply is being written. */
 export const CloseFromTopLine: Story = {
   parameters: { seed: { mine: 1, drafts: 0 } },
   play: async ({ canvas }) => {
     const mine = 'The size list hides the last size (1)';
     await userEvent.click(await canvas.findByRole('button', { name: i18n.t('list.open', [mine]) }));
-    const reply = await canvas.findByRole('combobox', { name: i18n.t('field.reply') });
+    const reply = await canvas.findByRole('textbox', { name: i18n.t('field.reply') });
     await userEvent.type(reply, 'Same');
     const time = () => canvas.getByText(i18n.t('common.justNow'));
     await userEvent.click(time());

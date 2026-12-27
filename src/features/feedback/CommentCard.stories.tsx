@@ -366,7 +366,7 @@ export const AllVariations: Story = {
     // Pasted in one step: typed letter by letter, the cards were unfinished for seconds.
     for (const code of ['C40', 'C41']) {
       await userEvent.click(
-        await card(code).findByRole('combobox', { name: i18n.t('field.reply') }),
+        await card(code).findByRole('textbox', { name: i18n.t('field.reply') }),
       );
       await userEvent.paste(ANSWERS.me);
     }

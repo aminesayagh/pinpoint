@@ -265,7 +265,7 @@ function AiRow({
   'id' | 'onError' | 'onOpenChange' | 'flip'
 >) {
   const act = {
-    failed: { label: i18n.t('comment.askAgain'), do: ai.onAskAgain },
+    failed: { label: i18n.t('chat.tryAgain'), do: ai.onAskAgain },
     elsewhere: { label: i18n.t('comment.askInChat'), do: ai.onAskInChat },
     looking: undefined,
     nothing: undefined,
@@ -503,7 +503,13 @@ export function CommentItem({
       >
         <span className={pictureClass({ beside: 'row' })}>
           {/* Hovered, a draft's picture makes way for the handle that reorders it. */}
-          <span className={handle ? 'flex group-hover/row:hidden' : 'flex'}>{face}</span>
+          <span
+            className={
+              handle ? 'flex group-hover/row:hidden group-focus-visible/row:hidden' : 'flex'
+            }
+          >
+            {face}
+          </span>
           {handle}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -537,14 +543,16 @@ export function CommentItem({
   const close = writing ? undefined : onClose;
   // The keyboard's way out; the mouse closes it anywhere on the top line.
   const picture = close ? (
-    <button
-      type="button"
-      className="flex cursor-pointer rounded-full"
-      aria-label={i18n.t('comment.closeIt')}
-      onClick={close}
-    >
+    // Over the picture, not around it: its initials aren't the button's name.
+    <span className="relative flex">
       {face}
-    </button>
+      <button
+        type="button"
+        className="absolute inset-0 cursor-pointer rounded-full"
+        aria-label={i18n.t('comment.closeIt')}
+        onClick={close}
+      />
+    </span>
   ) : (
     face
   );

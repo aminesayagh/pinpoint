@@ -29,6 +29,21 @@ const preview: Preview = {
     },
   },
   initialGlobals: { theme: 'light', locale: 'en' },
+  parameters: {
+    // Accessibility: a violation fails the story's test.
+    a11y: {
+      test: 'error',
+      config: {
+        rules: [
+          // The emoji picker's library counts its rows and columns from 0: not ours to change.
+          {
+            id: 'aria-valid-attr-value',
+            selector: '*:not([frimousse-row]):not([frimousse-emoji])',
+          },
+        ],
+      },
+    },
+  },
   // Each story starts from an empty database and a fresh fake Chrome.
   // `parameters.frame`: a frame inside a story, on that story's database.
   beforeEach: ({ parameters }) => (parameters.frame ? undefined : resetAll()),

@@ -237,9 +237,9 @@ export function StoryBar({
           {status !== 'failed' &&
             !turn &&
             (waits
-              ? icon(i18n.t('timer.continue'), 'resume', <Play />)
-              : icon(i18n.t('timer.pause'), 'pause', <Pause />))}
-          {icon(i18n.t('chat.stop'), 'stop', <Square className="size-3! fill-current" />)}
+              ? icon(i18n.t('timer.continue'), 'resume', <Play fill="currentColor" />)
+              : icon(i18n.t('timer.pause'), 'pause', <Pause fill="currentColor" />))}
+          {icon(i18n.t('chat.stop'), 'stop', <Square className="size-3.5!" fill="currentColor" />)}
         </Show>
         <Show when={status === 'failed'} layout="position" pop>
           <Button size="sm" className={main()} onPress={() => onAct('retry')}>

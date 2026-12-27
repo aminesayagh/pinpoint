@@ -445,6 +445,8 @@ client:
   leaves: What makes them leave
   editLine: 'Edit: $1'
   write: Write it here
+  picture: Change picture
+  face: Face $1
   edit: Edit client
   delete: Delete client
 story:

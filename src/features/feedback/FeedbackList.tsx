@@ -134,6 +134,8 @@ export function FeedbackList({
   function dropped(list: CommentView[]) {
     const ids = dragging?.ids;
     if (!ids) return;
+    // Put back where it was (Esc): nothing to save, and the sort stays.
+    if (ids.join() === list.map((c) => c.id).join()) return setDragging(undefined);
     // A comment deleted meanwhile is left out.
     const drafts = ids
       .map((id) => list.find((c) => c.id === id))
@@ -287,6 +289,8 @@ function Arrange({
 function Row({ onDropped, ...props }: Omit<RowProps, 'controls'> & { onDropped: () => void }) {
   const controls = useDragControls();
   const [moving, setMoving] = useState(false);
+  // While the session is in progress, a draft only: the others can't be taken, by mouse or keys.
+  const movable = props.comment.status === 'draft' && !props.check;
   return (
     <Reorder.Item
       value={props.comment.id}
@@ -296,11 +300,31 @@ function Row({ onDropped, ...props }: Omit<RowProps, 'controls'> & { onDropped: 
       dragControls={controls}
       onDragStart={() => setMoving(true)}
       onDragEnd={() => (setMoving(false), onDropped())}
+      // Motion moves it with the keyboard too (Space, the arrows, Space or Esc), but only tells the
+      // new order. Saved once the key is up: by then Esc has put the order back.
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || e.repeat) return;
+        // Not taken: Motion leaves alone a key already used.
+        if (e.key === ' ' && !movable) e.preventDefault();
+        else if (e.key === ' ') setMoving(!moving);
+        if (e.key === 'Escape') setMoving(false);
+      }}
+      onKeyUp={(e) => {
+        if (e.target === e.currentTarget && !moving) onDropped();
+      }}
+      onBlur={(e) => {
+        if (e.target !== e.currentTarget) return;
+        setMoving(false);
+        onDropped();
+      }}
+      // Motion has one tab stop per group, the arrows go on from it: a sent comment keeps its own,
+      // or the drafts after it are out of reach. Ended, nothing moves: no stop at all.
+      {...(props.check && { tabIndex: undefined })}
       // Its card is lifted while it moves (rowCardClass).
       data-moving={moving || undefined}
-      className="group/row list-none"
+      className="group/row list-none rounded-card outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <CommentRow {...props} controls={controls} />
+      <CommentRow {...props} controls={movable ? controls : undefined} />
     </Reorder.Item>
   );
 }
@@ -364,15 +388,15 @@ export function CommentRow({
     !ai && check && draft ? (
       <RowCheck on={check.on} label={i18n.t('list.check', [title])} onChange={check.onChange} />
     ) : undefined;
-  // Reordered by its handle while the session is in progress, a draft only.
-  const movable = !!controls && draft && !check && !ai;
-  const handle = movable && (
+  const handle = controls && (
     // No tooltip: the grab cursor says it (the user's choice).
     <button
       type="button"
+      // The mouse's only: with the keyboard, the row itself is moved.
+      tabIndex={-1}
       aria-label={i18n.t('list.reorder', [title])}
-      className="hidden size-(--pp-size-picture) cursor-grab touch-none place-items-center text-muted group-hover/row:grid active:cursor-grabbing"
-      onPointerDown={(e) => controls?.start(e)}
+      className="hidden size-(--pp-size-picture) cursor-grab touch-none place-items-center text-muted group-hover/row:grid group-focus-visible/row:grid active:cursor-grabbing"
+      onPointerDown={(e) => controls.start(e)}
     >
       <GripVertical size={16} />
     </button>
@@ -389,7 +413,7 @@ export function CommentRow({
       onEdit={(id) => (setEditing(id), id && setOpen(true))}
       validate={validateTool}
       select={select}
-      handle={handle || undefined}
+      handle={handle}
       detail={detail}
       error={error}
     />
@@ -454,7 +478,10 @@ function RowCheck({
 /** The card, as a Motion element: it animates its height when a row opens or closes. */
 const MotionCard = motion.create(Card);
 
-/** A row's card: shaded on hover while closed, when it opens (CommentItem's data-whole). */
+/**
+ * A row's card: closed and able to open (CommentItem's data-whole), it is gray under
+ * the mouse or the keyboard, as a proposal.
+ */
 const rowCardClass = tv({
   // More room under a last text or image; a field at the bottom keeps the same space all around.
   // Moved, it is lifted over the others, which it hides.
@@ -462,8 +489,17 @@ const rowCardClass = tv({
   variants: {
     open: {
       true: '',
-      false:
-        'hover:bg-default/40 has-data-whole:hover:bg-surface group-data-moving/row:hover:bg-surface',
+      false: [
+        'hover:bg-default has-data-whole:hover:bg-surface group-data-moving/row:hover:bg-surface',
+        // On the gray, what is gray inside turns white: a button under the mouse, the initials.
+        'hover:not-has-data-whole:*:[--default:var(--surface)]',
+        // The keyboard inside it: the same look as the mouse.
+        'has-focus-visible:bg-default has-focus-visible:has-data-whole:bg-surface',
+        'has-focus-visible:not-has-data-whole:*:[--default:var(--surface)]',
+        // The row itself chosen with the keyboard (Motion's Reorder makes it a tab stop).
+        'group-focus-visible/row:not-has-data-whole:bg-default',
+        'group-focus-visible/row:not-has-data-whole:*:[--default:var(--surface)]',
+      ],
     },
   },
 });

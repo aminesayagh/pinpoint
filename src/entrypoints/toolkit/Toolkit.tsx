@@ -3,7 +3,6 @@ import { cssVar } from '@/lib/cssVar';
 import {
   Check,
   ChevronDown,
-  Circle,
   Ellipsis,
   Crop,
   Laptop,
@@ -477,6 +476,8 @@ export function Toolkit() {
     <span data-comments className="contents">
       <Tool
         label={i18n.t('toolkit.comments')}
+        // With its count, which is what shows on the button.
+        aria-label={`${i18n.t('toolkit.comments')}: ${comments.length}`}
         tip={tip}
         isSelected={listOpen}
         onChange={(o) => {
@@ -665,7 +666,11 @@ export function Toolkit() {
                         }
                         onPress={() => recCmd(rec.paused ? 'resume' : 'pause')}
                       >
-                        {rec.paused ? <Play size={16} /> : <Pause size={16} />}
+                        {rec.paused ? (
+                          <Play size={16} fill="currentColor" />
+                        ) : (
+                          <Pause size={16} fill="currentColor" />
+                        )}
                       </Button>
                     </Hint>
                     <Hint label={i18n.t('toolkit.recSave')} placement={tip} offset={TIP_OFFSET}>
@@ -789,9 +794,9 @@ export function Toolkit() {
                           onPress={sessionRec.held ? sessionRec.resume : sessionRec.pause}
                         >
                           {sessionRec.held ? (
-                            <Circle size={10} fill="currentColor" />
+                            <Play size={16} fill="currentColor" />
                           ) : (
-                            <Pause size={16} />
+                            <Pause size={16} fill="currentColor" />
                           )}
                           <span role="timer" className="tabular-nums">
                             {sessionRec.time}
@@ -892,6 +897,8 @@ function Tool({
   isSelected?: boolean;
   isDisabled?: boolean;
   'aria-keyshortcuts'?: string;
+  /** What is read aloud, when it isn't the tooltip's text. */
+  'aria-label'?: string;
   onChange?: (selected: boolean) => void;
   onPress?: () => void;
 }) {

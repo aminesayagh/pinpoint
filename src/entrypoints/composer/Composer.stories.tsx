@@ -27,7 +27,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const field = (canvas: ReturnType<typeof within>) =>
-  canvas.getByRole('combobox', { name: i18n.t('capture.add') });
+  canvas.getByRole('textbox', { name: i18n.t('capture.add') });
 
 const send = (canvas: ReturnType<typeof within>) =>
   canvas.queryByRole('button', { name: i18n.t('field.saveComment') });
