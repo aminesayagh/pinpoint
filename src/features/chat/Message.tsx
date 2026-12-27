@@ -39,6 +39,7 @@ export function Message({
   at,
   menu,
   onPicture,
+  pictureDisabled = true,
   quote,
   tag,
   card,
@@ -55,6 +56,8 @@ export function Message({
   menu?: ReactNode;
   /** Beside the client's card: their picture opens the faces. */
   onPicture?: (picture: string) => void;
+  /** Changing the picture is turned off in the chat (2026-12-27): false brings it back. */
+  pictureDisabled?: boolean;
   /** The comment it is about. */
   quote?: string;
   /** The client it is said to. */
@@ -79,6 +82,7 @@ export function Message({
           <ClientPicture
             name={from.client.name}
             picture={from.client.picture}
+            isDisabled={pictureDisabled}
             onChange={onPicture}
           />
         ) : 'client' in from ? (

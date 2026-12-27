@@ -1,5 +1,5 @@
-// "Client's picture" (#188): the variations of the design. V01, V02 and V06 can be tried: click the
-// picture beside the card.
+// "Client's picture" (#188): the variations of the design. Changing the
+// picture is turned off in the chat (V01, V02); V03 to V06 show it turned on.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
@@ -15,7 +15,16 @@ const nothing = () => {};
 const ASKS = 'What should I come to do on this site?';
 
 /** A client's card, under what `before` said: another client, or the same one earlier. */
-function Created({ start = nurse, before }: { start?: Client; before?: Client }) {
+function Created({
+  start = nurse,
+  before,
+  change,
+}: {
+  start?: Client;
+  before?: Client;
+  /** Changing the picture is turned on. */
+  change?: boolean;
+}) {
   const [client, setClient] = useState(start);
   const earlier = before?.id === client.id ? client : before;
   return (
@@ -27,6 +36,7 @@ function Created({ start = nurse, before }: { start?: Client; before?: Client })
         from={{ client }}
         at={now()}
         menu={<ClientMenu onEdit={nothing} onDelete={nothing} />}
+        pictureDisabled={!change}
         onPicture={(picture) => setClient({ ...client, picture })}
         card={<ClientCard client={client} onEditing={nothing} onSave={nothing} />}
         text={ASKS}
@@ -57,7 +67,10 @@ const given: Section = {
   ],
 };
 const one = (code: string, label: string, before?: Client): Section[] => [
-  { title: 'She changes it', rows: [[{ code, label, view: <Created before={before} /> }]] },
+  {
+    title: 'She changes it (turned off in the chat)',
+    rows: [[{ code, label, view: <Created before={before} change /> }]],
+  },
 ];
 
 const meta = {
@@ -86,6 +99,8 @@ const shown = (code: string) =>
 export const Given: Story = {
   name: 'V01 and V02 Pinpoint gives a face',
   play: async () => {
+    // Turned off: only a picture, nothing to click.
+    await expect(body.queryByRole('button', { name: i18n.t('client.picture') })).toBeNull();
     await expect(FACES).toHaveLength(13);
     await expect(nextFace([])).toBe(FACES[0]);
     await expect(nextFace([FACES[0], undefined, FACES[2]])).toBe(FACES[1]);

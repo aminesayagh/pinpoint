@@ -1,5 +1,6 @@
 // A client's picture that can be changed (design: Client's picture, V03 to V05): a click opens the
 // 13 faces, a click on one takes it. No "Save": Esc or a click elsewhere changes nothing.
+// Disabled, it is only the picture: no ring, no tooltip, no click.
 import { i18n } from '#i18n';
 import { useState } from 'react';
 import { Avatar } from '@/components/Avatar';
@@ -17,13 +18,16 @@ const face = tv({
 export function ClientPicture({
   name,
   picture,
+  isDisabled,
   onChange,
 }: {
   name: string;
   picture?: string;
+  isDisabled?: boolean;
   onChange: (picture: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  if (isDisabled) return <Avatar name={name} url={picture} />;
   return (
     <Popover isOpen={open} onOpenChange={setOpen}>
       <Hint label={i18n.t('client.picture')} placement="bottom start">
