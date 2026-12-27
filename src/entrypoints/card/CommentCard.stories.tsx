@@ -475,7 +475,7 @@ export const AllVariations: Story = {
     await expect(fromEdge(long)).toBe(fromEdge(await at(canvas, 'G05')));
 
     await userEvent.click(
-      (await at(canvas, 'G07')).getByRole('button', { name: i18n.t('comment.askAgain') }),
+      (await at(canvas, 'G07')).getByRole('button', { name: i18n.t('chat.tryAgain') }),
     );
     await expect(ai.onAskAgain).toHaveBeenCalledOnce();
     await userEvent.click(

@@ -265,7 +265,7 @@ function AiRow({
   'id' | 'onError' | 'onOpenChange' | 'flip'
 >) {
   const act = {
-    failed: { label: i18n.t('comment.askAgain'), do: ai.onAskAgain },
+    failed: { label: i18n.t('chat.tryAgain'), do: ai.onAskAgain },
     elsewhere: { label: i18n.t('comment.askInChat'), do: ai.onAskInChat },
     looking: undefined,
     nothing: undefined,
