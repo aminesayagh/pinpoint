@@ -17,6 +17,9 @@ export default defineConfig({
         ],
         test: {
           name: 'storybook',
+          // The stories' pictures are written from the browser; Storybook's plugin refuses it by
+          // default. The test server answers this computer only.
+          api: { allowWrite: true },
           // One story file at a time: in the browser they share one origin, so one local database
           // that each story empties (fakes.ts resetAll).
           fileParallelism: false,
@@ -26,6 +29,15 @@ export default defineConfig({
             provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
             headless: true,
             instances: [{ browser: 'chromium' }],
+            // The default (0.1) doesn't see a card that lost its background: the theme's grays are
+            // closer than that to each other.
+            expect: {
+              toMatchScreenshot: {
+                comparatorName: 'pixelmatch',
+                // A few pixels of a picture's or a letter's edge are not always drawn the same.
+                comparatorOptions: { threshold: 0.02, allowedMismatchedPixels: 3 },
+              },
+            },
           },
         },
       },

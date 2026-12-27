@@ -3,3 +3,6 @@ node_modules/
 .wxt/
 stats.html
 storybook-static
+# The stories' reference pictures (.storybook/preview.tsx) and what a failed test saves
+__screenshots__/
+.vitest/

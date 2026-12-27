@@ -263,6 +263,8 @@ function Live() {
   );
 }
 export const TryIt: Story = {
+  // Its clock runs: never the same picture twice.
+  parameters: { lookCheck: 'off' },
   args: { sections: [] },
   render: () => <Live />,
   play: async ({ canvas }) => {

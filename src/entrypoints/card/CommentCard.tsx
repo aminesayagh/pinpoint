@@ -18,7 +18,7 @@ import { useLive } from '@/lib/useLive';
 import { useResizeObserver } from '@react-aria/utils';
 
 const cardClass = tv({
-  base: 'flex flex-col gap-medium rounded-card bg-surface p-small text-sm shadow-page',
+  base: 'flex flex-col gap-medium rounded-card bg-surface p-small text-sm text-foreground shadow-page',
   // Its page isn't dimmed: a white card on a white page needs an edge.
   variants: { gone: { true: 'border border-border' } },
 });
