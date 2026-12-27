@@ -454,7 +454,10 @@ function RowCheck({
 /** The card, as a Motion element: it animates its height when a row opens or closes. */
 const MotionCard = motion.create(Card);
 
-/** A row's card: closed and able to open (CommentItem's data-whole), it is gray under the mouse, as a proposal. */
+/**
+ * A row's card: closed and able to open (CommentItem's data-whole), it is gray under
+ * the mouse or the keyboard, as a proposal.
+ */
 const rowCardClass = tv({
   // More room under a last text or image; a field at the bottom keeps the same space all around.
   // Moved, it is lifted over the others, which it hides.
@@ -466,6 +469,12 @@ const rowCardClass = tv({
         'hover:bg-default has-data-whole:hover:bg-surface group-data-moving/row:hover:bg-surface',
         // On the gray, what is gray inside turns white: a button under the mouse, the initials.
         'hover:not-has-data-whole:*:[--default:var(--surface)]',
+        // The keyboard inside it: the same look as the mouse.
+        'has-focus-visible:bg-default has-focus-visible:has-data-whole:bg-surface',
+        'has-focus-visible:not-has-data-whole:*:[--default:var(--surface)]',
+        // The row itself chosen with the keyboard (Motion's Reorder makes it a tab stop).
+        'group-focus-visible/row:not-has-data-whole:bg-default',
+        'group-focus-visible/row:not-has-data-whole:*:[--default:var(--surface)]',
       ],
     },
   },

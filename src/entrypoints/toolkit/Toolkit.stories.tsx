@@ -54,17 +54,6 @@ const size = (canvas: ReturnType<typeof within>, label: string) =>
 export const InSession: Story = {
   play: async ({ canvas }) => {
     await expect(await bar(canvas)).toBeVisible();
-    console.log(
-      'NAMES',
-      canvas
-        .getAllByRole('button')
-        .map((b) => `${b.getAttribute('aria-label')}|${b.textContent}`)
-        .join(' ; '),
-      canvas
-        .queryAllByRole('radio')
-        .map((b) => b.getAttribute('aria-label'))
-        .join(';'),
-    );
     for (const tool of ['selectElement', 'drawArea', 'recordBox'] as const)
       await expect(await button(canvas, i18n.t(`toolkit.${tool}`))).toBeVisible();
     await expect(await size(canvas, i18n.t('toolkit.laptopSize'))).toBeChecked();
