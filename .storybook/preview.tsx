@@ -10,6 +10,22 @@ import { crookedTexts } from './baselines';
 // stories give theirs with mocked(useTeamMembers).
 sb.mock(import('../src/features/board/useMentions.tsx'), { spy: true });
 
+/**
+ * The story looks as its reference picture, one per theme. The pictures stay on this computer
+ * (.gitignore): where there are none, the first run makes them and fails, the next ones compare.
+ * A wanted change: `pnpm test-storybook <story file> --update`, one file at a time.
+ */
+async function samePicture(name: string) {
+  // Only under Vitest: Storybook's own page has no vitest/browser.
+  if (!(globalThis as { __vitest_browser__?: boolean }).__vitest_browser__) return;
+  const [{ page }, { expect }] = await Promise.all([import('vitest/browser'), import('vitest')]);
+  // The whole window: menus, tooltips and the toolkit float outside the story's own element.
+  const { body } = document;
+  body.style.minHeight = '100vh';
+  await expect.element(page.elementLocator(body)).toMatchScreenshot(name);
+  body.style.minHeight = '';
+}
+
 const preview: Preview = {
   globalTypes: {
     theme: {
@@ -28,7 +44,8 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { theme: 'light', locale: 'en' },
+  // `STORYBOOK_THEME=dark pnpm test-storybook` runs the tests in dark.
+  initialGlobals: { theme: import.meta.env.STORYBOOK_THEME ?? 'light', locale: 'en' },
   parameters: {
     // Accessibility: a violation fails the story's test.
     a11y: {
@@ -48,10 +65,11 @@ const preview: Preview = {
   // `parameters.frame`: a frame inside a story, on that story's database.
   beforeEach: ({ parameters }) => (parameters.frame ? undefined : resetAll()),
   // Two texts side by side sit on the same line, in every story.
-  afterEach: async () => {
+  afterEach: async ({ globals, id, parameters }) => {
     await document.fonts.ready;
     const crooked = crookedTexts(document.body);
     if (crooked.length) throw new Error(`Texts not on the same line:\n${crooked.join('\n')}`);
+    if (parameters.lookCheck !== 'off') await samePicture(`${id}-${globals.theme}`);
   },
   decorators: [
     (Story, { globals }) => {
