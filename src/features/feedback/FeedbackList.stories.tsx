@@ -11,6 +11,8 @@ import {
   addAiAnswer,
   addChatMessage,
   addComment,
+  claimComment,
+  confirmIssue,
   listComments,
   listDrafts,
   setAiAnswer,
@@ -167,6 +169,37 @@ export const MoveWithTheKeyboard: Story = {
     await userEvent.keyboard('{Escape}');
     await second(1);
     await expect(await order()).toEqual([text(2), text(1), text(3)]);
+  },
+};
+
+/** With a sent comment first, the keyboard still reaches the drafts, and loses its place nowhere. */
+export const ReachDraftsAfterASentOne: Story = {
+  parameters: { seed: { mine: 3, drafts: 0 } },
+  play: async ({ canvas }) => {
+    const text = (n: number) => `The size list hides the last size (${n})`;
+    await canvas.findByText(text(1));
+    const [first] = (await listComments(sessionId)).toSorted(
+      (a, b) => a.sequence_number - b.sequence_number,
+    );
+    await claimComment(first!.id, () => text(1));
+    await confirmIssue(first!.id, 'WEB-51', 'https://linear.app/shop/issue/WEB-51');
+    const row = (n: number) => canvas.getByText(text(n)).closest('li')!;
+    // Sent: it has no handle any more.
+    const handle = i18n.t('list.reorder', [text(1)]);
+    await waitFor(() => expect(row(1).querySelector(`[aria-label="${handle}"]`)).toBeNull());
+    // Motion moves the keyboard once it has measured the list, a few frames after it shows.
+    await new Promise((ok) => setTimeout(ok, 300));
+
+    await userEvent.tab();
+    await expect(row(1)).toHaveFocus();
+    // A sent comment can't be taken.
+    await userEvent.keyboard(' ');
+    await expect(row(1)).not.toHaveAttribute('data-moving');
+    await userEvent.keyboard('{ArrowDown}');
+    await expect(row(2)).toHaveFocus();
+    // Tab goes on to the card's own buttons, not to the handle, which is the mouse's.
+    await userEvent.tab();
+    await expect(document.activeElement).toHaveAccessibleName(i18n.t('common.more'));
   },
 };
 

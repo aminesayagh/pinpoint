@@ -5,7 +5,7 @@ import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { For, Keep, Resize, Show, Variant } from '@/components/Show';
 import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@/components/ui';
-import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isAiDraft, renumberComments, validateComment, type CommentView } from '@/lib/db';
 import { toTab } from '@/lib/messages';
@@ -302,23 +302,24 @@ function Row({ onDropped, ...props }: Omit<RowProps, 'controls'> & { onDropped: 
       onDragEnd={() => (setMoving(false), onDropped())}
       // Motion moves it with the keyboard too (Space, the arrows, Space or Esc), but only tells the
       // new order. Saved once the key is up: by then Esc has put the order back.
-      {...(movable
-        ? {
-            onKeyDown: (e: KeyboardEvent) => {
-              if (e.target !== e.currentTarget || e.repeat) return;
-              if (e.key === ' ') setMoving(!moving);
-              if (e.key === 'Escape') setMoving(false);
-            },
-            onKeyUp: (e: KeyboardEvent) => {
-              if (e.target === e.currentTarget && !moving) onDropped();
-            },
-            onBlur: (e: FocusEvent) => {
-              if (e.target !== e.currentTarget) return;
-              setMoving(false);
-              onDropped();
-            },
-          }
-        : { tabIndex: undefined })}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || e.repeat) return;
+        // Not taken: Motion leaves alone a key already used.
+        if (e.key === ' ' && !movable) e.preventDefault();
+        else if (e.key === ' ') setMoving(!moving);
+        if (e.key === 'Escape') setMoving(false);
+      }}
+      onKeyUp={(e) => {
+        if (e.target === e.currentTarget && !moving) onDropped();
+      }}
+      onBlur={(e) => {
+        if (e.target !== e.currentTarget) return;
+        setMoving(false);
+        onDropped();
+      }}
+      // Motion has one tab stop per group, the arrows go on from it: a sent comment keeps its own,
+      // or the drafts after it are out of reach. Ended, nothing moves: no stop at all.
+      {...(props.check && { tabIndex: undefined })}
       // Its card is lifted while it moves (rowCardClass).
       data-moving={moving || undefined}
       className="group/row list-none rounded-card outline-none focus-visible:ring-2 focus-visible:ring-focus"
@@ -391,6 +392,8 @@ export function CommentRow({
     // No tooltip: the grab cursor says it (the user's choice).
     <button
       type="button"
+      // The mouse's only: with the keyboard, the row itself is moved.
+      tabIndex={-1}
       aria-label={i18n.t('list.reorder', [title])}
       className="hidden size-(--pp-size-picture) cursor-grab touch-none place-items-center text-muted group-hover/row:grid group-focus-visible/row:grid active:cursor-grabbing"
       onPointerDown={(e) => controls.start(e)}
