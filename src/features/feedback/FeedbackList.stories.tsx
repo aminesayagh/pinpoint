@@ -130,6 +130,46 @@ export const WholeDraft: Story = {
   },
 };
 
+/** With the keyboard, Space takes a comment, the arrows move it, Space again saves its place. */
+export const MoveWithTheKeyboard: Story = {
+  parameters: { seed: { mine: 3, drafts: 0 } },
+  play: async ({ canvas }) => {
+    const text = (n: number) => `The size list hides the last size (${n})`;
+    const row = async (n: number) => (await canvas.findByText(text(n))).closest('li')!;
+    const order = async () =>
+      (await listComments(sessionId))
+        .toSorted((a, b) => a.sequence_number - b.sequence_number)
+        .map((c) => c.content.text);
+
+    const shown = () => canvas.getAllByRole('listitem').map((li) => li.textContent);
+    const second = async (n: number) =>
+      waitFor(() => expect(shown()[1]).toContain(text(n)), { timeout: 3000 });
+    /** Takes the first comment and moves it down: each key once the one before shows. */
+    const moveDown = async (n: number) => {
+      const li = await row(n);
+      li.focus();
+      await userEvent.keyboard(' ');
+      await waitFor(() => expect(li).toHaveAttribute('data-moving'));
+      // Motion moves it once it has measured the list, a few frames after it shows.
+      await new Promise((ok) => setTimeout(ok, 300));
+      await userEvent.keyboard('{ArrowDown}');
+      await second(n);
+    };
+
+    await moveDown(1);
+    await userEvent.keyboard(' ');
+    await waitFor(async () => expect(await order()).toEqual([text(2), text(1), text(3)]));
+    // Saved: the comment keeps the keyboard.
+    await expect(await row(1)).toHaveFocus();
+
+    // Esc puts it back where it was taken, and saves nothing.
+    await moveDown(2);
+    await userEvent.keyboard('{Escape}');
+    await second(1);
+    await expect(await order()).toEqual([text(2), text(1), text(3)]);
+  },
+};
+
 /** An open comment closes with a click on its top line, but not while a reply is being written. */
 export const CloseFromTopLine: Story = {
   parameters: { seed: { mine: 1, drafts: 0 } },

@@ -503,7 +503,13 @@ export function CommentItem({
       >
         <span className={pictureClass({ beside: 'row' })}>
           {/* Hovered, a draft's picture makes way for the handle that reorders it. */}
-          <span className={handle ? 'flex group-hover/row:hidden' : 'flex'}>{face}</span>
+          <span
+            className={
+              handle ? 'flex group-hover/row:hidden group-focus-visible/row:hidden' : 'flex'
+            }
+          >
+            {face}
+          </span>
           {handle}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">

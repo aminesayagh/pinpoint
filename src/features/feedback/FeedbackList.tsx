@@ -5,7 +5,7 @@ import { motion, Reorder, useDragControls } from 'motion/react';
 import { IconButton } from '@/components/IconButton';
 import { For, Keep, Resize, Show, Variant } from '@/components/Show';
 import { Card, Checkbox, Dropdown, Header, Label, Separator, tv } from '@/components/ui';
-import { useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isAiDraft, renumberComments, validateComment, type CommentView } from '@/lib/db';
 import { toTab } from '@/lib/messages';
@@ -134,6 +134,8 @@ export function FeedbackList({
   function dropped(list: CommentView[]) {
     const ids = dragging?.ids;
     if (!ids) return;
+    // Put back where it was (Esc): nothing to save, and the sort stays.
+    if (ids.join() === list.map((c) => c.id).join()) return setDragging(undefined);
     // A comment deleted meanwhile is left out.
     const drafts = ids
       .map((id) => list.find((c) => c.id === id))
@@ -287,6 +289,8 @@ function Arrange({
 function Row({ onDropped, ...props }: Omit<RowProps, 'controls'> & { onDropped: () => void }) {
   const controls = useDragControls();
   const [moving, setMoving] = useState(false);
+  // While the session is in progress, a draft only: the others can't be taken, by mouse or keys.
+  const movable = props.comment.status === 'draft' && !props.check;
   return (
     <Reorder.Item
       value={props.comment.id}
@@ -296,11 +300,30 @@ function Row({ onDropped, ...props }: Omit<RowProps, 'controls'> & { onDropped: 
       dragControls={controls}
       onDragStart={() => setMoving(true)}
       onDragEnd={() => (setMoving(false), onDropped())}
+      // Motion moves it with the keyboard too (Space, the arrows, Space or Esc), but only tells the
+      // new order. Saved once the key is up: by then Esc has put the order back.
+      {...(movable
+        ? {
+            onKeyDown: (e: KeyboardEvent) => {
+              if (e.target !== e.currentTarget || e.repeat) return;
+              if (e.key === ' ') setMoving(!moving);
+              if (e.key === 'Escape') setMoving(false);
+            },
+            onKeyUp: (e: KeyboardEvent) => {
+              if (e.target === e.currentTarget && !moving) onDropped();
+            },
+            onBlur: (e: FocusEvent) => {
+              if (e.target !== e.currentTarget) return;
+              setMoving(false);
+              onDropped();
+            },
+          }
+        : { tabIndex: undefined })}
       // Its card is lifted while it moves (rowCardClass).
       data-moving={moving || undefined}
-      className="group/row list-none"
+      className="group/row list-none rounded-card outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <CommentRow {...props} controls={controls} />
+      <CommentRow {...props} controls={movable ? controls : undefined} />
     </Reorder.Item>
   );
 }
@@ -364,15 +387,13 @@ export function CommentRow({
     !ai && check && draft ? (
       <RowCheck on={check.on} label={i18n.t('list.check', [title])} onChange={check.onChange} />
     ) : undefined;
-  // Reordered by its handle while the session is in progress, a draft only.
-  const movable = !!controls && draft && !check && !ai;
-  const handle = movable && (
+  const handle = controls && (
     // No tooltip: the grab cursor says it (the user's choice).
     <button
       type="button"
       aria-label={i18n.t('list.reorder', [title])}
-      className="hidden size-(--pp-size-picture) cursor-grab touch-none place-items-center text-muted group-hover/row:grid active:cursor-grabbing"
-      onPointerDown={(e) => controls?.start(e)}
+      className="hidden size-(--pp-size-picture) cursor-grab touch-none place-items-center text-muted group-hover/row:grid group-focus-visible/row:grid active:cursor-grabbing"
+      onPointerDown={(e) => controls.start(e)}
     >
       <GripVertical size={16} />
     </button>
@@ -389,7 +410,7 @@ export function CommentRow({
       onEdit={(id) => (setEditing(id), id && setOpen(true))}
       validate={validateTool}
       select={select}
-      handle={handle || undefined}
+      handle={handle}
       detail={detail}
       error={error}
     />
