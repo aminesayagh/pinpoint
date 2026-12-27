@@ -480,7 +480,7 @@ export const TheWholeWay: Story = {
       await within(document.body).findByRole('menuitem', { name: i18n.t('story.runAgain') }),
     );
     await canvas.findByText('1 thing is still in my way.');
-    await waitFor(() => expect(canvas.getAllByRole('region')).toHaveLength(1));
+    await waitFor(() => expect(canvas.getAllByRole('article')).toHaveLength(1));
     // What was validated in the first run stays in view after the second.
     await expect(canvas.getByRole('button', { name: LONG })).toBeVisible();
   },
@@ -502,7 +502,7 @@ export const AStoryAgain: Story = {
     await open();
     await pick(new RegExp(STORIES[2]!));
     await waitFor(() => expect(body.queryByRole('menu')).toBeNull());
-    await expect(canvas.getAllByRole('region')).toHaveLength(1);
+    await expect(canvas.getAllByRole('article')).toHaveLength(1);
     await open();
     await pick(new RegExp(i18n.t('story.new')));
     await userEvent.click(await canvas.findByRole('button', { name: /First-time customer/ }));

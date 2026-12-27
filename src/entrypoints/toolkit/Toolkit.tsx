@@ -476,6 +476,8 @@ export function Toolkit() {
     <span data-comments className="contents">
       <Tool
         label={i18n.t('toolkit.comments')}
+        // With its count, which is what shows on the button.
+        aria-label={`${i18n.t('toolkit.comments')}: ${comments.length}`}
         tip={tip}
         isSelected={listOpen}
         onChange={(o) => {
@@ -895,6 +897,8 @@ function Tool({
   isSelected?: boolean;
   isDisabled?: boolean;
   'aria-keyshortcuts'?: string;
+  /** What is read aloud, when it isn't the tooltip's text. */
+  'aria-label'?: string;
   onChange?: (selected: boolean) => void;
   onPress?: () => void;
 }) {

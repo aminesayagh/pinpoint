@@ -124,6 +124,10 @@ export const D04FilterOpen: Story = {
 };
 export const D05ManyPages: Story = {
   name: 'D05 many pages: the list scrolls',
+  parameters: {
+    // The keyboard moves in the list from the field, which keeps the focus: the check can't tell.
+    a11y: { config: { rules: [{ id: 'scrollable-region-focusable', enabled: false }] } },
+  },
   args: { sections: one('D05', 'many pages: the list scrolls', many) },
   play: () => openFilter('D05'),
 };

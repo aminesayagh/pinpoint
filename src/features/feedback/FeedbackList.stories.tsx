@@ -176,7 +176,7 @@ export const CloseFromTopLine: Story = {
   play: async ({ canvas }) => {
     const mine = 'The size list hides the last size (1)';
     await userEvent.click(await canvas.findByRole('button', { name: i18n.t('list.open', [mine]) }));
-    const reply = await canvas.findByRole('combobox', { name: i18n.t('field.reply') });
+    const reply = await canvas.findByRole('textbox', { name: i18n.t('field.reply') });
     await userEvent.type(reply, 'Same');
     const time = () => canvas.getByText(i18n.t('common.justNow'));
     await userEvent.click(time());

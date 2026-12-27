@@ -146,7 +146,12 @@ export function ClientList({
           </div>
         </div>
       )}
-      {(clients.length > 0 || noMatch) && <Separator />}
+      {(clients.length > 0 || noMatch) && (
+        // Only seen: a list of choices holds nothing but choices.
+        <div aria-hidden>
+          <Separator />
+        </div>
+      )}
       {option(clients.length)}
     </div>
   );

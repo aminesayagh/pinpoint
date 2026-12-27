@@ -140,9 +140,9 @@ export function useAtList<T>(
       onInput: track, // the caret moves with each letter, before any key is released
       onKeyUp: track,
       onClick: track,
-      role: 'combobox',
+      // Its own role stays (a text on several lines can't be a combobox): the names are told by the
+      // three below.
       'aria-autocomplete': 'list' as const,
-      'aria-expanded': open,
       'aria-controls': open ? id : undefined,
       'aria-activedescendant': open ? `${id}-${active}` : undefined,
     },

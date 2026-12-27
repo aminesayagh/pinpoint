@@ -59,8 +59,9 @@ export function StoryCard({
     if (validatedNow.length) setValidatedNow([]);
     if (Object.keys(byHand).length) setByHand({});
   }
+  // An article, not a section: a chat holds one plan per story, too many for landmarks.
   return (
-    <section
+    <article
       aria-label={i18n.t('story.plan')}
       className="group/plan rounded-card bg-surface text-sm shadow-surface"
     >
@@ -110,7 +111,7 @@ export function StoryCard({
           );
         })}
       </ol>
-    </section>
+    </article>
   );
 }
 

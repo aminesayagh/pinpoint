@@ -55,7 +55,8 @@ const button = tv({
         'bg-accent text-accent-foreground data-hovered:bg-accent-hover data-pressed:bg-accent-hover',
       secondary:
         'bg-default text-accent-soft-foreground data-hovered:bg-default-hover data-pressed:bg-default-hover',
-      tertiary: 'bg-default data-hovered:bg-default-hover data-pressed:bg-default-hover',
+      tertiary:
+        'bg-default text-foreground data-hovered:bg-default-hover data-pressed:bg-default-hover',
       ghost: 'text-default-foreground data-hovered:bg-default data-pressed:bg-default',
       outline:
         'border border-border text-default-foreground data-hovered:bg-default/60 data-pressed:bg-default',
@@ -145,7 +146,8 @@ const toggle = tv({
   base: 'data-selected:bg-accent-soft data-selected:text-accent-soft-foreground data-selected:data-hovered:bg-accent-soft-hover data-selected:data-pressed:bg-accent-soft-hover',
   variants: {
     variant: {
-      default: 'bg-default data-hovered:bg-default-hover data-pressed:bg-default-hover',
+      default:
+        'bg-default text-foreground data-hovered:bg-default-hover data-pressed:bg-default-hover',
       ghost: 'text-default-foreground data-hovered:bg-default data-pressed:bg-default',
     },
   },

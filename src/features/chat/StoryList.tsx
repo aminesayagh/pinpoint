@@ -124,6 +124,7 @@ export function StoryList({
   const running = stories.some((s) => s.running);
   return (
     <Dropdown.Popover
+      aria-label={i18n.t('chat.stories')}
       triggerRef={field}
       isOpen={open}
       onOpenChange={onOpen}

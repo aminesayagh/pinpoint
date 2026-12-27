@@ -543,14 +543,16 @@ export function CommentItem({
   const close = writing ? undefined : onClose;
   // The keyboard's way out; the mouse closes it anywhere on the top line.
   const picture = close ? (
-    <button
-      type="button"
-      className="flex cursor-pointer rounded-full"
-      aria-label={i18n.t('comment.closeIt')}
-      onClick={close}
-    >
+    // Over the picture, not around it: its initials aren't the button's name.
+    <span className="relative flex">
       {face}
-    </button>
+      <button
+        type="button"
+        className="absolute inset-0 cursor-pointer rounded-full"
+        aria-label={i18n.t('comment.closeIt')}
+        onClick={close}
+      />
+    </span>
   ) : (
     face
   );

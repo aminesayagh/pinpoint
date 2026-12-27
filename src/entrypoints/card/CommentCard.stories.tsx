@@ -64,7 +64,7 @@ export const TextOnly: Story = {
   beforeEach: seed([{ text: 'The total price is wrong after the coupon' }]),
   play: async ({ canvas }) => {
     await expect(await card(canvas)).toHaveTextContent('The total price is wrong after the coupon');
-    await expect(canvas.getByRole('combobox', { name: i18n.t('field.reply') })).toBeVisible();
+    await expect(canvas.getByRole('textbox', { name: i18n.t('field.reply') })).toBeVisible();
   },
 };
 
@@ -116,7 +116,7 @@ export const WithAnswers: Story = {
 export const Reply: Story = {
   beforeEach: seed([{ text: 'The footer link is broken' }]),
   play: async ({ canvas }) => {
-    const reply = await canvas.findByRole('combobox', { name: i18n.t('field.reply') });
+    const reply = await canvas.findByRole('textbox', { name: i18n.t('field.reply') });
     await userEvent.type(reply, 'Also on mobile{Enter}');
     await expect(await canvas.findByText('Also on mobile')).toBeVisible();
     await waitFor(() => expect(reply).toHaveValue(''));
@@ -138,7 +138,7 @@ export const UnfinishedReply: Story = {
     );
   },
   play: async ({ canvas }) => {
-    const field = () => canvas.findByRole('combobox', { name: i18n.t('field.reply') });
+    const field = () => canvas.findByRole('textbox', { name: i18n.t('field.reply') });
     const press = () => userEvent.click(canvas.getByRole('button', { name: 'Open or close' }));
     await userEvent.type(await field(), 'Also on');
     await press();
@@ -163,7 +163,7 @@ export const Edit: Story = {
     await userEvent.click(
       await within(document.body).findByRole('menuitem', { name: i18n.t('comment.edit') }),
     );
-    const field = await canvas.findByRole('combobox', { name: i18n.t('field.edit') });
+    const field = await canvas.findByRole('textbox', { name: i18n.t('field.edit') });
     await userEvent.clear(field);
     await userEvent.type(field, 'The price is wrong after the coupon{Enter}');
     await expect(await canvas.findByText('The price is wrong after the coupon')).toBeVisible();
@@ -232,7 +232,7 @@ export const Sent: Story = {
     // "Sent · SHOP-42" in place of the time, and the issue behind the icon at the right.
     await canvas.findByText(i18n.t('comment.sentAs', ['SHOP-42']));
     await canvas.findByRole('button', { name: i18n.t('comment.openIssue') });
-    await expect(canvas.queryByRole('combobox', { name: i18n.t('field.reply') })).toBeNull();
+    await expect(canvas.queryByRole('textbox', { name: i18n.t('field.reply') })).toBeNull();
   },
 };
 
@@ -468,7 +468,7 @@ export const AllVariations: Story = {
     const long = await at(canvas, 'G02');
     const talk = long.getByText('Also on the coat.').closest('.overflow-y-auto')!;
     await expect(talk.scrollHeight).toBeGreaterThan(talk.clientHeight);
-    await expect(talk.contains(long.getByRole('combobox'))).toBe(false);
+    await expect(talk.contains(long.getByRole('textbox'))).toBe(false);
     const fromEdge = (c: typeof long) =>
       c.getByRole('dialog').getBoundingClientRect().right -
       c.getAllByRole('button', more())[0]!.getBoundingClientRect().right;
@@ -483,11 +483,11 @@ export const AllVariations: Story = {
     );
     await expect(ai.onAskInChat).toHaveBeenCalledOnce();
 
-    const reply = (await at(canvas, 'G09')).getByRole('combobox');
+    const reply = (await at(canvas, 'G09')).getByRole('textbox');
     await userEvent.type(reply, 'Where should I write them?');
     await userEvent.click((await at(canvas, 'G11')).getByRole('button', more()));
     await userEvent.click(await item(i18n.t('comment.edit')));
-    await (await at(canvas, 'G11')).findByRole('combobox', { name: i18n.t('field.edit') });
+    await (await at(canvas, 'G11')).findByRole('textbox', { name: i18n.t('field.edit') });
     const menus = (await at(canvas, 'G10')).getAllByRole('button', more());
     await userEvent.click(menus.at(-1)!);
     await shown(i18n.t('comment.askAgain'));
